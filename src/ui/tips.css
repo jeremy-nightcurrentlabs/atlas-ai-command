@@ -10,6 +10,13 @@
 
 .features-btn { order: 2; }
 .ws-top > .features-btn { margin-inline: -10px; }
+/* On a common laptop the row along the top of the Workspace stays one row, with this button in it. */
+@media (width > 1240px) and (width <= 1640px) {
+  .ws-top { column-gap: 14px; }
+  .ws-top > .features-btn { margin-inline: -6px; }
+  .ws-top .ws-pick { column-gap: 6px; }
+  .ws-top .btn { padding-inline: 8px; }
+}
 dialog.confirm:has(> .feature-box) { --box-w: 680px; }
 .features { display: grid; gap: 0; margin: 12px 0 0; padding: 0; list-style: none; }
 .feature { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }

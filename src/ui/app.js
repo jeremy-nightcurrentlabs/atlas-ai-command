@@ -19,6 +19,7 @@ import * as across from './brains-across.js';
 import * as tools from './tools.js';
 import * as ownTools from './own-tools.js';
 import * as reminders from './reminders.js';
+import * as lists from './lists.js';
 import * as home from './home.js';
 import { paper } from './home-paper.js';
 import { abilities } from './home-abilities.js';
@@ -33,14 +34,18 @@ import * as heat from './heat.js';
 import * as link from './link.js';
 import * as asks from './asks.js';
 import * as updates from './updates.js';
+import * as downloadLine from './download-line.js';
 import { addSettingsButtons } from './page-settings.js';
+import { inApp, textKeys } from './text-keys.js';
+import { startShortcuts } from './shortcuts.js';
+import { canFind, openFind } from './find-bar.js';
 
 /** Shared live picture of the core, plus a tiny event hub the screens subscribe to. */
 export const live = {
   state: null,
   connected: false,
   safety: null,          // the last answer of GET /api/safety, for the verdict shown on every screen
-  handlers: { state: [], delta: [], reset: [], plan: [], heard: [], pace: [], finished: [], connection: [], safety: [], look: [], tool: [], reminder: [], terminal: [], codemap: [], mesh: [], chromium: [], speech: [], talker: [], preview: [], proof: [], home: [], 'home-live': [], 'home-news': [], 'self-check': [], checkins: [], tuning: [], tests: [], flow: [], tasks: [], 'second-look': [] },
+  handlers: { state: [], delta: [], reset: [], plan: [], heard: [], pace: [], finished: [], connection: [], safety: [], look: [], tool: [], reminder: [], terminal: [], codemap: [], mesh: [], chromium: [], speech: [], talker: [], preview: [], proof: [], home: [], 'home-live': [], 'home-news': [], 'self-check': [], checkins: [], tuning: [], tests: [], flow: [], tasks: [], 'second-look': [], talks: [] },
   on(ev, fn) { this.handlers[ev].push(fn); },
   emit(ev, data) { for (const fn of this.handlers[ev]) { try { fn(data); } catch (e) { console.warn(e); } } },
   /** Ask the core for the Safety picture again (never asks for the PIN by itself). */
@@ -61,6 +66,7 @@ const SCREENS = {
     { id: '', key: 'home', ico: 'try', label: 'Assistant', title: 'Home assistant', mod: home.assistant },
     { id: 'abilities', key: 'home-abilities', ico: 'wand', label: 'Abilities', title: 'Abilities', mod: abilities },
     { id: 'reminders', key: 'reminders', ico: 'bell', label: 'Reminders', title: 'Reminders', mod: reminders },
+    { id: 'lists', key: 'home-lists', ico: 'check', label: 'Lists', title: 'Lists', mod: lists },
     { id: 'searches', key: 'home-searches', ico: 'search', label: 'Searches', title: 'Searches', mod: home.searches },
     { id: 'games', key: 'home-games', ico: 'game', label: 'Games', title: 'Games', mod: home.games },
     { id: 'paper', key: 'home-paper', ico: 'trend', label: 'Paper trading', title: 'Paper trading', mod: paper },
@@ -76,9 +82,9 @@ const SCREENS = {
   workspace: { title: 'Workspace', mod: workspace },
   people: { title: 'People', tabs: [
     { id: '', key: 'people', label: 'Everyone', title: 'People', mod: people },
-    { id: 'chat', key: 'people-chat', ico: 'try', label: 'Chat', title: 'Chat', mod: peopleChat },
-    { id: 'pool', key: 'people-pool', ico: 'server', label: 'Pool', title: 'Pool', mod: peoplePool },
-    { id: 'limits', key: 'safety-others', ico: 'lock', label: 'Limits', title: 'Requests from other people', mod: safety.others },
+    { id: 'chat', key: 'people-chat', ico: 'try', label: 'Chat apps', title: 'Chat apps', mod: peopleChat },
+    { id: 'pool', key: 'people-pool', ico: 'server', label: 'Share with other PCs', title: 'Share with other PCs', mod: peoplePool },
+    { id: 'limits', key: 'safety-others', ico: 'lock', label: 'What others may not ask', title: 'What others may not ask', mod: safety.others },
   ] },
   tools: { title: 'Tools', tabs: [
     { id: '', key: 'tools', label: 'All tools', title: 'Tools', mod: tools },
@@ -101,7 +107,8 @@ const SCREENS = {
 const MOVED = { models: 'brains/models', connectors: 'tools/connectors', usage: 'activity/usage', reminders: 'home/reminders', 'tools/reminders': 'home/reminders', academy: 'brains', 'tools/codeforge': 'brains',
   safety: 'settings/safety', 'safety/choices': 'settings', 'safety/safeguards': 'settings/safeguards', 'safety/others': 'people/limits', 'safety/cleanup': 'settings/cleanup' };
 
-let current = null;
+let current = null, gone = 0;          // gone: counts the changes of screen, so an old wish to scroll is dropped
+const places = new Map();              // how far down each screen was when it was left
 let showing = new Set();
 
 function where() {
@@ -115,8 +122,24 @@ function where() {
   return { key, sc, tab };
 }
 
+/** Puts a screen back where it was left. What is read again may come a moment later, so a page that is still too short is tried again. */
+function returnTo(top) {
+  const mine = ++gone, page = document.documentElement, until = Date.now() + 2000;
+  let put = -1;
+  const touched = () => { if (mine === gone) gone++; };
+  for (const ev of ['wheel', 'pointerdown', 'keydown']) window.addEventListener(ev, touched, { once: true, passive: true });
+  const go = () => {
+    // Somebody scrolled, went on, or was led to one place on the screen.
+    if (mine !== gone || (put >= 0 && Math.abs(page.scrollTop - put) > 1)) return;
+    page.scrollTop = top; put = page.scrollTop;
+    if (Math.abs(put - top) > 1 && Date.now() < until) requestAnimationFrame(go);
+  };
+  go();
+}
+
 function route() {
   const { key, sc, tab } = where();
+  const left = document.documentElement.scrollTop;
   for (const a of document.querySelectorAll('.nav a[data-screen]')) {
     if (a.dataset.screen === key) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
@@ -133,13 +156,13 @@ function route() {
   document.title = `${tab ? tab.title : sc.title} - Atlas AI Command`;
   const now = key + '/' + (tab ? tab.id : '');
   const changed = current !== now;
+  if (changed && current) places.set(current, left);
   current = now;
   showing = new Set([key, tab ? tab.key : key]);
   if (changed) {
-    window.scrollTo(0, 0);
-    document.getElementById('main').scrollTop = 0;
     (tab ? tab.mod : sc.mod).show?.(live.state);
     applyOffline();
+    returnTo(places.get(now) ?? 0);
   }
 }
 
@@ -167,9 +190,16 @@ setupAgain.addEventListener('click', () => setup.runAgain(setupAgain));
 
 const lookForUpdate = updates.footButton();
 
+let footDrawn = '';
 function renderFooter(st) {
   const el = document.getElementById('footer');
   if (!st) return;
+  renderLamp();
+  renderPadlock();
+  // The state comes in every second. Drawing again each time would lose a press, and what was marked to be copied.
+  const now = JSON.stringify([st.app.name, st.app.version, st.app.build, st.app.rig, !!st.door?.open, !!st.door?.pcs?.length, !!st.door?.asking]);
+  if (now === footDrawn) return;
+  footDrawn = now;
   swap(el,
     h('span', { class: 'app-name', text: `${st.app.name}` }),
     h('span', { class: 'foot-item', text: `Version ${st.app.version}${st.app.build ? ` (${st.app.build})` : ''}` }),
@@ -181,13 +211,11 @@ function renderFooter(st) {
       : st.door?.pcs?.length || st.door?.asking
         ? h('span', { class: 'foot-item foot-lock' }, icon('server', 15), st.door.pcs?.length ? 'Your screens stay on this PC. Linked PCs can reach Atlas.' : 'Other PCs can ask to be linked for a few minutes.')
         : h('span', { class: 'foot-item foot-lock' }, icon('lock', 15), 'Only this PC can reach Atlas'));
-  renderLamp();
-  renderPadlock();
 }
 
 // ---- the parts of the window that are always there: the brand, the menu, the lamp, the look ----
 
-const LAMP = { open: 'Open', paused: 'Paused', draining: 'Finishing', held: 'Held', off: 'No answer' };
+const LAMP = { open: 'Running', paused: 'Paused', draining: 'Finishing', held: 'Stopped', off: 'No answer' };
 
 /** The lamp in the top bar: the position of the owner switch, on every screen. */
 function renderLamp() {
@@ -197,7 +225,7 @@ function renderLamp() {
   el.dataset.state = state; el.dataset.drawn = '1';
   swap(document.getElementById('lamp-glyph'), icon(state, 15));
   document.getElementById('lamp-word').textContent = LAMP[state] || LAMP.open;
-  el.setAttribute('aria-label', state === 'off' ? 'Atlas is not answering' : `Owner switch: ${LAMP[state]}. Go to the Dashboard to change it.`);
+  el.setAttribute('aria-label', state === 'off' ? 'Atlas is not answering' : `Atlas: ${LAMP[state]}. Go to the Dashboard to change it.`);
 }
 
 /** The padlock: shown only when a PIN is set. Closed means the PIN will be asked for before changes. */
@@ -205,8 +233,10 @@ function renderPadlock() {
   const el = document.getElementById('padlock');
   const pinSet = !!live.state?.safety?.pinSet;
   el.hidden = !pinSet;
+  const open = isUnlocked(), now = pinSet ? (open ? 'open' : 'locked') : '';
+  if (el.dataset.now === now) return;
+  el.dataset.now = now;
   if (!pinSet) return;
-  const open = isUnlocked();
   el.classList.toggle('open', open);
   swap(el, icon(open ? 'unlock' : 'lock', 17), h('span', { class: 'word', text: open ? 'Lock now' : 'Locked' }));
   el.setAttribute('aria-label', open ? 'Changes are unlocked on this screen. Press to lock now.' : 'Changes are locked. Press to enter your PIN.');
@@ -231,7 +261,10 @@ const SIZES = [['smaller', 'Smaller', 10], ['small', 'Small', 12], ['normal', 'N
 const VIEWS = [['simple', 'Simple', 'Shows what you need'], ['detailed', 'Detailed', 'Adds the figures and logs']];
 
 function seg(id, items, now, pick, inside) {
-  swap(document.getElementById(id), items.map(([key, label, extra]) => h('button', {
+  const el = document.getElementById(id);
+  if (!el || el.dataset.now === now) return;
+  el.dataset.now = now;
+  swap(el, items.map(([key, label, extra]) => h('button', {
     type: 'button', class: `seg-btn${now === key ? ' on' : ''}`, 'aria-pressed': now === key ? 'true' : 'false', 'data-key': `${id}-${key}`,
     'aria-label': typeof extra === 'string' ? `${label}. ${extra}` : label,
     onclick: () => pick(key),
@@ -240,9 +273,10 @@ function seg(id, items, now, pick, inside) {
 
 function renderLook() {
   const look = window.atlasLook;
-  seg('look-view', VIEWS, look.view(), v => { look.setView(v); toast(v === 'simple' ? 'Simple view: only what you need.' : 'Detailed view: figures and logs are shown too.'); });
-  seg('look-size', SIZES, look.size(), v => look.setSize(v), (key, px) => h('span', { class: 'size-a', 'aria-hidden': 'true', style: { fontSize: px + 'px' }, text: 'A' }));
-  seg('theme', THEMES, window.atlasTheme.get(), v => window.atlasTheme.set(v), key => icon(key, 17));
+  // The same three stand in the Display box and on the Settings screen.
+  for (const id of ['look-view', 'set-view']) seg(id, VIEWS, look.view(), v => { look.setView(v); toast(v === 'simple' ? 'Simple view: only what you need.' : 'Detailed view: figures and logs are shown too.'); });
+  for (const id of ['look-size', 'set-size']) seg(id, SIZES, look.size(), v => { look.setSize(v); if (id === 'set-size') document.getElementById(id).scrollIntoView({ block: 'center' }); }, (key, px) => h('span', { class: 'size-a', 'aria-hidden': 'true', style: { fontSize: px + 'px' }, text: 'A' }));
+  for (const id of ['theme', 'set-theme']) seg(id, THEMES, window.atlasTheme.get(), v => window.atlasTheme.set(v), key => icon(key, 17));
   const root = document.documentElement, rail = root.classList.contains('rail'), fold = document.getElementById('side-fold');
   // A window too narrow for the whole menu keeps it folded, so there is nothing to choose.
   fold.hidden = root.classList.contains('rail-only');
@@ -288,8 +322,9 @@ function drawChrome() {
 function onReminder(r) {
   const whom = r.forId && r.forId !== 'room' ? r.forId : r.userId, mine = !whom || whom === 'owner';
   const title = r.kind === 'ask' ? (mine ? 'Your scheduled request has been answered' : `A scheduled request for ${approvals.personName(r.userId)} has been answered`) : (mine ? 'Reminder' : `Reminder for ${approvals.personName(whom)}`);
-  notice(title, [r.text, r.early ? `Ahead of time: this is for ${when(r.dueAt)}.` : '', r.answer ? `Atlas answers: ${r.answer}` : '', r.late ? `This was meant for ${when(r.dueAt)}. Atlas was not running then.` : ''],
+  const card = notice(title, [r.text, r.early ? `Ahead of time: this is for ${when(r.dueAt)}.` : '', r.answer ? `Atlas answers: ${r.answer}` : '', r.late ? `This was meant for ${when(r.dueAt)}. Atlas was not running then.` : ''],
     { ico: icon('bell', 20), okLabel: 'Dismiss', key: `${r.id}:${r.dueAt}${r.early ? ':early' : ''}` });
+  reminders.dueButtons(card, r, () => onReminder(r));
 }
 
 // ---- when Atlas stops answering ----
@@ -312,13 +347,22 @@ function applyOffline() {
   }
 }
 
+// The desktop app says when it starts the core again, and when it has given up (tellPage in src/desktop/main.cjs). Then the button asks it to
+// try once more: the app catches this address before anything is opened, and a browser never shows the button.
+function coreStopped(yes) {
+  document.getElementById('offline-trying').hidden = yes;
+  for (const id of ['offline-stopped', 'offline-again']) document.getElementById(id).hidden = !yes;
+}
+window.addEventListener('atlas-core', e => coreStopped(e.detail === 'stopped'));
+document.getElementById('offline-again').addEventListener('click', () => { coreStopped(false); window.open('/start-again'); });
+
 function setConnected(on) {
   if (live.connected === on) return;
   live.connected = on;
   renderLamp();
   live.emit('connection', on);
   applyOffline();
-  if (on) live.checkSafety();
+  if (on) { coreStopped(false); live.checkSafety(); }
 }
 
 let lastHeard = Date.now();
@@ -345,18 +389,30 @@ function connect() {
     const key = JSON.stringify([live.state.safety, (live.state.brains || []).map(b => b.id)]);
     if (key !== safetyKey) { safetyKey = key; live.checkSafety(); }
   });
-  for (const ev of ['delta', 'reset', 'pace', 'finished', 'tool', 'plan', 'heard', 'reminder', 'terminal', 'codemap', 'mesh', 'chromium', 'speech', 'talker', 'preview', 'proof', 'home', 'home-live', 'home-news', 'self-check', 'checkins', 'tuning', 'tests', 'flow', 'tasks', 'second-look']) es.addEventListener(ev, e => { lastHeard = Date.now(); live.emit(ev, JSON.parse(e.data)); });
+  for (const ev of ['delta', 'reset', 'pace', 'finished', 'tool', 'plan', 'heard', 'reminder', 'terminal', 'codemap', 'mesh', 'chromium', 'speech', 'talker', 'preview', 'proof', 'home', 'home-live', 'home-news', 'self-check', 'checkins', 'tuning', 'tests', 'flow', 'tasks', 'second-look', 'talks']) es.addEventListener(ev, e => { lastHeard = Date.now(); live.emit(ev, JSON.parse(e.data)); });
+}
+
+/** Ctrl+F goes to the box to search in, on a screen that has one. On any other the desktop app opens its own small bar, as a browser does. Anything nearer to the keyboard that answers it first keeps it. */
+function findOnScreen(e) {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'f' || e.defaultPrevented || document.body.classList.contains('in-setup')) return;
+  const open = [...document.querySelectorAll('dialog[open]')].at(-1);
+  const box = [...(open ?? document.getElementById('main')).querySelectorAll('input[type="search"]')].find(x => !x.disabled && x.offsetParent);
+  if (!box) { if (!open && inApp() && canFind()) { e.preventDefault(); openFind(); } return; }
+  e.preventDefault(); box.focus(); box.select(); box.scrollIntoView({ block: 'nearest' });
 }
 
 async function start() {
   await startWords({ choice: window.atlasKeep.get('atlas-lang') || 'auto' });
   drawChrome();
+  textKeys();
+  startShortcuts();
   for (const [key, sc] of Object.entries(SCREENS)) {
     if (!sc.tabs) { sc.mod.init(document.getElementById('screen-' + key), live); continue; }
     buildTabs(key, sc);
     for (const t of sc.tabs) t.mod.init(document.getElementById('part-' + t.key), live);
   }
   addSettingsButtons(SCREENS, live);
+  renderLook();
   setup.init(document.getElementById('setup'), live);
   approvals.init(live, document.getElementById('approval-banner'));
   guards.init(live, document.getElementById('approval-banner'));
@@ -364,7 +420,10 @@ async function start() {
   link.init(live);
   asks.init(live);
   updates.init(live);
+  downloadLine.init(live);
   live.on('reminder', onReminder);
+  window.addEventListener('keydown', findOnScreen);
+  history.scrollRestoration = 'manual';
   window.addEventListener('hashchange', route);
   try {
     live.state = await api('/api/state');
@@ -373,7 +432,7 @@ async function start() {
     live.emit('state', live.state);
   } catch (e) {
     live.connected = false;
-    document.getElementById('footer').textContent = e.message;
+    footDrawn = ''; document.getElementById('footer').textContent = e.message;
   }
   renderLamp();
   route();

@@ -69,16 +69,16 @@ export type Check = { id: string; state: 'good' | 'attention' | 'info'; title: s
 
 /** What a setting is called on the screens. Settings that only record where Atlas is (not a choice of the owner's) are left out of the list of changes. */
 const SETTING_WORDS: Record<string, string> = {
-  'safety.reach': 'Where work may be sent was changed', 'safety.modelDownloads': 'Model downloads were turned on or off', 'safety.updates': 'Looking for new versions of Atlas once a day was turned on or off', 'safety.keepPicturesDays': 'How long pictures are kept was changed',
+  'talks.keep': 'Keeping your conversations was turned on or off', 'safety.reach': 'Where work may be sent was changed', 'safety.modelDownloads': 'Model downloads were turned on or off', 'safety.updates': 'Looking for new versions of Atlas once a day was turned on or off', 'safety.keepPicturesDays': 'How long pictures are kept was changed',
   'safety.gitRemote': 'Sending and fetching project versions was turned on or off', 'safety.connectors': 'Connectors were turned on or off', 'others.allowed': 'Requests from other people were turned on or off',
   'models.runMode': 'How models run (graphics card only, or shared with the processor) was changed', 'governor.marginMb': 'The spare room kept on the graphics card was changed', 'governor.idleUnloadMs': 'How soon idle models are unloaded was changed',
   'models.together': 'Which models stay loaded was changed',
   'tuning.byItself': 'Testing new models by itself was turned on or off',
   'tools.policy': 'A tool was set to ask, allow or off', 'tools.enabled': 'Tools were turned on or off', 'tools.trusted': 'The list of things Atlas may do without asking was changed', 'ownTools': 'Your own tools were changed', 'terminal.workspaces': 'Where commands may be run was changed',
   'workspaces': 'Your workspaces were changed', 'connectors': 'Your connectors were changed', 'github.signIn': 'How Atlas signs in to GitHub was changed', 'door.mode': 'How other people reach this PC was changed', 'door.port': 'The port for other people was changed', 'door.encrypt': 'Encryption for people in a browser was turned on or off', 'door.address': 'The network address for other people was changed',
-  'pool.on': 'Sharing work with other PCs (the pool) was turned on or off', 'pool.auto': 'Sending your own requests to a free PC in your pool was turned on or off', 'pool.members': 'Passing on requests from people you invited to a PC in your pool was turned on or off',
+  'pool.on': 'Sharing work with other PCs was turned on or off', 'pool.auto': 'Sending your own requests to a free linked PC was turned on or off', 'pool.members': 'Passing on requests from people you invited to a linked PC was turned on or off',
   'door.also': 'Where linked PCs reach this one was changed',
-  'mesh.mode': 'How Atlas chooses a brain by itself was changed', 'mesh.shareWork': 'Showing your queue to the PCs in your pool was turned on or off', 'mesh.shareVotes': 'Sharing votes with the PCs in your pool was turned on or off',
+  'mesh.mode': 'How Atlas chooses a brain by itself was changed', 'mesh.shareWork': 'Showing your queue to your linked PCs was turned on or off', 'mesh.shareVotes': 'Sharing votes with your linked PCs was turned on or off',
   'browserControl': 'What Atlas may do in your browser was changed',
   'home.deviceUse': 'Which devices of your home Atlas may use was changed', 'home.devicesForPeople': 'Lights and plugs in chat for people you know were turned on or off',
   'home.voice': 'How Atlas talks and listens was changed',
@@ -105,6 +105,8 @@ export class Safety {
   chat: (() => string) | null = null;
   /** Set by parts/chat-apps.ts: the other chat apps that are switched on. */
   chatApps: (() => string[]) | null = null;
+  /** Does Atlas keep the owner's conversations, and how many are there (parts/talks.ts)? */
+  talks: (() => { on: boolean; count: number }) | null = null;
   /** Set by the email part: the mailboxes in Atlas, and what it may send. */
   mail: (() => { mailboxes: string[]; sends: boolean; trusted: number }) | null = null;
   /** Set by the core: what else is forgotten when the owner deletes the records. */
@@ -269,8 +271,18 @@ export class Safety {
     this.d.store.logChange('owner', `all saved pictures deleted (${n})`, null, null);
     return n;
   }
-  /** Activity and usage records. The list of changes is kept, and gains a line saying this was done. */
-  deleteRecords(): number {
+  /** Activity and usage records: all of them, or those of some time only. The list of changes is kept, and gains a line saying this was done. */
+  deleteRecords(which: unknown = 'all'): number {
+    if (which !== 'all') {
+      const now = Date.now(), DAY = 86_400_000, [from, to, words] = ({ hour: [now - DAY / 24, Infinity, 'of the last hour'], day: [now - DAY, Infinity, 'of the last day'], old: [0, now - 30 * DAY, 'older than 30 days'] } as Record<string, [number, number, string]>)[String(which)] ?? [];
+      if (from === undefined || to === undefined) throw new SafetyError(400, 'Say which records to delete.');
+      const end = to === Infinity ? Number.MAX_SAFE_INTEGER : to, some = Number(this.d.store.run('DELETE FROM usage WHERE at >= ? AND at < ?', from, end).changes);
+      clearAiLog(at => at >= from && at < to);
+      this.d.store.run('UPDATE change_log SET before = NULL, after = NULL WHERE at >= ? AND at < ?', from, end);
+      this.d.store.logChange('owner', `activity records ${words} deleted (${some})`, null, null);
+      this.d.store.scrub();
+      return some;
+    }
     const n = Number(this.d.store.run('DELETE FROM usage').changes);
     this.onForget?.();
     clearAiLog();
@@ -401,7 +413,7 @@ export class Safety {
 
   /** Only a person's browser can be without encryption: linked PCs never are. So it asks for attention only where there are people. */
   private doorCheck(d: ReturnType<NonNullable<Safety['door']>>): Check {
-    const at = `The door for other people is open at ${d.webLink}`;
+    const at = `Other people can connect at ${d.webLink}`;
     if (d.encrypted) return { id: 'door', state: 'info', title: 'People you invited can reach Atlas', detail: `${at} on your private network, and the connection is encrypted. They can only send their own requests. Close it under People.` };
     if (d.guests || d.invited) return { id: 'door', state: 'attention', title: 'People you invited can reach Atlas', detail: `${at} on your home network, and their browsers are not encrypted. Press "Encrypt the link" under People, or switch to Tailscale there.` };
     return { id: 'door', state: 'info', title: 'People can reach Atlas once you invite them', detail: `${at} on your home network. You have invited nobody yet. PCs you linked are encrypted by Atlas itself. Close it under People.` };
@@ -418,6 +430,7 @@ export class Safety {
       try { const w = await reachOfUrl(b.row.config.url, this.d.lookup); brains.push({ id: b.row.id, name: b.row.name, where: w, allowed: WIDTH[w] <= WIDTH[allowed] }); }
       catch { brains.push({ id: b.row.id, name: b.row.name, where: 'unknown', allowed: false }); }
     }
+    const talks = this.talks?.() ?? { on: false, count: 0 };
     const away = brains.filter(b => b.where !== 'pc');
     const blocked = brains.filter(b => !b.allowed);
     const listening = this.d.listening();
@@ -434,10 +447,10 @@ export class Safety {
       ...(this.phones?.().length ? [{ id: 'phones', state: 'info', title: 'Your phone can manage Atlas', detail: `These phones see what is running, and can say yes or no for you: ${this.phones!().join(', ')}. Lost one? Take it off the list under People, and it is out at once.` } as Check] : []),
       ...(this.door?.().pcs.length ? [{ id: 'linked', state: 'info', title: 'PCs you linked can reach Atlas', detail: `They come in at ${this.door().pcs.join(' and ')}, over a line that Atlas encrypts. Nobody else is let in there. Remove a PC under People to end that.` } as Check] : []),
       ...(this.door?.().asking ? [{ id: 'asking', state: 'info', title: 'Other PCs can ask to be linked right now', detail: 'You pressed "Link another PC". For ten minutes other PCs on your network can see the name of this PC and ask. Nothing is linked without your Accept.' } as Check] : []),
-      ...(this.pool?.().on ? [{ id: 'pool', state: 'info', title: 'Atlas may send requests to other PCs in your pool',
-        detail: (this.pool().names.length ? `Atlas may send requests to these PCs: ${this.pool().names.join(', ')}.` : 'The pool is on, and no other PC has been added yet.') + ' The owner of the PC that runs a request could see it. Requests that use tools, and brains that reach the internet, are never sent. You can turn the pool off at any time.' } as Check] : []),
+      ...(this.pool?.().on ? [{ id: 'pool', state: 'info', title: 'Atlas may send requests to your linked PCs',
+        detail: (this.pool().names.length ? `Atlas may send requests to these PCs: ${this.pool().names.join(', ')}.` : 'Sharing work is on, and no other PC is linked yet.') + ' The owner of the PC that runs a request could see it. Requests that use tools, and brains that reach the internet, are never sent. You can turn this off at any time.' } as Check] : []),
       ...(this.chat && this.chat() !== 'off' ? [{ id: 'chat', state: 'info', title: 'Atlas answers in your chat rooms', detail: 'Chat through Matrix is on. Answers to people you linked are sent to your chat server, also when work otherwise stays on this PC. In encrypted rooms only the people in the room can read them. Turn it off under People.' } as Check] : []),
-      ...(this.chatApps?.().length ? [{ id: 'chat-apps', state: 'info', title: `Atlas answers in ${this.chatApps().join(' and ')}`, detail: `What you and the people you linked write to Atlas there, and its answers, can be read by the company behind ${this.chatApps().length > 1 ? 'each app' : 'the app'}. Atlas keeps your private things and your own tools out of it. Turn it off under People, Chat.` } as Check] : []),
+      ...(this.chatApps?.().length ? [{ id: 'chat-apps', state: 'info', title: `Atlas answers in ${this.chatApps().join(' and ')}`, detail: `What you and the people you linked write to Atlas there, and its answers, can be read by the company behind ${this.chatApps().length > 1 ? 'each app' : 'the app'}. Atlas keeps your private things and your own tools out of it. Turn it off under People, Chat apps.` } as Check] : []),
       ...(this.mail?.().mailboxes.length ? [{ id: 'email', state: 'info', title: this.mail().sends ? 'Atlas can read your email, and send to trusted addresses' : 'Atlas can read your email, and cannot send any',
         detail: `Brains can read ${this.mail().mailboxes.join(' and ')} when you ask them to. ${this.mail().sends ? `An email goes out only after you have read it and said yes, and only to the ${this.mail().trusted === 1 ? 'one address' : `${this.mail().trusted} addresses`} on your list.` : 'Drafts stay in Atlas.'} A brain on the internet sees what it reads. Change this under Tools, Email.` } as Check] : []),
       { id: 'key', state: 'good', title: 'A sign-in key is needed', detail: 'Every screen and every action needs the sign-in key. The desktop app uses it for you.' },
@@ -448,8 +461,8 @@ export class Safety {
         detail: priv === 'yes' ? 'Only your Windows account, and this PC\'s administrators, can open the data folder.' : priv === 'no' ? 'The data folder can be opened by other accounts on this PC. Quit Atlas and start it again; if this stays, ask for help.' : 'This could not be checked just now.' } as Check]),
       { id: 'program', state: prog === 'yes' ? 'good' : prog === 'no' ? 'attention' : 'info', title: prog === 'no' ? 'Other accounts on this PC can change the Atlas program' : 'The Atlas program can only be changed by you',
         detail: prog === 'yes' ? 'Other accounts on this PC cannot alter the program files.' : prog === 'no' ? 'The folder Atlas runs from can be written to by other accounts on this PC. Someone using another account could alter Atlas. Keep Atlas in a folder inside your own user folder, or ask for help.' : 'This could not be checked just now.' },
-      { id: 'content', state: 'good', title: 'What you ask and what Atlas answers is not kept, except in Proof',
-        detail: 'Atlas keeps counts (who, when, how much), never the words. A question is saved only until it has been answered, then wiped. The Proof screen is different: it keeps what you asked for, the plan, the checks and the best results in a folder of Atlas on this PC, until you delete that proof. Reminders keep their words too, and finished pictures and videos are files.' + (waiting ? ` Right now ${waiting} unanswered request${waiting === 1 ? ' is' : 's are'} saved, waiting to be answered.` : ' Right now none are saved.') },
+      { id: 'content', state: 'good', title: talks.on ? 'Your conversations stay on this PC' : talks.count ? 'New conversations are not kept' : 'Your conversations are not kept',
+        detail: `${talks.on ? 'Your conversations in Try it, Home and the Workspace are kept on this PC, until you delete them. Files you attach are not kept with them.' : 'You turned off keeping conversations.'}${talks.count ? ` ${talks.count} ${talks.count === 1 ? 'is' : 'are'} on this PC now. You can delete ${talks.count === 1 ? 'it' : 'them'} in Settings, under Clean up.` : ''} What people you invited ask is not kept. Activity holds counts and times, never the words. The Proof screen keeps its own work until you delete that proof. Reminders keep their words too, and finished pictures and videos are files.` + (waiting ? ` Right now ${waiting} unanswered request${waiting === 1 ? ' is' : 's are'} saved, waiting to be answered.` : '') },
       { id: 'reach', state: blocked.length ? 'attention' : 'good', title: blocked.length ? (blocked.length === 1 ? 'One brain is outside what you allow' : `${blocked.length} brains are outside what you allow`) : allowed === 'pc' ? 'Your work stays on this PC' : `Work may be sent to ${REACH_WORDS[allowed]}`,
         detail: blocked.length ? `${blocked.map(b => '"' + b.name + '"').join(', ')} ${blocked.length === 1 ? 'is' : 'are'} outside what you allow, so Atlas will not use ${blocked.length === 1 ? 'it' : 'them'}.`
           : away.length ? `${away.map(b => '"' + b.name + '"').join(', ')} ${away.length === 1 ? 'is' : 'are'} not on this PC. What you ask ${away.length === 1 ? 'that brain' : 'those brains'} is sent there.`
@@ -468,6 +481,7 @@ export class Safety {
     return {
       overall: checks.some(c => c.state === 'attention') ? 'attention' : 'good',
       checks,
+      talks,
       settings: { reach: allowed, keepPicturesDays: this.keepDays(), keepChoices: KEEP_DAYS, modelDownloads: this.modelDownloads(), gitRemote: this.gitRemote(), connectors: this.connectors(), updates: this.updates(), pinSet: this.pinSet(), locked: this.locked(ticket), unlockedUntil: (ticket && this.tickets.get(ticket)) || 0 },
       brains,
       engineCheck: eng,

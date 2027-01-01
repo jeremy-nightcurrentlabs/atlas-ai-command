@@ -72,10 +72,48 @@ test('what a model asks for is checked in words it can act on', () => {
   assert.throws(() => wantsFrom([{ role: 'constructor', task: t }]), /needs a role/); assert.throws(() => wantsFrom([{ role: 'looker', task: 'look' }]), /full sentences/);
   assert.throws(() => wantsFrom(Array(5).fill({ role: 'looker', task: t })), /At most 4/);
   assert.throws(() => wantsFrom([{ role: 'builder', task: t }, { role: 'builder', task: t, files: ['a'] }]), /each needs "files"/);
+  // All that lack files are named at once, by their place in the list as the model sent it.
+  const said = (list: object[]) => { try { wantsFrom(list); } catch (e) { return e as Error & { forLog?: boolean }; } throw new Error('nothing was said'); };
+  const both = said([{ role: 'looker', task: t }, { role: 'builder', task: t }, { role: 'builder', task: t, files: ['a'] }, { role: 'builder', task: t, files: [' '] }]);
+  assert.match(both.message, /Helper 2, Helper 4 have none\. Give each its files, or start one builder with all the files\.$/); assert.equal(both.forLog, true);
+  assert.deepEqual(wantsFrom([{ role: ' Builder ', task: t, files: 'a.html' }, { role: 'BUILDER', task: t, files: ['b.css'] }]).map(w => [w.role, w.files]), [['builder', ['a.html']], ['builder', ['b.css']]]);
+  assert.throws(() => wantsFrom([{ role: 'Tester', task: t }]), /needs a role/);
+  const same = said([{ role: 'builder', task: t, files: 'a.html' }, { role: 'builder', task: t, files: 'A.html' }]); assert.match(same.message, /cannot both change a\.html/); assert.equal(same.forLog, undefined, 'it holds the name of a file');
   assert.throws(() => wantsFrom([{ role: 'builder', task: t, files: ['src/A.js'] }, { role: 'builder', task: t, files: ['.\\src\\a.js'] }]), /cannot both change src\/a\.js/);
   assert.throws(() => wantsFrom([{ role: 'builder', task: t }, { role: 'checker', task: t }]), /after the builders/);
   assert.equal(verdictOf('It said "RESULT: GOOD" but no.\n**RESULT: PROBLEMS**'), 'problems'); assert.equal(verdictOf('fine'), undefined);
 });
+
+test('the log keeps the fixed words about missing files, and never a file name; a pause is no failure', async () => {
+  const b = await bench(['--words', '60']); const used: any[] = []; b.rig.core.tools.on('used', (u: any) => used.push(u));
+  const log = () => fs.readFileSync(path.join(b.rig.dir, 'logs', 'ai.log'), 'utf8'), task = 'do this part of the work';
+  try {
+    const done = await finished(b.rig.core, b.ask(team({ role: 'builder', task }, { role: 'builder', task })).id); assert.match(heard(done), /Helper 1, Helper 2 have none/);
+    await until(() => /Helper 1, Helper 2 have none\. Give each its files/.test(log()), 3000, 'the log');
+    await finished(b.rig.core, b.ask(team({ role: 'builder', task, files: ['secret-plan.html'] }, { role: 'builder', task, files: ['secret-plan.html'] })).id);
+    await until(() => /not kept: these are not Atlas's own words/.test(log()), 3000, 'the log'); assert.doesNotMatch(log(), /secret-plan/);
+    assert.deepEqual(used.map(u => [u.ok, !!u.stopped]), [[false, false], [false, false]]); used.length = 0;
+    const one = b.ask(team({ role: 'looker', task: 'look at everything in this folder' })); await until(() => b.rig.core.jobs.get(one.id)?.helpers?.at(-1)?.state === 'running', 8000, 'a working helper');
+    await b.rig.core.ownerSwitch.pause(); await b.rig.core.ownerSwitch.resume(); await finished(b.rig.core, one.id);
+    assert.deepEqual(used.filter(u => u.tool === 'use_helpers').map(u => [u.ok, !!u.stopped]), [[false, true], [true, false]]);
+  } finally { await b.close(); }
+});
+
+test('on the screen a refused call for helpers is a fault only when no other followed', async () => {
+  // Just enough of a page for the line to be made.
+  class El { kids: any[] = []; dataset: any = {}; style: any = {}; className = ''; textContent = ''; setAttribute() {} append(...k: any[]) { this.kids.push(...k); } addEventListener() {} }
+  const g = globalThis as any, was = { document: g.document, Node: g.Node, IntersectionObserver: g.IntersectionObserver, setInterval }, make = () => new El(); g.Node = El; g.setInterval = () => 0; g.IntersectionObserver = class { observe() {} }; g.document = { createElement: make, createElementNS: make, createTextNode: (t: string) => t, addEventListener() {}, documentElement: make(), body: make(), head: make() };
+  try { await refused(); } finally { Object.assign(g, was); }
+});
+async function refused() {
+  const { noteUse, usedLine } = await import('../src/ui/approvals.js'), text = (e: any): string => (typeof e === 'string' ? e : e.textContent + e.kids.map(text).join('')), red = (e: any): boolean => e.className === 'bad' || !!e.kids?.some(red), line = () => usedLine(t.used) as any;
+  const t: any = { done: false, helpers: [{ id: 'a' }] }, no = { tool: 'use_helpers', title: 'Splitting up the work', ok: false, reason: 'x' }, stands = () => t.used.map((u: any) => u.stand?.() ?? u.ok);
+  noteUse(t, { tool: 'write_file', title: 'Write', ok: true }); noteUse(t, no); assert.deepEqual(stands(), [true, 'open']); assert.match(text(line()), /Splitting up the work \(not started yet\)/); assert.equal(red(line()), false);
+  noteUse(t, no); assert.deepEqual(stands(), [true, 'open'], 'only the last one counts');
+  t.helpers = [{ id: 'a' }, { id: 'b' }]; assert.deepEqual(stands(), [true, 'over']); assert.doesNotMatch(text(line()), /helpers/);
+  noteUse(t, no); t.done = true; assert.deepEqual(stands(), [true, 'failed']); assert.match(text(line()), /Splitting up the work \(did not work\)/); assert.equal(red(line()), true);
+  noteUse(t, { ...no, ok: true }); noteUse(t, { tool: 'write_file', ok: false, stopped: true, reason: 'Stopped.' }); assert.deepEqual(stands(), [true]);
+}
 
 test('changed code is checked before the answer counts as finished: problems go back to be repaired, and it is checked again', async () => {
   const b = await bench(['--checks', 'problems,good']); b.yes();

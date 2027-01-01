@@ -1,4 +1,4 @@
-// Talking about what the live preview shows: "Point at it" (click one thing on the page, and it goes along with the next
+// Talking about what the live preview shows: "Click something to ask about it" (click one thing on the page, and it goes along with the next
 // request as a chip at the Ask Atlas box), and the quiet line with the faults a page ran into.
 //
 // This is the only place where a screen of Atlas listens to messages, and they come from an untrusted page. The rules:
@@ -6,7 +6,7 @@
 //   - it must have the exact shape the helper in the page sends (point-words.js), and only so many are taken from one page;
 //   - its text is shown as text and never as markup, and goes to a model marked as "reported by the page";
 //   - a message never sends a request, opens anything or changes a setting. It can add a line here, and a chip only right
-//     after the person pressed "Point at it". Sending stays with the Send button;
+//     after the person pressed "Click something to ask about it". Sending stays with the Send button;
 //   - the page is told two fixed words, "start pointing" and "stop pointing", and nothing else.
 import { h, swap, plural } from './util.js';
 import { icon } from './icons.js';
@@ -72,7 +72,7 @@ export function pointTools({ name, path, say }) {
   let cur = null, open = false;
   const usual = say.textContent;
   const mine = new Set();
-  const word = h('span', { text: 'Point at it' });
+  const word = h('span', { text: 'Click something to ask about it' });
   const button = h('button', { type: 'button', class: 'btn small', 'data-key': 'ws-point', title: 'Click one thing on the page, then say what should change', disabled: true, onclick: () => cur?.point(!cur.pointing) }, icon('hand', 15), word);
   const bar = h('div', { class: 'ws-point-bar' });
   function fix() {
@@ -84,7 +84,7 @@ export function pointTools({ name, path, say }) {
   }
   function draw() {
     const on = !!cur?.pointing, n = cur ? cur.faults.length + cur.more : 0;
-    button.disabled = !cur; button.classList.toggle('is-on', on); word.textContent = on ? 'Stop pointing' : 'Point at it';
+    button.disabled = !cur; button.classList.toggle('is-on', on); word.textContent = on ? 'Stop pointing' : 'Click something to ask about it';
     // The words change in the line that is there, so the page does not move under the pointer.
     say.style.minHeight = on ? `${say.offsetHeight}px` : '';
     say.textContent = on ? 'Click the thing you mean on the page. Press Escape to leave.' : usual; say.parentNode?.classList.toggle('ws-point-how', on);

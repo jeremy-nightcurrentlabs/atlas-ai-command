@@ -157,10 +157,10 @@ export function fitOf(sizeBytes: number, mmprojBytes: number, hw: Hardware, mode
     if (need <= budget) return { fit: 'ok', needMb: need, onCardPct: 100, words: 'Runs on the graphics built into your processor, but only just. It uses ordinary memory, so close other big programs first.' };
     const pct = Math.max(0, Math.min(99, Math.floor(budget / need * 100)));
     // They may borrow only a part of the memory. The rest of a model can stay with the processor, while all of it leaves the system enough.
-    if (fixedNeedMb === undefined && !experts && pct >= 20 && inMemory + 350 <= sharedMb(hw) - hw.gpu.otherProgramsMb) return { fit: 'mixed', needMb: need, onCardPct: pct, words: `Too big for the graphics built into your processor alone. ${mode === 'mixed' ? `About ${pct}% would run there and the rest on the processor` : 'It would only run if you allow "graphics card and memory together"'}, and it is slower.` };
+    if (fixedNeedMb === undefined && !experts && pct >= 20 && inMemory + 350 <= sharedMb(hw) - hw.gpu.otherProgramsMb) return { fit: 'mixed', needMb: need, onCardPct: pct, words: `Too big for the graphics built into your processor alone. ${mode === 'mixed' ? `About ${pct}% would run there and the rest on the processor` : 'It would only run if you allow "graphics card and the PC\'s memory"'}, and it is slower.` };
     // A model of experts keeps a whole copy of them in ordinary memory, next to what the graphics hold.
     const least = experts ? leastMb(experts, mmprojBytes / MB) : Infinity;
-    if (experts && least <= budget && least + ramMb(experts) <= sharedMb(hw) - hw.gpu.otherProgramsMb) return { fit: 'mixed', needMb: need, onCardPct: pct, words: `Too big for the graphics built into your processor alone. ${mode === 'mixed' ? 'Atlas shares it between them and the processor' : 'It would only run if you allow "graphics card and memory together"'}. Both use the same memory, so close other big programs first.${experts.guess ? ' This is an estimate from the name of the model.' : ''}` };
+    if (experts && least <= budget && least + ramMb(experts) <= sharedMb(hw) - hw.gpu.otherProgramsMb) return { fit: 'mixed', needMb: need, onCardPct: pct, words: `Too big for the graphics built into your processor alone. ${mode === 'mixed' ? 'Atlas shares it between them and the processor' : 'It would only run if you allow "graphics card and the PC\'s memory"'}. Both use the same memory, so close other big programs first.${experts.guess ? ' This is an estimate from the name of the model.' : ''}` };
     return { fit: 'no', needMb: need, onCardPct: pct, words: need > sharedMb(hw) - 350 ? tooBig(need, hw) : 'Too big for the graphics built into your processor as things are now. Closing other programs may help.' };
   }
   if (need <= budget * 0.88) return { fit: 'great', needMb: need, onCardPct: 100, words: 'Runs fully on your graphics card, with room to spare.' };
@@ -173,12 +173,12 @@ export function fitOf(sizeBytes: number, mmprojBytes: number, hw: Hardware, mode
     if (ram > hw.ramMb * 0.75) return { fit: 'no', needMb: need, onCardPct: pct, words: `Too big for this computer: it needs about ${gb(ram)} GB of ordinary memory for itself, and this computer has ${gb(hw.ramMb)} GB for everything.${est}` };
     const least = leastMb(experts, mmprojBytes / MB);
     if (least > budget) return { fit: 'no', needMb: need, onCardPct: pct, words: least <= hw.gpu.totalMb - 350 ? 'Other programs are using too much of the graphics card just now. Close them, and this model can share the card with ordinary memory.' : `Too big for this computer: it needs a graphics card with at least ${gb(least + 350)} GB.${est}` };
-    return { fit: 'mixed', needMb: need, onCardPct: pct, words: `Bigger than your graphics card, but made for sharing: it uses only a small part of itself for each word. ${mode === 'mixed' ? 'Atlas keeps' : 'If you allow "graphics card and memory together", Atlas keeps'} the busiest parts on the card, and about ${gb(ram)} GB in ordinary memory.${table}${ram > hw.ramMb * 0.5 ? ' Close other big programs first.' : ''}${est}` };
+    return { fit: 'mixed', needMb: need, onCardPct: pct, words: `Bigger than your graphics card, but made for sharing: it uses only a small part of itself for each word. ${mode === 'mixed' ? 'Atlas keeps' : 'If you allow "graphics card and the PC\'s memory", Atlas keeps'} the busiest parts on the card, and about ${gb(ram)} GB in ordinary memory.${table}${ram > hw.ramMb * 0.5 ? ' Close other big programs first.' : ''}${est}` };
   }
   if (fixedNeedMb === undefined && inMemory - budget * 0.9 <= hw.ramMb * 0.6 && pct >= 20) {
     return { fit: 'mixed', needMb: need, onCardPct: pct, words: mode === 'mixed'
       ? `Too big for the graphics card alone. About ${pct}% would run on the card and the rest in ordinary memory: it works, but noticeably slower.`
-      : `Too big for the graphics card alone. It would only run if you allow "graphics card and memory together", and then noticeably slower.` };
+      : `Too big for the graphics card alone. It would only run if you allow "graphics card and the PC's memory", and then noticeably slower.` };
   }
   return { fit: 'no', needMb: need, onCardPct: pct, words: need <= hw.gpu.totalMb - 350 ? 'Other programs are using too much of the graphics card just now. Close them, and this model fits.' : `Too big for this computer: it needs about ${(need / 1024).toFixed(1)} GB of graphics memory, and your graphics card has ${inGb(hw.gpu.totalMb)} GB${need <= hw.gpu.totalMb ? ', of which a little must stay free' : ''}.` };
 }
@@ -353,10 +353,17 @@ export type Download = {
   key: string; id: string; name: string; state: 'waiting' | 'downloading' | 'checking' | 'done' | 'failed' | 'cancelled';
   totalBytes: number; doneBytes: number; error?: string; brainId?: string; startedAt: number;
   keptBytes: number;       // what an unfinished download takes on the disk now
+  perSecond?: number;      // how many bytes arrive each second just now, once that is known
   loose?: boolean;         // files in the download folder that belong to no model in the list: they can only be deleted
 };
-type Job = Download & { parts: Part[]; variant?: Variant; entry?: Entry; ac: AbortController; mode: RunMode; files?: string[]; offline?: boolean };   // offline: it failed only because the internet was away, so it goes on at the next start
+type Job = Download & { seen?: { at: number; bytes: number }[]; parts: Part[]; variant?: Variant; entry?: Entry; ac: AbortController; mode: RunMode; files?: string[]; offline?: boolean };   // offline: it failed only because the internet was away, so it goes on at the next start
 const BUSY = ['waiting', 'downloading', 'checking'];
+/** The speed over the last ten seconds. Nothing is said before there is enough to go by, or when nothing arrives any more. */
+export function speedOf(seen: { at: number; bytes: number }[] = [], now = Date.now()): number | undefined {
+  const first = seen[0], last = seen.at(-1);
+  if (!first || !last || last.at - first.at < 1000 || now - last.at > 6000 || last.bytes <= first.bytes) return undefined;
+  return Math.round((last.bytes - first.bytes) * 1000 / (last.at - first.at));
+}
 const sizeOf = (f: string) => { try { return fs.statSync(f).size; } catch { return 0; } };
 
 export class Catalog extends EventEmitter {
@@ -381,7 +388,7 @@ export class Catalog extends EventEmitter {
     return [...text, ...this.seed.entries.filter(e => e.kind !== 'text' || (e.abliterated && !text.some(t => t.abliterated)))];
   }
   runMode(): RunMode { return this.d.store.getSetting<RunMode>('models.runMode', 'gpu') === 'mixed' ? 'mixed' : 'gpu'; }
-  setRunMode(m: unknown) { if (m !== 'gpu' && m !== 'mixed') throw Object.assign(new Error('Choose graphics card only, or graphics card and memory together'), { status: 400 }); this.d.store.setSetting('models.runMode', m); }
+  setRunMode(m: unknown) { if (m !== 'gpu' && m !== 'mixed') throw Object.assign(new Error('Choose graphics card only, or graphics card and the PC\'s memory'), { status: 400 }); this.d.store.setSetting('models.runMode', m); }
   hardware() { return profile(this.d.gpu, this.d.atlasLoadedMb(), this.d.paths.models); }
 
   /** A model that needs ordinary memory as well is not run while the owner's choice is "graphics card only". */
@@ -417,7 +424,7 @@ export class Catalog extends EventEmitter {
     if (!extra || !hw.gpu.found || hw.gpu.builtIn || !(f.fit === 'no' || (f.fit === 'mixed' && !e))) return f;
     const need = e ? fullMb(e) : needMb(v.sizeBytes);
     if (need + 350 <= hw.gpu.totalMb || need * 1.03 > budgetMb(hw) * 0.92 + extra) return f;
-    return { ...f, fit: 'split', words: 'Too big for this PC alone. It runs on your graphics card and those of your other PCs together (Shared Model Split). It is slower than a model that fits on one card, and those PCs must be on.' };
+    return { ...f, fit: 'split', words: 'Too big for this PC alone. It runs on your graphics card and those of your other PCs together. It is slower than a model that fits on one card, and those PCs must be on.' };
   }
 
   /** The list, with advice for this computer. */
@@ -479,7 +486,7 @@ export class Catalog extends EventEmitter {
 
   // ---------- getting a model
 
-  downloads(): Download[] { return [...this.jobs.values()].map(({ parts, variant, entry, ac, mode, files, offline, ...d }) => d); }
+  downloads(): Download[] { return [...this.jobs.values()].map(({ parts, variant, entry, ac, mode, files, offline, seen, ...d }) => ({ ...d, ...(d.state === 'downloading' && speedOf(seen) ? { perSecond: speedOf(seen) } : {}) })); }
 
   /** The files a model is made of, and where each one goes. A list entry that is not valid stops here. */
   private partsOf(entry: Entry, variant: Variant): Part[] {
@@ -499,13 +506,13 @@ export class Catalog extends EventEmitter {
   // ---------- downloads that did not finish
 
   /** Files some brain uses. They are never offered for deleting. */
-  private inUse(): Set<string> {
+  private inUse(except = ''): Set<string> {
     const s = new Set<string>();
     const look = (v: unknown, deep = 0) => {
       if (typeof v === 'string') { for (const x of [v, v.slice(v.indexOf('=') + 1)]) if (/\.(gguf|safetensors)$/i.test(x)) s.add(this.same(x)); }
       else if (v && typeof v === 'object' && deep < 4) for (const x of Object.values(v)) look(x, deep + 1);
     };
-    for (const b of this.d.brains.list()) look(b.row.config);
+    for (const b of this.d.brains.list()) if (b.row.id !== except) look(b.row.config);
     return s;
   }
   /** One name for one file, however it is reached: through a link, another drive letter, or in other letters. */
@@ -547,9 +554,13 @@ export class Catalog extends EventEmitter {
         this.jobs.set(j.key, j);
       } catch { /* a line that cannot be read: its files are found below */ }
     }
-    // What an older Atlas left behind, and files of brains that were removed.
+    this.findLeft();
+  }
+  /** What an older Atlas left behind, and files of brains that were removed, join the list. */
+  private findLeft() {
+    const have = this.installed();
     const root = path.join(this.d.paths.models, 'hf'), used = this.inUse();
-    for (const j of this.jobs.values()) for (const p of j.parts) { used.add(this.same(p.dest)); used.add(this.same(p.dest + '.part')); }
+    for (const j of this.jobs.values()) for (const f of [...j.parts.flatMap(p => [p.dest, p.dest + '.part']), ...(j.files ?? [])]) used.add(this.same(f));
     const found: string[] = [];
     let dirs: fs.Dirent[] = [];
     try { dirs = fs.readdirSync(root, { withFileTypes: true }); } catch { /* nothing was ever downloaded */ }
@@ -575,7 +586,35 @@ export class Catalog extends EventEmitter {
       const key = 'file:' + path.relative(root, f).split(path.sep).join('/'), size = sizeOf(f);
       this.jobs.set(key, { key, id: '', name: path.basename(f).replace(/\.part$/, ''), state: 'cancelled', totalBytes: 0, doneBytes: 0, keptBytes: size, loose: true, startedAt: 0, parts: [], files: [f], ac: new AbortController(), mode: this.runMode() });
     }
-    for (const j of this.jobs.values()) this.weigh(j);
+    for (const j of this.jobs.values()) if (!BUSY.includes(j.state) && j.state !== 'done') this.weigh(j);
+  }
+
+  /** The files of a brain that Atlas downloaded itself and that nothing else uses: what may be deleted when it is removed. */
+  ownFiles(brainId: string): string[] {
+    const b = this.d.brains.get(brainId), source = b?.row.config.source, c = b?.row.config ?? {};
+    if (!b || b.pool || this.d.brains.unread || typeof source !== 'string' || !source.startsWith('hf:')) return [];
+    const used = this.inUse(brainId), root = this.same(path.join(this.d.paths.models, 'hf')) + path.sep;
+    for (const o of this.jobs.values()) if ('hf:' + o.key !== source) for (const p of o.parts) used.add(this.same(p.dest));
+    return [...new Set(Object.values(c).filter((f): f is string => typeof f === 'string' && /\.(gguf|safetensors)$/i.test(f)))]
+      .filter(f => this.same(f).startsWith(root) && !used.has(this.same(f)) && fs.existsSync(f));
+  }
+  /** A brain was taken off the list: its download is not "ready" any more, and its files are deleted, or listed as not in use. */
+  async brainGone(files: string[] = []): Promise<{ freedBytes: number; left: boolean }> {
+    let freedBytes = 0, left = false;
+    for (const f of files) {
+      const n = sizeOf(f);
+      for (let tries = 0; fs.existsSync(f); tries++) {
+        // Somebody may have added it again meanwhile, as a brain or as a download.
+        if (this.inUse().has(this.same(f)) || [...this.jobs.values()].some(j => BUSY.includes(j.state) && j.parts.some(p => p.dest === f))) break;
+        try { fs.rmSync(f); freedBytes += n; } catch { if (tries >= 8) { left = true; break; } await new Promise(r => setTimeout(r, 250)); }      // the engine is still letting go of it
+      }
+      try { fs.rmdirSync(path.dirname(f)); } catch { /* other files are in there */ }
+    }
+    const have = this.installed();
+    for (const j of this.jobs.values()) if (j.state === 'done' && !have.has('hf:' + j.key)) { j.state = 'cancelled'; delete j.brainId; this.weigh(j); if (!j.keptBytes) this.jobs.delete(j.key); }
+    this.findLeft();
+    this.emit('change');
+    return { freedBytes, left };
   }
   /** Carries on with the downloads that were cut off when Atlas closed. One the owner stopped stays stopped. */
   resume() {
@@ -685,9 +724,10 @@ export class Catalog extends EventEmitter {
         // A connection that drops is tried again, for about a quarter of an hour. Each piece that arrives starts the count anew.
         for (let tries = 0, had = sizeOf(tmp); sizeOf(tmp) !== p.sizeBytes;) {
           try {
-            await this.fetchRest(j, p, tmp, have => { j.doneBytes = before + have; if (Date.now() - lastTick > 500) { lastTick = Date.now(); this.emit('change'); } });
+            await this.fetchRest(j, p, tmp, have => { j.doneBytes = before + have; const at = Date.now(); if (at - lastTick > 500) { lastTick = at; j.seen = [...(j.seen ?? []).filter(x => at - x.at < 10_000), { at, bytes: j.doneBytes }]; this.emit('change'); } });
           } catch (e) {
             if (j.ac.signal.aborted || !(e as any).offline) throw e;
+            j.seen = [];
             if (sizeOf(tmp) > had) { had = sizeOf(tmp); tries = 0; }
             if (tries >= this.pauses.length) { j.offline = true; throw new Error('The connection was lost. It goes on when Atlas is opened again, or when you press Carry on.'); }
             await new Promise<void>(r => { const t = setTimeout(done, this.pauses[tries++]); function done() { clearTimeout(t); j.ac.signal.removeEventListener('abort', done); r(); } j.ac.signal.addEventListener('abort', done); });

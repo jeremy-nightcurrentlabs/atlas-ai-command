@@ -73,7 +73,11 @@ function drawList() {
   p.find.hidden = list.length < FEW && !p.find.value;
   swap(p.list, list.length ? some.length ? h('ul', { class: 'home-list mem-list' }, some.map(row)) : h('p', { class: 'empty', text: 'None of them has these words.' })
     : [h('p', { class: 'empty', text: 'Nothing yet. Press one of these to begin with it, or write your own.' }),
-      h('div', { class: 'row wrap mem-ideas' }, EXAMPLES.map((t, i) => h('button', { type: 'button', class: 'btn small', 'data-key': 'mem-idea-' + i, onclick: () => { p.text.value = t; p.text.focus(); } }, h('span', { text: t }))))]);
+      h('div', { class: 'row wrap mem-ideas' }, EXAMPLES.map((t, i) => h('button', { type: 'button', class: 'btn small', 'data-key': 'mem-idea-' + i, onclick: () => {
+        // An example never takes the place of words the person typed.
+        if (p.text.value.trim() && !EXAMPLES.includes(p.text.value)) toast('Your words are still in the box. Send them or clear them first.'); else p.text.value = t;
+        p.text.focus();
+      } }, h('span', { text: t }))))]);
 }
 function draw() {
   if (!view) { p.body.hidden = true; swap(p.wait, error ? h('p', { class: 'note bad', text: error }) : h('p', { class: 'working', text: 'One moment...' })); return; }

@@ -22,6 +22,10 @@ export type Reminder = {
 /** One reminder that has just come due. `dueAt` is the time it was meant for. early: this is the word ahead of time. */
 export type Due = { reminder: Reminder; late: boolean; dueAt: number; early?: boolean };
 
+/** One that was told. */
+export type Told = { id: string; userId: string; kind: string; text: string; space: string; late: boolean; dueAt: number; at: number; early?: boolean; forId?: string };
+export const MOST_TOLD = 50;
+
 class ReminderError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
 
 const MAX_TEXT = 2000;
@@ -81,7 +85,8 @@ export class Reminders {
       id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, due_at INTEGER NOT NULL,
       repeat TEXT NOT NULL, space TEXT NOT NULL, brain_id TEXT, created_at INTEGER NOT NULL, last_fired_at INTEGER,
       done INTEGER NOT NULL DEFAULT 0, month_day INTEGER);
-      CREATE INDEX IF NOT EXISTS reminders_due ON reminders(done, due_at);`);
+      CREATE INDEX IF NOT EXISTS reminders_due ON reminders(done, due_at);
+      CREATE TABLE IF NOT EXISTS reminders_told (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, user_id TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, space TEXT NOT NULL, late INTEGER NOT NULL, due_at INTEGER NOT NULL, at INTEGER NOT NULL, early INTEGER NOT NULL, for_id TEXT);`);
     if (!this.s.all<{ name: string }>('PRAGMA table_info(reminders)').some(c => c.name === 'paused')) this.s.db.exec('ALTER TABLE reminders ADD COLUMN paused INTEGER NOT NULL DEFAULT 0');
     // Added later: an end, a word ahead of time, whom it is for, and the zone and time of day it was asked for in.
     const has = new Set(this.s.all<{ name: string }>('PRAGMA table_info(reminders)').map(c => c.name));
@@ -178,6 +183,7 @@ export class Reminders {
     return this.get(id)!;
   }
   update(id: string, b: any): Reminder {
+    this.before.delete(id);          // changed by hand since: there is nothing to go back to
     const old = this.get(id); if (!old) throw new ReminderError(404, 'That reminder does not exist.');
     const text = b?.text === undefined ? old.text : this.text(b.text);
     let repeat = b?.repeat === undefined ? old.repeat : this.repeat(b.repeat);
@@ -206,13 +212,36 @@ export class Reminders {
       text, repeat, kind, brainId, dueAt, done ? 1 : 0, moved ? 1 : 0, w.d, moved ? 1 : 0, w.h * 60 + w.mi, paused ? 1 : 0, end.until, end.times, ahead, anew ? 1 : 0, this.aheadAt(dueAt, ahead, zone), zone, id);
     return this.get(id)!;
   }
+  // What stood in a row before "Done" was pressed: numbers only, in memory only, for a short while.
+  private before = new Map<string, { at: number; row: any }>();
+  /** "Done": a reminder that repeats goes on to its next time, unless `all` ends it. Anything else is finished. It can be taken back for ten minutes. */
+  finish(id: string, all = false): Reminder {
+    const old = this.get(id); if (!old) throw new ReminderError(404, 'That reminder does not exist.');
+    if (old.done) return old;
+    const now = this.now(), row = this.s.get<any>('SELECT due_at, done, times_left, ahead_at, last_fired_at, paused FROM reminders WHERE id = ?', id);
+    this.before.delete(id); this.before.set(id, { at: now, row }); while (this.before.size > 50) this.before.delete(this.before.keys().next().value!);
+    const next = all || old.repeat === 'none' || old.times === 1 ? null : this.next(old);
+    if (next === null || (old.until !== null && next > old.until)) this.s.run('UPDATE reminders SET done = 1, last_fired_at = ? WHERE id = ?', now, id);
+    else this.s.run('UPDATE reminders SET due_at = ?, ahead_at = ?, times_left = times_left - 1 WHERE id = ?', next, this.aheadAt(next, old.ahead, old.zone), id);
+    return this.get(id)!;
+  }
+  /** Takes the last "Done" of this reminder back, exactly as it was. */
+  unfinish(id: string): Reminder {
+    const old = this.get(id), was = this.before.get(id); if (!old) throw new ReminderError(404, 'That reminder does not exist.');
+    if (!was || this.now() - was.at > 600_000) throw new ReminderError(409, 'That cannot be undone any more.');
+    if (old.done && this.open(old.userId).length >= MAX_OPEN) throw new ReminderError(409, `There are already ${MAX_OPEN} reminders waiting. Cancel some first.`);
+    this.before.delete(id); const w = was.row;
+    this.s.run('UPDATE reminders SET due_at = ?, done = ?, times_left = ?, ahead_at = ?, last_fired_at = ?, paused = ? WHERE id = ?', w.due_at, w.done, w.times_left, w.ahead_at, w.last_fired_at, w.paused, id);
+    return this.get(id)!;
+  }
   remove(id: string): boolean {
     const n = Number(this.s.run('DELETE FROM reminders WHERE id = ?', id).changes);
+    this.s.run('DELETE FROM reminders_told WHERE id = ?', id);
     if (n) this.s.scrub();   // the words are gone from the database file as well
     return n > 0;
   }
   /** Everything a person had is deleted with them, and what others set for them. */
-  removeFor(userId: string) { this.s.run('DELETE FROM reminders WHERE user_id = ? OR for_id = ?', userId, userId); this.s.scrub(); }
+  removeFor(userId: string) { this.s.run('DELETE FROM reminders WHERE user_id = ? OR for_id = ?', userId, userId); this.s.run('DELETE FROM reminders_told WHERE user_id = ? OR for_id = ?', userId, userId); this.s.scrub(); }
 
   get(id: string): Reminder | null { const r = this.s.get<any>('SELECT * FROM reminders WHERE id = ?', id); return r ? this.row(r) : null; }
   /** Reminders still waiting, soonest first: one person's, or everyone's. */
@@ -229,6 +258,15 @@ export class Reminders {
       .map(r => ({ ...this.row(r), userName: r.user_name as string }));
   }
   nextAt(userId: string): number | null { return this.s.get<{ t: number | null }>('SELECT MIN(due_at) AS t FROM reminders WHERE done = 0 AND paused = 0 AND user_id = ?', userId)?.t ?? null; }
+
+  // ---------- what was told lately: the last fifty, kept when Atlas closes. What a brain answered is never in it.
+
+  noteTold(t: Told) {
+    this.s.run('INSERT INTO reminders_told (id, user_id, kind, text, space, late, due_at, at, early, for_id) VALUES (?,?,?,?,?,?,?,?,?,?)', t.id, t.userId, t.kind, t.text, t.space, t.late ? 1 : 0, t.dueAt, t.at, t.early ? 1 : 0, t.forId ?? null);
+    this.s.run('DELETE FROM reminders_told WHERE n <= (SELECT MAX(n) FROM reminders_told) - ?', MOST_TOLD);
+  }
+  /** The oldest first. */
+  told(): Told[] { return this.s.all<any>('SELECT * FROM reminders_told ORDER BY n').map(r => ({ id: r.id, userId: r.user_id, kind: r.kind, text: r.text, space: r.space, late: !!r.late, dueAt: r.due_at, at: r.at, ...(r.early ? { early: true } : {}), ...(r.for_id ? { forId: r.for_id } : {}) })); }
 
   // ---------- the clock
 

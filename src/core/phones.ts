@@ -62,7 +62,7 @@ export class Phones extends EventEmitter {
     const name = typeof nameIn === 'string' ? nameIn.trim() : '';
     if (!name || name.length > 40 || /[\0-\x1f<>]/.test(name)) throw new PhoneError(400, 'Give the phone a name of up to 40 letters');
     const d = this.core.door.status();
-    if (!d.open) throw new PhoneError(409, 'The door is closed, so a phone cannot reach this PC. Open it first, under "How do people reach this computer?".');
+    if (!d.open) throw new PhoneError(409, 'Nobody can connect to this PC yet, also no phone. Allow it first, under "How do people reach this computer?".');
     if (!d.encrypted) throw new PhoneError(409, 'The connection to phones is not encrypted yet. Choose Tailscale, or press "Encrypt the link", and try again.');
     if (this.list().length >= MOST_PHONES) throw new PhoneError(409, `There are ${MOST_PHONES} phones already. Take one off the list first.`);
     const code = OWN + this.core.people.newCode();

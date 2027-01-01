@@ -92,6 +92,18 @@ test('a file the person changed after the answer is left alone, and so is one ch
   } finally { await b.rig.close(); }
 });
 
+test('a file that a later answer changed is not called changed by the person', async () => {
+  const b = await bench({ 'a.js': 'old\n', 'c.js': 'old\n' });
+  try {
+    await b.tool('write_file', { path: 'a.js', content: 'new\n' }); await b.tool('write_file', { path: 'c.js', content: 'new\n' });
+    b.core.answers.wrote('a2', b.w.id, { ...b.core.workspaces.write(b.w.id, 'a.js', 'newer\n') }); b.core.answers.deleted('a2', b.w.id, 'c.js', b.core.workspaces.delete(b.w.id, 'c.js').kept, false);
+    const of = async (p: string) => { const f = (await b.review()).find(x => x.path === p); return [f.state, f.later]; };
+    assert.deepEqual([await of('a.js'), await of('c.js')], [['edited', true], ['edited', true]]);
+    assert.equal((await b.back('a.js')).body.done, false); assert.equal(b.text('a.js'), 'newer\n', 'the later work stays');
+    b.put('a.js', 'mine\n'); assert.deepEqual(await of('a.js'), ['edited', undefined], 'the person changed it last');
+  } finally { await b.rig.close(); }
+});
+
 test('the review never shows the text of a private file, and a file that went with its folder is not put back alone', async () => {
   const b = await bench({ 'old/x.js': 'x\n' });
   try {

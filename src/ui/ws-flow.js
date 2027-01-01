@@ -90,6 +90,7 @@ export const helpersOf = (id, helpers) =>
 
 const STATE = {
   running: 'Working on it',
+  asking: 'Waiting for your yes',
   waiting: 'Waiting for you',
   done: 'Done',
   failed: 'Did not work',
@@ -105,8 +106,8 @@ const toldAlready = (p, step) => p.state === 'done' && p.found !== 'problems' &&
 /** A checker that found nothing wrong: the report under the answer says so. One on the internet stays named. */
 export const checkTold = p => p.role === 'checker' && toldAlready(p, {});
 
-/** The steps with their state, their model and who helps. companyOf(name): the company behind an online model. planOpen: { open }. reported: the report under the answer says how the check stands. */
-export function stepsView(flow, helpers, { companyOf = () => '', planOpen = {}, reported = false } = {}) {
+/** The steps with their state, their model and who helps. companyOf(name): the company behind an online model. planOpen: { open }. reported: the report under the answer says how the check stands. asking: a question about what Atlas may do is open. */
+export function stepsView(flow, helpers, { companyOf = () => '', planOpen = {}, reported = false, asking = false } = {}) {
   const steps = (flow.steps || []).filter(s => s.state !== 'skipped' || s.note);
   // The core skips what was stopped too, and says why in its note. A plan that was not needed comes before it.
   const last = flow.state === 'stopped' ? steps.findLast(s => s.state === 'skipped') : null;
@@ -140,7 +141,7 @@ export function stepsView(flow, helpers, { companyOf = () => '', planOpen = {}, 
             'div',
             { class: 'ws-step-head' },
             h('strong', { text: s.title || s.id }),
-            h('span', { class: 'ws-step-state', text: STATE[state] || (state === 'todo' && !isEnded(flow) ? 'Later' : '') }),
+            h('span', { class: 'ws-step-state', text: STATE[state === 'running' && asking ? 'asking' : state] || (state === 'todo' && !isEnded(flow) ? 'Later' : '') }),
           ),
           s.model && !told
             ? h(
@@ -292,7 +293,11 @@ export function flowDesk(o) {
   document.head.append(h('link', { rel: 'stylesheet', href: 'ws-flow.css' }));
   let on = false; // does this core have flows?
   const url = (id, end = '') => `/api/flows/${encodeURIComponent(id)}${end}`;
+  // was: a turn of a kept conversation that was this work.
+  const turnOf = (talk, flow) => talk.turns.find(t => (t.flow?.id || t.was) === flow.id);
   const uiOf = turn => (turn.flowUi ||= {});
+  /** Does a question about what Atlas may do hold this work up? */
+  const asking = turn => !!turn.jobId && (o.live.state?.approvals || []).some(a => (a.root || a.jobId) === turn.jobId);
 
   /** The job of a step starts, or was found running: from now on its words are the words of this turn. */
   async function take(turn, wsId, jobId) {
@@ -366,7 +371,7 @@ export function flowDesk(o) {
     const talk = flow?.id && o.talk(flow.workspaceId);
     if (!talk) return; // that workspace was not opened here yet: its flows are asked for when it is
     on = true;
-    let turn = talk.turns.find(t => t.flow?.id === flow.id) || talk.turns.find(t => t.starts && t.starts.kind === flow.kind && t.starts.goal === flow.goal);
+    let turn = turnOf(talk, flow) || talk.turns.find(t => t.starts && t.starts.kind === flow.kind && t.starts.goal === flow.goal);
     if (!turn) talk.turns.push((turn = o.newTurn(flow))); // started in another window
     turn.starts = null;
     apply(turn, flow);
@@ -395,7 +400,7 @@ export function flowDesk(o) {
       const at = f => Number(new Date(f.createdAt)) || 0;
       const recent = list.sort((a, b) => at(a) - at(b)).slice(-5);
       for (const flow of recent) {
-        let turn = talk.turns.find(t => t.flow?.id === flow.id);
+        let turn = turnOf(talk, flow);
         if (turn && turn.flowAt >= asked) continue; // told by an event meanwhile, which is newer
         if (!turn) {
           if (flow.state === 'held') continue; // the card tells of it, and it becomes a turn when it goes on
@@ -460,12 +465,12 @@ export function flowDesk(o) {
       const { flow } = turn;
       const ui = uiOf(turn);
       if (!flow) return;
-      const steps = JSON.stringify([flow, turn.helpers || [], !!turn.report]);
+      const steps = JSON.stringify([flow, turn.helpers || [], !!turn.report, asking(turn)]);
       if (ui.stepsKey !== steps) {
         ui.stepsKey = steps;
         ui.steps ||= h('div');
         ui.planOpen ||= {};
-        swap(ui.steps, stepsView(flow, turn.helpers, { companyOf, planOpen: ui.planOpen, reported: !!turn.report && isEnded(flow) }));
+        swap(ui.steps, stepsView(flow, turn.helpers, { companyOf, planOpen: ui.planOpen, reported: !!turn.report && isEnded(flow), asking: asking(turn) }));
       }
       const plan = JSON.stringify([flow.state, flow.plan, !!ui.edit, ui.busy || '']);
       if (ui.planKey !== plan) {

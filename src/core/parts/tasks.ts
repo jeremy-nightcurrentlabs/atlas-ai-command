@@ -96,7 +96,7 @@ async function install(d: PartDeps) {
   const trouble = (t: Held, other = false): string | undefined => {
     const w = there(t.workspaceId); if (!w) return GONE;
     if (!w.exists || w.waiting) return w.why ?? 'The folder of this workspace is not there right now. Connect the drive it is on or put the folder back. Then you can resume.';
-    try { if (t.flow) { if (!other) core.parts.flows.ready(t.flow.id); } else if (!w.write && t.job?.touchedAny?.length) return 'This workspace is look only now, so the work cannot go on. Allow changes in it first.'; else if (!core.tools.enabled()) return 'Tools are switched off on the Tools screen, so Atlas cannot work on files. Switch them on first.'; } catch (e) { return (e as Error).message; }
+    try { if (t.flow) { if (!other) core.parts.flows.ready(t.flow.id); } else if (!w.write && t.job?.touchedAny?.length) return 'Atlas may only read this folder now, so the work cannot go on. Allow changes first.'; else if (!core.tools.enabled()) return 'Tools are switched off on the Tools screen, so Atlas cannot work on files. Switch them on first.'; } catch (e) { return (e as Error).message; }
     return t.job && !t.flow && !other && !core.brains.get(t.job.brainId) ? 'The model that worked on this is not there any more. Choose another one.' : undefined;
   };
   /** Another model than the one it had may be named with Resume: that one is gone, or the owner did not want it. */

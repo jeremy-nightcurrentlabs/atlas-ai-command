@@ -5,12 +5,15 @@ import { need } from './page-settings.js';
 import { locale } from './words.js';
 import { icon, mark } from './icons.js';
 import { follow, keepNodes } from './follow.js';
-import { copyText, downloadText } from './answer-tools.js';
+import { codeBar, copyText, downloadText, saveCopy } from './answer-tools.js';
+import { renderMarkdown } from './ws-markdown.js';
+import { enlarges, pictureActions, pictureImg } from './picture-keep.js';
 import { drawn } from './ask-pictures.js';
 import { place, sync as showQuestion, toolLine, toolNow } from './approvals.js';
 import { readButton, talkBox } from './home-voice.js';
 import { liveTalk } from './home-live.js';
-import { plainText } from './reminders.js';
+import { earlierButton, openTalks, whenGone } from './talks.js';
+import { openReminder, plainText, plainWhen } from './reminders.js';
 
 let live = null;
 let view = null, error = '';
@@ -32,7 +35,7 @@ function wire(l) {
   if (live) return;
   live = l;
   let seen = '';
-  live.on('state', st => { const k = JSON.stringify([st.parts?.home, st.parts?.reminders, st.parts?.channels, st.safety, (st.brains || []).length]); if (k !== seen) { seen = k; later(); } });
+  live.on('state', st => { const k = JSON.stringify([st.parts?.home, st.parts?.reminders, st.parts?.lists, st.parts?.channels, st.safety, (st.brains || []).length]); if (k !== seen) { seen = k; later(); } });
   live.on('home', e => {
     if (!view) return;
     if (e.line && !view.talk.some(t => t.id === e.line.id)) view.talk.push(e.line);
@@ -47,6 +50,7 @@ function wire(l) {
     notice(mine ? n.title : `${n.title}, for ${view?.people.find(p => p.id === n.userId)?.name || who(n.userId)}`, [...n.lines, n.more ? `And ${n.more} more. They are on the Home screen, under Searches.` : 'See it on the Home screen, under Searches.'], { ico: icon('search', 20), key: 'find-' + n.id });
   });
   live.on('reminder', later);
+  whenGone(live, later);
   live.on('connection', on => { if (on) later(); });      // what was said in the meantime
   live.on('look', draw);
 }
@@ -80,6 +84,17 @@ function withLinks(text) {
   out.push(text.slice(from));
   return out;
 }
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** The core writes a time as "Thursday 24 December 2026 at 09:00". Here it stands the way this person reads a clock. at: when it was said. */
+function inClock(text, at) {
+  return text.replace(/\b(?:Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day (\d{1,2}) ([A-Z][a-z]+) (\d{4}) at (\d\d):(\d\d)\b/g, (all, day, month, year, hour, min, from) => {
+    const m = MONTHS.indexOf(month); if (m < 0) return all;
+    const when = plainWhen(new Date(Number(year), m, Number(day), Number(hour), Number(min)).getTime(), at);
+    return /[a-z,] $/.test(text.slice(0, from)) ? when.replace(/^(?:Today|Tomorrow|Yesterday)/, w => w.toLowerCase()) : when;
+  });
+}
+/** An answer, laid out. Nothing in it is ever read as anything but words (ws-markdown.js). */
+const laidOut = t => renderMarkdown(inClock(t.text, t.at), { said: true, code: (block, pre) => codeBar(block, pre, { save: saveCopy }) }).el;
 
 // ---------------- the assistant ----------------
 
@@ -104,7 +119,9 @@ export const assistant = {
     a.input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); a.form.requestSubmit(); } });
     a.send = h('button', { type: 'submit', class: 'btn primary round', 'data-key': 'home-send', title: 'Send' }, h('span', { class: 'sr-only', text: 'Send' }), icon('send', 18));
     a.clear = h('button', { type: 'button', class: 'btn small', 'data-key': 'home-clear', hidden: true }, icon('plus', 16), h('span', { text: 'New conversation' }));
-    a.clear.addEventListener('click', () => act(a.clear, async () => { await api('/api/home/clear', { method: 'POST', body: {} }); for (const f of [...held]) takeOff(f); if (view) view.talk = []; draw(); }));
+    a.clear.addEventListener('click', () => act(a.clear, async () => { const kept = view?.conversation; await api('/api/home/clear', { method: 'POST', body: {} }); if (view) { view.conversation = ''; view.talk = []; view.typing = false; } draw(); load(); a.input.focus({ preventScroll: true });
+      toast(kept ? 'A new conversation. The last one is under "Earlier conversations".' : 'A new conversation.', { undo: async () => { try { await api('/api/home/clear/undo', { method: 'POST', body: {} }); await load(); a.follow.jump(); } catch (e) { toast(e.message, true); } } }); }));
+    a.earlier = earlierButton('home-earlier', () => openTalks({ place: 'home', current: () => view?.conversation || '', open: async id => { await api('/api/home/go-on', { method: 'POST', body: { id } }); await load(); a.follow.jump(); } }));
     a.chips = h('div', { class: 'home-chips try-examples', id: 'home-chips', role: 'group' });
     a.more = h('button', { type: 'button', class: 'pick-pill', 'data-key': 'home-examples', 'aria-controls': 'home-chips', onclick: () => { a.wide = !a.wide; drawChips(); a.follow.wrote(); } }, icon('wand', 16), h('span', { text: 'Examples' }));
     a.now = h('div', { class: 'home-now' });
@@ -126,13 +143,16 @@ export const assistant = {
     a.form.firstElementChild.addEventListener('click', e => { if (!e.target.closest('button, label, textarea')) a.input.focus(); });
     a.trouble = h('p', { class: 'note bad', role: 'alert', hidden: true });
     a.soon = h('section', { id: 'home-soon' });
+    a.lists = h('section', { id: 'home-side-lists' });
     a.watch = h('section', { id: 'home-watch' });
     a.phone = h('section', { id: 'home-phone' });
+    a.side = h('div', { class: 'home-side' }, a.soon, a.lists, a.watch, a.phone);
     el.append(
-      h('div', { class: 'page-head' }, h('h1', { text: 'Home assistant' }), a.clear),
+      h('div', { class: 'page-head' }, h('h1', { text: 'Home assistant' }), a.earlier, a.clear),
       h('div', { class: 'home-ask' },
         h('div', { class: 'home-talk' }, a.log, h('div', { class: 'home-foot' }, a.trouble, a.now, a.live.panel, a.voice.bar, a.form)),
-        h('div', { class: 'home-side' }, a.soon, a.watch, a.phone)));
+        a.side));
+    new ResizeObserver(fitSide).observe(a.side);
     screen(el, drawAssistant);
     // A question Atlas has about a request from here stands here, with its buttons.
     place({ find: id => (working().some(j => j.id === id) ? a.askEl : null), has: id => working().some(j => j.id === id), follow: card => a.follow.show(card), go: () => { location.hash = '#/home'; } });
@@ -149,6 +169,7 @@ async function send(text, btn = a.send) {
   try {
     if (files.length) { await api('/api/home-files/say', { method: 'POST', body: { text, files: files.map(f => f.id) } }); held = held.filter(f => !files.includes(f)); drawFiles(); }
     else await say(text, btn === a.send && a.voice.heard());
+    if (!view?.conversation) later();
     if (a.input.value.trim() === text) { a.input.value = ''; a.voice.sent(); }
   }
   // The box says already why a picture cannot be looked at. It is asked again each time, because a model that can see may have been added.
@@ -203,7 +224,7 @@ function takesFiles() {
 function givenOf(g) {
   const chip = () => h('span', { class: 'home-file' }, icon(g.kind === 'picture' ? 'picture' : 'file', 18), h('span', { class: 'home-file-name', text: g.name }));
   if (g.kind !== 'picture') return chip();
-  const img = h('img', { class: 'home-pic', src: `/api/home-files/${g.id}/picture`, alt: g.name });
+  const img = enlarges(h('img', { class: 'home-pic', src: `/api/home-files/${g.id}/picture`, alt: g.name }));
   img.addEventListener('error', () => img.replaceWith(chip()));
   return img;
 }
@@ -215,9 +236,10 @@ function bubble(t) {
     el = h('div', { class: `msg ${t.from === 'you' ? 'user' : 'brain'}` },
       h('div', { class: 'who' }, t.from === 'you' ? 'You' : 'Atlas', h('span', { class: 'home-at', text: new Date(t.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) }), t.from === 'atlas' && t.text ? [readButton(t), copyButton(t)] : null),
       t.given ? h('div', { class: 'home-given' }, t.given.map(givenOf)) : null,
-      t.picture ? h('img', { class: 'home-pic', src: t.picture, alt: t.text || 'A picture Atlas made' }) : null,
+      t.names ? h('div', { class: 'home-given' }, t.names.map(name => h('span', { class: 'home-file', title: 'Only the name of this file was kept.' }, icon('file', 18), h('span', { class: 'home-file-name', translate: 'no', text: name })))) : null,
+      t.picture ? [t.made && !t.picture.startsWith('data:') ? pictureImg(t.made, 'home-pic', t.text || 'A picture Atlas made') : enlarges(h('img', { class: 'home-pic', src: t.picture, alt: t.text || 'A picture Atlas made' })), t.made ? pictureActions(t.made) : null] : null,
       t.file ? h('div', { class: 'text' }, h('button', { type: 'button', class: 'btn small', 'data-key': 'home-file-' + t.id, onclick: () => downloadText(t.file.name, t.file.text) }, icon('download', 16), h('span', { text: t.file.name }))) : null,
-      t.text ? h('div', { class: 'text' }, t.from === 'you' ? t.text : withLinks(t.text)) : null);
+      t.text ? t.from === 'you' ? h('div', { class: 'text', text: t.text }) : h('div', { class: 'text rich' }, laidOut(t)) : null);
     bubbles.set(t.id, el);
   }
   return el;
@@ -285,18 +307,44 @@ const soonWhen = (ms, now) => {
   return `${days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days === -1 ? 'Yesterday' : d.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })}, ${d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}`;
 };
 
-function drawSide() {
+const FEW = 3; let few = FEW;      // lines of each part at the side: fewer in a low window
+const moreLine = (n, href) => (n > 0 ? h('p', { class: 'home-more' }, h('a', { href, text: `And ${n} more` })) : null);
+function drawSoon() {
+  const some = view.reminders.slice(0, few);
   swap(a.soon, h('div', { class: 'panel-head' }, h('h2', { text: 'Coming up' }), h('a', { class: 'panel-meta', href: '#/home/reminders', 'data-key': 'home-all-rem', text: 'All reminders' })),
-    view.reminders.length ? h('ul', { class: 'home-list' }, view.reminders.map(r => h('li', {}, h('span', { class: 'home-when', text: soonWhen(r.dueAt, view.now) }), h('span', { text: plainText(r.text) }))))
-      : h('p', { class: 'empty', text: 'No reminders are waiting.' }));
+    some.length ? h('ul', { class: 'home-list' }, some.map(r => h('li', {}, h('button', { type: 'button', class: 'home-soon-go', title: 'Open this reminder', 'data-key': 'home-rem-' + r.id, onclick: () => openReminder(r.id) }, h('span', { class: 'home-when', text: soonWhen(r.dueAt, view.now) }), h('span', { class: 'rem-text home-short', text: plainText(r.text) })))))
+      : h('p', { class: 'empty', text: 'No reminders are waiting.' }), moreLine(view.waiting - some.length, '#/home/reminders'));
+}
+/** The first lists with something on them. Ticking and the rest are on their own tab. */
+function drawLists() {
+  swap(a.lists, h('div', { class: 'panel-head' }, h('h2', { text: 'Lists' }), h('a', { class: 'panel-meta', href: '#/home/lists', 'data-key': 'home-all-lists', text: 'All lists' })),
+    view.lists.length ? view.lists.map(l => [h('h3', { ...(l.own ? { translate: 'no', dir: 'auto' } : {}), text: l.name }), h('ul', { class: 'home-list' }, l.open.slice(0, few).map(t => h('li', {}, h('span', { class: 'home-short', translate: 'no', dir: 'auto', text: t })))), moreLine(l.count - Math.min(few, l.open.length), '#/home/lists')])
+      : h('p', { class: 'empty', text: 'Nothing is on your lists.' }));
+}
+/** No scroll bar of its own beside the conversation: in a low window the hint about the phone gives way first, then the later lines, then the searches. */
+function fitSide() {
+  const el = a.side; if (!view || !el.clientHeight) return;
+  for (const [hidden, lines] of [[0, 3], [1, 3], [1, 2], [1, 1], [2, 1]]) {
+    a.phone.hidden = hidden > 0; a.watch.hidden = hidden > 1; if (lines !== few) { few = lines; drawLines(); }
+    el.classList.remove('full'); if (el.scrollHeight <= el.clientHeight + 1) return;
+  }
+  el.classList.add('full');        // very large letters in a very low window: everything can still be reached
+}
+
+function drawLines() {
+  drawSoon(); drawLists();
   const s = view.searches.filter(x => !x.paused);
   swap(a.watch, h('div', { class: 'panel-head' }, h('h2', { text: 'Watching for' }), h('a', { class: 'panel-meta', href: '#/home/searches', 'data-key': 'home-all-find', text: 'All searches' })),
-    s.length ? h('ul', { class: 'home-list' }, s.slice(0, 5).map(x => h('li', {}, h('span', { text: x.words }), h('span', { class: 'row-sub', text: x.found[0] ? `Cheapest now ${money(Math.min(...x.found.map(f => f.price)))}` : 'Nothing found yet' }))))
+    s.length ? h('ul', { class: 'home-list' }, s.slice(0, few).map(x => h('li', {}, h('span', { class: 'home-short', text: x.words }), h('span', { class: 'row-sub', text: x.found[0] ? `Cheapest now ${money(Math.min(...x.found.map(f => f.price)))}` : 'Nothing found yet' }))))
       : h('p', { class: 'empty', text: 'Atlas is not looking for anything.' }));
+}
+function drawSide() {
+  drawLines();
   const on = live.state?.parts?.channels?.matrix === 'on' || Object.values(live.state?.parts?.['chat-apps'] ?? {}).includes('on'), rooms = view.rooms.length;
   swap(a.phone, h('div', { class: 'panel-head' }, h('h2', { text: 'On your phone' })),
     h('p', { class: 'home-p', text: rooms ? `Atlas is in ${plural(rooms, 'chat room')}. Everything here works there too, with the same words. Send .help for the list.` : on ? 'Chat is on. Invite Atlas to a room in your chat app, and everything here works there too.' : 'The same assistant can answer in a chat app on your phone. It needs an account of its own there, once.' }),
     rooms || on ? null : h('p', { class: 'home-p' }, h('a', { href: '#/people/chat', 'data-key': 'home-phone-go', text: 'Set up chat' })));
+  fitSide();
 }
 
 // ---------------- searches ----------------
@@ -462,14 +510,14 @@ function drawServices() {
   const on = view.services.filter(s => s.ready);
   swap(f.net, view.internet ? null : need('internet', 'Your safety setting keeps work off the internet, so Atlas cannot search.', { then: load }));
   f.services.need(!ready(look.kind));
-  swap(f.services.meta, on.length ? h('span', { class: 'pill go' }, icon('check', 14), on.map(s => s.name).join(', ')) : h('span', { class: 'pill grey', text: 'No key yet' }));
+  swap(f.services.meta, on.length ? h('span', { class: 'pill go' }, icon('check', 14), on.map(s => s.name).join(', ')) : h('span', { class: 'pill grey', text: 'Not set up yet' }));
   swap(f.services.body,
     h('p', { class: 'home-p', text: 'To look by itself, Atlas uses outside services. One is enough to start. Each needs a key of your own. They get the words of a search, the price and the area, and nothing else about you.' }),
     h('div', { class: 'home-services' }, view.services.map(s => {
       const cap = h('input', { type: 'number', id: 'hc-' + s.id, min: 0, max: 100000, step: 50, value: s.cap, 'data-key': 'hc-' + s.id });
       cap.addEventListener('change', () => act(cap, async () => { const r = await api('/api/home/settings', { method: 'POST', body: { kind: s.id, cap: Number(cap.value) } }); view.services = r.services; toast('Saved.'); cap.blur(); draw(); }));
       return h('div', { class: 'home-service' },
-        h('div', { class: 'row' }, h('span', { class: 'strong grow', text: s.name }), h('span', { class: `pill ${s.ready ? 'go' : 'grey'}` }, s.ready ? icon('check', 14) : null, s.ready ? 'Ready' : 'No key yet')),
+        h('div', { class: 'row' }, h('span', { class: 'strong grow', text: s.name }), h('span', { class: `pill ${s.ready ? 'go' : 'grey'}` }, s.ready ? icon('check', 14) : null, s.ready ? 'Ready' : 'Not set up yet')),
         h('p', { class: 'row-sub', text: s.what }),
         s.ready && s.left !== null ? h('p', { class: s.low ? 'note warn' : 'row-sub' }, s.low ? icon('warn', 18) : null, h('span', { text: s.left ? `About ${num(s.left)} credits are left there.` : 'Your credits there are used up.' })) : null,
         s.ready ? h('p', { class: 'row-sub', text: s.credits ? (s.per === 'day' ? `${num(s.used)} of ${num(s.cap)} credits used today. Atlas stops there.` : `${num(s.used)} of ${num(s.cap)} credits used this month. Atlas stops there.`) : s.per === 'day' ? `${num(s.used)} of ${num(s.cap)} requests used today. Atlas stops there.` : `${num(s.used)} of ${num(s.cap)} searches used this month. Atlas stops there.` }) : null,

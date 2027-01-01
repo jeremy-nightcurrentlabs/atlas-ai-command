@@ -1,12 +1,14 @@
 // The primary and the backup model for coding: the primary works, the backup of this PC looks at it and repairs what it finds, and who decides what.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { makeRig, finished, until, sleep, textCfg, tmpDir } from './helpers.ts';
 import { ORDER, repairAsk } from '../src/core/review.ts';
+import { bestPair, makerOf } from '../src/core/parts/online-review.ts';
 import { askWords, pairWords } from '../src/ui/ws-second.js';
 
 const A = 'function add(a, b) {\n  return a - b;\n}\nmodule.exports = add;\n';
@@ -54,8 +56,9 @@ test('the primary works, the backup finds the fault and repairs it itself, once,
     const fix = b.core.jobs.finished.find(j => j.id === r.repair.jobId)!; assert.equal(fix.brainId, b.back, 'the backup did the repair'); assert.match(fs.readFileSync(path.join(b.dir, 'a.js'), 'utf8'), /return a \+ b/);
     await sleep(200); assert.equal(b.by.reviews(), 1, 'its own repair is not looked at again by itself');
     b.core.answers.undo(fix.id, b.ws); assert.match(fs.readFileSync(path.join(b.dir, 'a.js'), 'utf8'), /return a - b;[\s\S]*\/\/ two/);
-    // Work that the owner gave to the backup itself is not sent back to it.
-    await b.ok('PUT', 'coding-models', { primary: '', backup: b.main }); await b.work(b.write('b.js', 'let b = 1;\n')); await sleep(200); assert.equal((await b.reviews()).some(x => x.model === 'Quick'), false);
+    // Work that the owner gave to the backup itself is not sent back to it, and that is said.
+    await b.ok('PUT', 'coding-models', { primary: '', backup: b.main }); await b.work(b.write('b.js', 'let b = 1;\n')); await sleep(200);
+    const left = (await b.reviews()).filter(x => x.model === 'Quick'); assert.deepEqual(left.map(x => x.state), ['skipped']); assert.match(left[0].note, /also your checker, so nobody else has checked it/);
   } finally { await b.close(); }
 });
 
@@ -99,10 +102,38 @@ test('what the owner chose: two models, none on the internet, each project its o
   } finally { await b.close(); }
 });
 
+test('the same model under two names does not check itself, also not as the reviewer of one project, and a better pair is proposed', async () => {
+  const b = await bench();
+  try {
+    const dir = tmpDir('pair'), model = (name: string, file: string, gb: number, more: object = {}) => { const at = path.join(dir, file); if (!fs.existsSync(at)) { fs.writeFileSync(at, ''); fs.truncateSync(at, Math.round(gb * 1024 ** 3)); } return b.core.brains.add({ name, kind: 'builtin-text', config: { ...textCfg(5000, ['--delay', '5', '--words', '10']), ctx: 32_768, modelPath: at, ...more } }).row.id; };
+    const qwen = model('Qwen', 'Qwen3-4B-Q4_K_M.gguf', 2.4), twin = model('Qwen again', 'Qwen3-4B-Q4_K_M.gguf', 2.4); let n = 0;
+    const note = async () => { const j = await b.work(b.write(`n${n++}.js`, 'let n = 1;\n'), qwen); await until(async () => (await b.reviews()).some(r => r.answer === j.id), 5000, 'a note'); return (await b.reviews()).find(r => r.answer === j.id); };
+    assert.match((await b.call('PUT', 'coding-models', { primary: qwen, backup: twin })).body.error, /two different models/);
+    await b.ok('PUT', 'coding-models', { backup: twin, when: 'after' }); const one = await note(); assert.equal(one.state, 'skipped'); assert.equal(one.backup, true);
+    assert.equal((await b.ok('POST', `second-look/${b.ws}`, { answer: one.answer })).state, 'ready', 'the owner can still have it looked at');
+    await b.ok('PUT', `second-look/${b.ws}`, { brain: qwen, when: 'after' }); const own = await note(); assert.equal(own.state, 'skipped'); assert.match(own.note, /second opinion in this project/);
+    await b.ok('PUT', `second-look/${b.ws}`, { when: 'button' }); const quiet = await b.work(b.write('q.js', 'let q = 1;\n'), qwen); await sleep(200); assert.equal((await b.reviews()).some(r => r.answer === quiet.id), false, 'nothing was due, so nothing is said');
+    const before = await b.ok('GET', 'coding-models'), of = (id: string) => before.choices.find((c: any) => c.id === id).twin; assert.equal(of(qwen), of(twin)); assert.notEqual(of(qwen), of(b.main)); assert.equal(before.suggest, null, 'one maker alone is no pair');
+    const strong = model('Devstral', 'Devstral-Small-24B-Q3_K_M.gguf', 4.5); model('Without tools', 'gemma-3-27b.gguf', 4, { tools: false }); model('Too big', 'llama-400b.gguf', 900);
+    assert.deepEqual((await b.ok('GET', 'coding-models')).suggest, { primary: { id: qwen, name: 'Qwen' }, backup: { id: strong, name: 'Devstral' } }); assert.equal((await b.ok('GET', 'coding-models')).models.backup, twin, 'nothing is chosen without a press');
+  } finally { await b.close(); }
+});
+
+test('which two are proposed: the strongest checks, the primary is quick, fully on the card and from another maker', () => {
+  const c = (id: string, maker: string, mark: number, onCard: boolean, speed: number) => ({ id, name: id, maker, mark, onCard, speed }), ids = (l: any[]) => { const p = bestPair(l); return p && [p.primary.id, p.backup.id]; };
+  assert.deepEqual(ids([c('small', 'qwen', 0.6, true, 60), c('slow', 'glm', 0.65, true, 8), c('big', 'mistral', 0.8, false, 4), c('big2', 'qwen', 0.7, false, 5)]), ['small', 'big']);
+  assert.deepEqual(ids([c('best', 'qwen', 0.8, true, 30), c('shared', 'mistral', 0.7, false, 5)]), ['best', 'shared'], 'when only the strongest fits on the card, it works and the other checks');
+  assert.equal(ids([c('a', 'qwen', 0.8, true, 30), c('b', 'qwen', 0.7, true, 30)]), null); assert.equal(ids([c('a', 'qwen', 0.8, false, 3), c('b', 'glm', 0.7, false, 3)]), null);
+  assert.equal(makerOf('devstral-small-24b'), makerOf('mistral-nemo-12b')); assert.equal(makerOf('qwq-32b'), 'qwen'); assert.equal(makerOf('meta-llama-3.1-8b'), 'llama'); assert.equal(makerOf('strange-7b'), 'strange');
+});
+
 test('two models that do not fit together take turns on the card', async () => {
   const b = await bench();
   try {
-    const file = path.join(tmpDir('backup-file'), 'large.gguf'); fs.writeFileSync(file, ''); fs.truncateSync(file, 900 * 1024 ** 3);       // it takes no room on the disk
+    const file = path.join(tmpDir('backup-file'), 'large.gguf'); fs.writeFileSync(file, '');
+    // It takes no room on the disk. Windows has to be told so first, or it sets all of it aside.
+    if (process.platform === 'win32') execFileSync('fsutil', ['sparse', 'setflag', file]);
+    fs.truncateSync(file, 900 * 1024 ** 3);
     const big = b.core.brains.add({ name: 'Large', kind: 'builtin-text', config: { ...textCfg(6000, ['--delay', '5', '--words', '10']), ctx: 32_768, modelPath: file } }).row.id;
     await b.ok('PUT', 'coding-models', { primary: b.main, backup: big }); const page = await b.ok('GET', 'coding-models'), of = (id: string) => page.choices.find((c: any) => c.id === id); assert.match(pairWords(of(b.main), of(big), page.roomMb), /unloads one/); assert.equal(of(big).fit, 'no'); assert.match(of(big).fitWords, /^Too big for this computer/, 'a model that cannot run here is called that before it is chosen');
     const r = await b.end((await b.work()).id); assert.equal(r.state, 'done', r.note); assert.equal(r.opinion.verdict, 'unclear');
@@ -112,6 +143,6 @@ test('two models that do not fit together take turns on the card', async () => {
 
 test('the words: what the two share, what the button says, and what the repair is told', () => {
   assert.equal(pairWords({ needMb: 1 }, undefined, 9), ''); assert.match(pairWords({ needMb: 5000 }, { needMb: 2000 }, 8000), /at the same time, so/); assert.match(pairWords(undefined, { needMb: 2000 }, 8000), /^Where both do not fit/);
-  assert.equal(askWords(true, false), 'Let the backup look at it'); assert.equal(askWords(false, false), 'Get a second opinion');
+  assert.equal(askWords(true, false), 'Let the checker look at it'); assert.equal(askWords(false, false), 'Get a second opinion');
   const ask = repairAsk('Make add work', [], [], ['1 test failed. adds']); assert.ok(ask.startsWith('Make add work')); assert.match(ask, /It is not right yet[\s\S]*never in the check[\s\S]*1 test failed\. adds/); assert.doesNotMatch(ask, /second model/);
 });

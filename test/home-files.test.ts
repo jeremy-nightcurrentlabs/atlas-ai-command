@@ -152,13 +152,32 @@ test('a letter is asked about, followed up and forgotten, and never written down
   } finally { await rig.close(); }
 });
 
+test('a new conversation stops what is under way without a word, and can be taken back for a while', async () => {
+  const rig = await makeRig(); const { core } = rig;
+  try {
+    core.store.setSetting('channels.defaultBrain', rig.text2); const asked = speaks(rig, rig.text2, ['The cat is called Zorro.']), say = (text: string) => call(rig, 'POST', '/api/home/say', { text });
+    await say('What is the cat called?'); await last(rig, 2);
+    const b = core.brains.get(rig.text2)!, quick = b.chat!; let begun = false;
+    b.chat = (_req, ctx) => new Promise((_ok, bad) => { begun = true; ctx.onDelta?.('Once upon'); const t = setInterval(() => { if (ctx.signal.aborted) { clearInterval(t); bad(new Error('stopped')); } }, 10); });
+    await say('Tell me a long story'); await until(() => begun, 8000, 'the story');
+    assert.equal((await call(rig, 'POST', '/api/home/clear/undo', {})).s, 409);
+    assert.equal((await call(rig, 'POST', '/api/home/clear', {})).s, 200);
+    await until(() => ![...core.jobs.live.values()].some((j: any) => j.space === 'home:pc' && !j.result), 8000, 'the end of the story');
+    b.chat = quick; await say('Good morning'); await last(rig, 2); assert.ok(!/Zorro/.test(JSON.stringify(asked.at(-1))), 'the new one knows nothing of before');
+    assert.deepEqual((await home(rig)).map(t => t.text), ['Good morning', 'Nothing more.']);
+    assert.equal((await call(rig, 'POST', '/api/home/clear/undo', {})).s, 200);
+    assert.deepEqual((await home(rig)).map(t => t.text), ['What is the cat called?', 'The cat is called Zorro.', 'Tell me a long story', 'Good morning', 'Nothing more.']);
+    assert.equal(core.parts.channels.given('home:pc').length, 0); assert.equal((await call(rig, 'POST', '/api/home/clear/undo', {})).s, 409, 'only once'); assert.ok(onDisk(rig.dir, 'Zorro').every(f => f.includes('conversations')), 'only the kept conversation has the words');
+  } finally { await rig.close(); }
+});
+
 test('nothing of a file is on the disk while its answer is under way, and after a restart the model is told that it is gone', async () => {
   const rig = await makeRig(); let again: Rig | undefined;
   try {
     rig.core.store.setSetting('channels.defaultBrain', rig.text2); let busy = false;
     rig.core.brains.get(rig.text2)!.chat = async (_r, ctx) => { busy = true; await new Promise(r => { ctx.signal.addEventListener('abort', r); }); throw new Error('stopped'); };
     const f = await give(rig, 'narwhal-letter.txt', 'Zebrafish is the word.'); await call(rig, 'POST', '/api/home-files/say', { text: 'What is the word?', files: [f.j.id] }); await until(() => busy);
-    assert.deepEqual([...onDisk(rig.dir, 'Zebrafish'), ...onDisk(rig.dir, 'narwhal')], []); const row = rig.core.store.get<any>('SELECT checkpoint FROM jobs')!.checkpoint; assert.match(row, /"theirs":true/);
+    assert.deepEqual([...onDisk(rig.dir, 'Zebrafish'), ...onDisk(rig.dir, 'narwhal').filter(f => !f.includes('conversations'))], []); const row = rig.core.store.get<any>('SELECT checkpoint FROM jobs')!.checkpoint; assert.match(row, /"theirs":true/);
     // As after a crash: the saved request is taken up by a new start.
     rig.core.jobs.closing = true; await rig.core.jobs.pauseRunning(); await rig.close();
     again = await makeRig({ dir: rig.dir }); const job = [...again.core.jobs.live.values()][0]; assert.ok(job, 'the request was not taken up again'); assert.ok(!again.core.jobs.papers.has(job.id)); assert.match(again.core.jobs.papers.into(job.messages!, 8192).messages.at(-1)!.content, /ask them to attach it again/);

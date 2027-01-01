@@ -1,6 +1,6 @@
 // Mesh: every PC that shares its models and its queue, as a live map. Also shown in a window of its own
 // (mesh.html), so nothing here may import app.js: everything comes in through init().
-import { h, swap, api, act, toast, dur, mem, ago, plural, num, friendlyName, cap } from './util.js';
+import { h, swap, api, act, toast, dur, mem, ago, plural, num, friendlyName, cap, loadFailed } from './util.js';
 import { startLink } from './link.js';
 import { icon } from './icons.js';
 import { acrossLink } from './brains-across.js';
@@ -27,7 +27,8 @@ export function init(el, l, o = {}) {
   els.invite = h('div', { class: 'mesh-invite', hidden: true });
   els.note = h('div', { class: 'mesh-problem' });
   els.open = windowed ? null : h('button', { type: 'button', class: 'btn small mesh-window', 'data-key': 'mesh-window', onclick: openWindow }, icon('window', 16), h('span', { text: 'Open in its own window' }));
-  els.panel = h('div', { class: 'panel mesh-map' }, els.head = h('div', { class: 'mesh-map-head' }, els.summary), els.invite, map.el, els.foot = h('div', { class: 'mesh-map-foot' }, els.legend, els.guests));
+  els.more = h('a', { class: 'btn small mesh-more', href: POOL, 'data-key': 'mesh-add-more', hidden: true, onclick: windowed ? toPool : startLink }, icon('plus', 16), h('span', { text: 'Link another PC' }));
+  els.panel = h('div', { class: 'panel mesh-map' }, els.head = h('div', { class: 'mesh-map-head' }, els.summary, els.more), els.invite, map.el, els.foot = h('div', { class: 'mesh-map-foot' }, els.legend, els.guests));
   els.detail = h('div', {}); els.shareWork = h('div', { class: 'mesh-share' }); els.shareVotes = h('div', { class: 'mesh-share' });
   els.detailBox = h('div', { class: 'mesh-detail', id: 'mesh-detail' }, els.detail, els.shareWork);
   els.choices = h('div', { class: 'panel', id: 'mesh-choices' });
@@ -55,7 +56,7 @@ export function init(el, l, o = {}) {
   renderTrial();
 }
 
-export function show() { load(); loadScores(); map.wake(); }
+export function show() { if (!view) render(); load(); loadScores(); map.wake(); }
 
 // ---------------- reading ----------------
 
@@ -97,7 +98,7 @@ const nodeOf = key => (key === 'me' ? view.me : view.nodes.find(n => n.key === k
 function part(name, data, draw) { const k = JSON.stringify(data); if (drawn[name] === k) return; drawn[name] = k; draw(); }
 
 function render() {
-  part('note', [error, !!view], () => swap(els.note, error ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: view ? `The mesh could not be read just now, so this may be out of date. ${error}` : error })) : view ? null : h('p', { class: 'working', text: 'Looking at the mesh...' })));
+  part('note', [error, !!view], () => swap(els.note, error ? loadFailed(view ? `The mesh could not be read just now, so this may be out of date. ${error}` : error, load) : view ? null : h('p', { class: 'working', text: 'Looking at the mesh...' })));
   els.body.hidden = !view;
   if (!view) return;
   if (picked && !nodeOf(picked)) picked = '';
@@ -121,9 +122,9 @@ function renderHead() {
   part('head', [up, n.length, running, waits, alone, view.on], () => {
     swap(els.summary, h('strong', { text: alone ? 'Only this PC' : `${plural(n.length + 1, 'PC')} in your mesh` }),
       h('span', { text: [alone ? '' : `${up} of ${n.length} other${n.length === 1 ? '' : 's'} answering`, running ? `${running} running` : 'nothing running', waits ? `${waits} waiting` : 'nothing waiting'].filter(Boolean).join(', ') }));
-    els.invite.hidden = !alone;
-    const go = h('a', { class: 'btn primary', href: POOL, 'data-key': 'mesh-add', onclick: windowed ? toPool : n.length ? null : startLink }, icon('plus', 17), h('span', { text: n.length ? 'Turn the pool on' : 'Link another PC' }));
-    swap(els.invite, h('div', { class: 'grow' }, h('p', { class: 'strong', text: !view.on && n.length ? 'The pool is off, so the other PCs are not asked for anything.' : 'This PC works on its own for now.' }),
+    els.invite.hidden = !alone; els.more.hidden = alone;
+    const go = h('a', { class: 'btn primary', href: POOL, 'data-key': 'mesh-add', onclick: windowed ? toPool : n.length ? null : startLink }, icon('plus', 17), h('span', { text: n.length ? 'Share work with my linked PCs' : 'Link another PC' }));
+    swap(els.invite, h('div', { class: 'grow' }, h('p', { class: 'strong', text: !view.on && n.length ? 'Sharing work is off, so the other PCs are not asked for anything.' : 'This PC works on its own for now.' }),
       h('p', { text: 'Press this on both PCs, then Accept on one. The two then share their models and their waiting lines. Each request then goes to the best model on the PC that can do it soonest.' })), go);
   });
   part('legend', [[...new Set(n.map(linkOf))].sort(), (view.links || []).length > 0, (view.flows || []).map(f => f.state).sort()], () => swap(els.legend, legend(view)));
@@ -212,21 +213,22 @@ function renderOne(n) {
     h('div', { class: 'mesh-one-head' }, h('span', { class: 'person-ico', 'aria-hidden': 'true' }, icon('server', 17)), h('h2', { class: 'mesh-one-name', text: n.name }), me ? h('span', { class: 'mesh-tag quiet', text: 'This PC' }) : linkWord(n),
       h('button', { type: 'button', class: 'btn small', 'data-key': 'mesh-all', onclick: () => pick(n.key) }, icon('left', 15), h('span', { text: 'Show every queue' }))),
     !me && n.words ? h('p', { class: 'mesh-words', text: n.words }) : null,
+    me ? null : h('p', {}, h('a', { class: 'btn small', href: `${POOL}/${n.key}`, 'data-key': 'mesh-to-pool', onclick: windowed ? toPool : null }, icon('sliders', 15), h('span', { text: 'Rename, remove or change what it may do' }))),
     h('div', { class: 'mesh-one' },
       h('div', {}, h('h3', { class: 'people-sub', text: 'Its queue' }), queueList(n)),
       h('div', {}, h('h3', { class: 'people-sub', text: me ? 'Its models' : 'Models it lends you' }),
         models.length ? h('ul', { class: 'mesh-models' }, models.map(m => h('li', {}, h('span', { class: 'mesh-work-ico', 'aria-hidden': 'true' }, icon(m.kind === 'video' ? 'video' : m.kind === 'picture' ? 'picture' : 'try', 17)),
           h('div', { class: 'grow' }, h('div', { class: 'strong', text: m.name || modelWord(m.family) }), h('div', { class: 'row-sub' }, speed(m))),
-          h('span', { class: `mesh-loaded${m.loaded ? ' on' : ''}` }, m.loaded ? icon('check', 14) : icon('clock', 14), m.loaded ? 'Ready in memory' : Number.isFinite(m.loadMs) && m.loadMs > 0 ? `Starts in about ${seconds(m.loadMs)}` : 'Not loaded'))))
+          h('span', { class: `mesh-loaded${m.loaded ? ' on' : ''}` }, m.loaded ? icon('check', 14) : icon('clock', 14), m.loaded ? 'Ready' : Number.isFinite(m.loadMs) && m.loadMs > 0 ? `Starts in about ${seconds(m.loadMs)}` : 'Asleep, starts when needed'))))
           : h('p', { class: 'empty', text: k ? (me ? 'There is no model on this PC yet.' : 'It lends you no model yet. Its owner chooses that.') : 'Its models are not known right now.' })),
       h('div', {}, h('h3', { class: 'people-sub', text: 'How it is' }), h('dl', { class: 'mesh-facts' },
         me ? null : line('Link', LINK[linkOf(n)]),
-        line('Owner switch', k ? POSITION[n.state] || POSITION.open : 'Not known'),
+        line('Atlas', k ? POSITION[n.state] || POSITION.open : 'Not known'),
         line('Busy, last ten minutes', k ? fact(n, 'busy') : 'Not known'),
         line('Wait for new work', k ? fact(n, 'wait') : 'Not known'),
         line('Graphics card', card),
-        me ? null : line('Round trip', fact(n, 'trip')),
-        me ? null : line('Last news', fact(n, 'news')),
+        me ? null : line('Reply time', fact(n, 'trip')),
+        me ? null : line('Last heard from', fact(n, 'news')),
         me ? null : line('Work you sent there', num(n.sentHere || 0)),
         me || !(n.restUntil > Date.now()) ? null : line('Resting', fact(n, 'rest')),
         me ? null : line('Sent there by itself', !view.auto ? 'No, that is off for every PC' : n.auto === false ? 'No, only when you pick it' : 'Yes, Atlas may send work there'),
@@ -259,7 +261,7 @@ function renderPrefs() {
     box.addEventListener('change', () => save({ [key]: box.checked }, box, box.checked ? on : off, 'change what your mesh shares'));
     return h('label', { class: 'check-line pool-choice', for: 'mesh-' + key }, box, h('span', {}, words, h('span', { class: 'check-sub', text: sub })));
   };
-  const place = !view.on ? 'The pool is off, so all work stays on this PC. ' : !view.auto ? 'Work goes to another PC only when you pick one of its brains. ' : 'Which PCs are in your mesh, and what may go to them, is set on the Pool tab. ';
+  const place = !view.on ? 'Sharing work is off, so all work stays on this PC. ' : !view.auto ? 'Work goes to another PC only when you pick one of its brains. ' : 'Which PCs are linked, and what may go to them, is set under "Share with other PCs". ';
   swap(els.prefs,
     h('h2', { class: 'question', id: 'q-mesh', text: 'How should Atlas choose?' }),
     h('p', { class: 'question-sub', text: 'This is for requests left on "Automatic (Atlas chooses)". A brain you pick by hand is always used as you picked it.' }),
@@ -267,7 +269,7 @@ function renderPrefs() {
       mode('balanced', 'Balanced', 'A good answer without a long wait.', 'Recommended'),
       mode('best', 'Best answers', 'The best model, even if you wait longer.'),
       mode('fastest', 'Fastest', 'Whatever can answer soonest.')),
-    h('p', { class: 'mesh-pool-note' }, place, h('a', { href: POOL, 'data-key': 'mesh-pool', onclick: windowed ? toPool : null, text: 'Open the Pool tab' })));
+    h('p', { class: 'mesh-pool-note' }, place, h('a', { href: POOL, 'data-key': 'mesh-pool', onclick: windowed ? toPool : null, text: 'Open "Share with other PCs"' })));
   // What is shared stands under the thing that is shared: the queue under the queues, the votes under the rankings.
   swap(els.shareWork, tick1('shareWork', 'Share my queue with my other PCs', 'They see what kind of work is waiting here and for how long, so they can plan around it. Never the words, and never who asked.', 'Saved: your other PCs can see your queue.', 'Saved: your queue stays on this PC.'));
   swap(els.shareVotes, tick1('shareVotes', 'Share my votes with my other PCs', 'Your thumbs up and down then help them choose too. Only the totals for each model are sent.', 'Saved: your votes help your other PCs.', 'Saved: your votes stay on this PC.'));
@@ -345,6 +347,6 @@ function toPool(e) {
   try { main = window.opener && !window.opener.closed && window.opener.location.origin === location.origin ? window.opener : null; } catch { /* not ours */ }
   if (!main) return;                 // no main window: the link opens here
   e.preventDefault();
-  main.location.hash = '#/people/pool'; main.focus();
-  toast('The Pool tab is open in the main Atlas window.');
+  main.location.hash = new URL(e.currentTarget.href).hash; main.focus();
+  toast('"Share with other PCs" is open in the main Atlas window.');
 }

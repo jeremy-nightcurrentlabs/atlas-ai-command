@@ -353,15 +353,29 @@ export function toolLine(tool) {
   return h('div', { class: `tool-now${asking ? ' asking' : ''}`, role: 'status' }, icon(asking ? 'hand' : 'tools', 17),
     h('span', { text: asking ? `Waiting for your answer: ${tool.title || tool.name}` : tool.own ? tool.title : `Using a tool: ${tool.title || tool.name}` }));
 }
-export function usedLine(used) {
+/** Keeps what an answer used a tool for. A call for helpers that was refused is only a fault when no other followed: models mostly put it right themselves. */
+export function noteUse(t, u) {
+  // Stopped or paused is no fault of the tool: after a pause it is used anew.
+  if (u.stopped) return;
+  const helpers = u.tool === 'use_helpers';
+  if (helpers && t.used) t.used = t.used.filter(x => !x.stand);
+  // What helpers do is told on their own line.
+  if (helpers && u.ok !== false) return;
+  const had = new Set((t.helpers || []).map(p => p.id));
+  const stand = () => (t.helpers || []).some(p => !had.has(p.id)) ? 'over' : t.done ? 'failed' : 'open';
+  (t.used ||= []).push({ title: u.title || u.tool, ok: u.ok !== false, reason: u.reason || '', ...(helpers ? { stand } : {}) });
+}
+export function usedLine(all) {
+  const used = all?.filter(u => u.stand?.() !== 'over');
   if (!used?.length) return null;
   const why = h('p', { class: 'tools-used-why', role: 'status', hidden: true });
   // The same tool, used many times, is one line with a number.
   const kinds = [...Map.groupBy(used, u => `${u.ok} ${u.title} ${u.ok ? '' : u.reason || ''}`).values()];
   return h('div', { class: 'tools-used' },
-    h('div', { class: 'tools-used-line' }, h('span', { text: 'Tools used:' }),
+    h('div', { class: 'tools-used-line' }, h('span', { text: 'What Atlas did:' }),
       kinds.map(list => {
         const u = list[0];
+        if (u.stand?.() === 'open') return h('span', {}, icon('clock', 14), `${u.title} (not started yet)`);
         // The reason is shown only when it is asked for, and only when Atlas was given one.
         const ask = !u.ok && u.reason ? h('button', { type: 'button', class: 'linkish', 'data-key': 'tool-why', 'aria-expanded': 'false', text: 'Why?' }) : null;
         if (ask) ask.addEventListener('click', () => { const open = why.hidden || why.dataset.for !== u.title + u.reason; why.hidden = !open; why.dataset.for = open ? u.title + u.reason : ''; why.textContent = `${u.title}: ${u.reason}`; ask.setAttribute('aria-expanded', String(open)); });

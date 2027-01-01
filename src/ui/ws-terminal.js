@@ -5,6 +5,7 @@ import { chromiumBlock } from './chromium.js';
 import { icon } from './icons.js';
 import { follow } from './follow.js';
 import { selectAll } from './ws-learned.js';
+import { withAddresses } from './ws-words.js';
 import { isLifted, liftButton, leftNode, putBack } from './guards.js';
 
 const KEEP = 200_000;            // characters of output kept on the page for one run
@@ -30,22 +31,23 @@ export function endWords(r) {
   if (r.exitCode === null || r.exitCode === undefined) return 'It could not be run.';
   return window.atlasLook?.view() === 'detailed' ? `Ended and reported a problem (exit code ${r.exitCode}).` : 'Ended and reported a problem.';
 }
+const FAILED = new Set(['failed', 'timed-out']), TO_ASK = 8000;      // letters of output that go along with a question
 const TONE = { running: 'star', done: 'go', failed: 'stop', stopped: 'grey', 'timed-out': 'pause' };
 
 // ---------------- careful commands: commands that run with reduced rights ----------------
 
 const CAREFUL = [
-  { mode: 'brains', name: 'Commands a brain asks for run with reduced rights', sub: 'Commands you type yourself here run with full rights.', tag: 'Recommended' },
-  { mode: 'all', name: 'Every command runs with reduced rights, also the ones I type', sub: 'The most careful choice. A few tools may not work this way.', tag: 'Safest' },
-  { mode: 'off', name: 'Every command runs with full rights', sub: 'A command can do anything you can do on this PC.' },
+  { mode: 'brains', name: 'Commands a model asks for cannot change the whole PC', sub: 'They run with reduced rights. Commands you type yourself here run with full rights.', tag: 'Recommended' },
+  { mode: 'all', name: 'No command can change the whole PC, also not the ones I type', sub: 'The most careful choice. A few tools may not work this way.', tag: 'Safest' },
+  { mode: 'off', name: 'Every command can change the whole PC', sub: 'A command can do anything you can do on this PC.' },
 ];
 /** The core's note on a run, said to the owner. Its sentence after a careful command reported a problem is written for a brain. */
 const noteWords = (n, how) => (!n ? '' : /^This command ran with reduced rights/.test(n)
   ? (how !== 'bubblewrap' && how !== 'flatpak'
     ? 'This ran with reduced rights, so it could not change most files outside this folder.'
-    : 'This ran with reduced rights, so it could change files only in this folder.') + ' If it needed more than that, you can give this folder full rights under "How commands run" below.'
+    : 'This ran with reduced rights, so it could change files only in this folder.') + ' If it needed more than that, you can give this folder full rights under "Safety" below.'
   : n);
-const CAREFUL_SHORT = { brains: 'Commands a brain asks for run with reduced rights.', all: 'Every command runs with reduced rights.', off: 'Every command runs with full rights.' };
+const CAREFUL_SHORT = { brains: 'Commands a model asks for cannot change the whole PC.', all: 'No command can change the whole PC.', off: 'Every command can change the whole PC.' };
 
 /** What reduced rights do on this kind of computer, in plain words. */
 export function carefulWords(how) {
@@ -77,14 +79,15 @@ function liftRow(x, redraw) {
 
 /**
  * Makes the panel. `get` answers { id, name, write } for the workspace on screen (or null).
- * `onOpen(open)` lets the screen give the panel room.
+ * `onOpen(open)` lets the screen give the panel room. `ask(part)` puts a request in the box of Ask Atlas, and sends nothing.
  */
-export function makeTerminal({ live, get, onOpen, allowChanges }) {
+export function makeTerminal({ live, get, onOpen, allowChanges, ask }) {
   const st = { open: false, over: null, error: '', cur: '', runs: new Map(), typed: '', back: -1, draft: '', answer: '', timer: 0, loading: false, wsId: '' };
   const head = h('button', { type: 'button', class: 'ws-term-head', 'aria-expanded': 'false', 'data-key': 'term-toggle' });
   const body = h('div', { class: 'ws-term-body', hidden: true });
   const el = h('div', { class: 'ws-term' }, head, body);
   let outEl = null, outFollow = null, outOf = '';
+  const printed = new WeakMap();
 
   const wsNow = () => get() || null;
   const mine = () => (st.over?.runs || []).filter(r => r.workspaceId === wsNow()?.id);
@@ -94,8 +97,8 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
 
   function drawHead() {
     const running = mine().filter(r => r.state === 'running').length;
-    swap(head, icon('terminal', 18), h('span', { class: 'ws-term-title', text: 'Commands' }),
-      h('span', { class: 'ws-term-sum', text: running ? `${running} running now` : st.open ? '' : 'Run a program in this folder' }),
+    swap(head, icon('terminal', 18), h('span', { class: 'ws-term-title', text: 'Command window' }),
+      h('span', { class: 'ws-term-sum', text: running ? `${running} running now` : st.open ? '' : 'For typed commands' }),
       h('span', { class: 'ws-term-show', text: st.open ? 'Hide' : 'Show' }), icon(st.open ? 'down' : 'right', 16));
     head.setAttribute('aria-expanded', st.open ? 'true' : 'false');
   }
@@ -114,7 +117,7 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
         if (out.missed) b.missed = true;
         if (out.text) b.text = (b.text + plainOutput(out.text)).slice(-KEEP);
         b.next = out.next;
-        b.info = { id: out.id, workspaceId: out.workspaceId, command: out.command, startedAt: out.startedAt, endedAt: out.endedAt, exitCode: out.exitCode, state: out.state, userId: out.userId, careful: !!out.careful, how: out.how || null, note: out.note || null };
+        b.info = { id: out.id, workspaceId: out.workspaceId, command: out.command, startedAt: out.startedAt, endedAt: out.endedAt, exitCode: out.exitCode, state: out.state, userId: out.userId, brain: !!out.brain, careful: !!out.careful, how: out.how || null, note: out.note || null };
         if (out.next >= out.total) break;
       }
     } catch (e) { if (e.status === 404) b.gone = true; }
@@ -129,16 +132,43 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
     st.timer = setTimeout(async () => { await read(st.cur); tick(); }, POLL_MS);
   }
 
+  /** Puts the text in the black area. Whole lines stay as they are, so a selection and the place the person scrolled to are kept; only the last line, which may still grow, is made anew. */
+  function print(want) {
+    let p = printed.get(outEl);
+    if (p?.text === want) return;
+    if (!p || !want.startsWith(p.text)) { p?.done.remove(); p?.last.remove(); printed.set(outEl, p = { text: '', till: 0, done: h('span'), last: h('span') }); outEl.prepend(p.done, p.last); }
+    const put = (el, text) => {
+      for (const x of withAddresses(text)) {
+        if (x.href) el.append(h('a', { href: x.href, target: '_blank', rel: 'noopener noreferrer', title: 'Open in your browser', text: x.text }));
+        else if (el.lastChild?.nodeType === 3) el.lastChild.appendData(x.text); else el.append(x.text);
+      }
+    };
+    const till = want.lastIndexOf('\n') + 1;
+    if (till > p.till) { swap(p.last); put(p.done, want.slice(p.till, till)); p.till = till; }
+    const now = want.slice(till);
+    if (p.last.textContent !== now) { swap(p.last); put(p.last, now); }
+    p.text = want;
+    outFollow.wrote();
+  }
+
+  /** What to do when a command did not work. Only one the person typed is run again from here: one a model asked for had its own yes and its own rights. */
+  function failedPart(cur, runNow) {
+    if (!FAILED.has(cur.state)) return null;
+    const b = (key, ico, text, onclick) => h('button', { type: 'button', class: 'btn small', 'data-key': key, onclick }, icon(ico, 15), h('span', { text }));
+    const output = () => buf(cur.id).text.trim();
+    return h('div', { class: 'row wrap ws-term-again' },
+      cur.brain ? null : b('term-again', 'refresh', 'Run again', e => runNow(cur.command, e.currentTarget)),
+      b('term-copy', 'copy', 'Copy', async () => { try { await navigator.clipboard.writeText(`> ${cur.command}\n${output()}`); toast('Copied.'); } catch { toast('This could not be copied here. Select the text and press Ctrl+C.', true); } }),
+      ask ? b('term-ask', 'wand', 'Ask Atlas about this', () => ask({ text: output().slice(-TO_ASK) || endWords(cur), words: `I ran this command and it did not work: ${cur.command}\nWhat went wrong, and how do I put it right?` })) : null);
+  }
+
   function paintOutput() {
     if (!outEl) return;
     const b = buf(st.cur);
     const r = curInfo();
     const text = (b.missed ? '(The oldest lines are no longer kept.)\n' : '') + b.text;
     const want = text || (r && r.state === 'running' ? 'Nothing printed yet.' : r ? 'It printed nothing.' : '');
-    // New lines are added to what is there, so a selection and the place the person scrolled to are kept.
-    const node = outEl.firstChild && outEl.firstChild.nodeType === 3 ? outEl.firstChild : null;
-    if (node && want !== node.data && want.startsWith(node.data)) { node.appendData(want.slice(node.data.length)); outFollow.wrote(); }
-    else if (!node || want !== node.data) { const t = document.createTextNode(want); if (node) node.replaceWith(t); else outEl.prepend(t); outFollow.wrote(); }
+    print(want);
     const stateEl = body.querySelector('.ws-term-state');
     if (stateEl && r) { stateEl.className = `ws-term-state pill ${TONE[r.state] || 'grey'}`; stateEl.textContent = endWords(r) + (r.endedAt ? ` Took ${dur(r.endedAt - r.startedAt)}.` : ''); }
     const live2 = body.querySelector('.ws-term-live');
@@ -150,7 +180,7 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
   }
 
   // ---- reduced rights: the setting for every workspace, and full rights for this one ----
-  let carefulOpen = null;            // null: open only when something needs reading
+  let carefulOpen = false;
   function carefulPart(w) {
     const c = st.over?.careful;
     if (!c) return null;
@@ -182,10 +212,9 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
       save({ workspaceId: w.id, fullRights: want }, tick, want ? `Saved: commands in ${w.name} run with full rights.` : `Saved: commands in ${w.name} run with reduced rights again.`);
     });
     const words = carefulWords(c.how);
-    const needsReading = !c.can || !!blocked;
-    const d = h('details', { class: 'ws-careful', 'data-key': 'careful', open: carefulOpen ?? needsReading },
-      h('summary', {}, icon('lock', 16), h('span', { class: 'ws-careful-title', text: 'How commands run' }),
-        h('span', { class: 'ws-careful-now', text: isLifted('careful') && mode !== 'off' && c.can && !full && !blocked ? 'Commands a brain on this PC runs have full rights for now.' : !c.can ? 'Full rights, because reduced rights are not possible here.' : (full || blocked) && mode !== 'off' ? 'Full rights in this folder.' : CAREFUL_SHORT[mode] })),
+    const d = h('details', { class: 'ws-careful', 'data-key': 'careful', open: carefulOpen },
+      h('summary', {}, icon('lock', 16), h('span', { class: 'ws-careful-title', text: 'Safety' }),
+        h('span', { class: 'ws-careful-now', text: isLifted('careful') && mode !== 'off' && c.can && !full && !blocked ? 'Commands a model on this PC runs can change the whole PC for now.' : !c.can ? 'Commands can change the whole PC, because this PC cannot limit them.' : (full || blocked) && mode !== 'off' ? 'Commands in this folder can change the whole PC.' : CAREFUL_SHORT[mode] })),
       h('div', { class: 'ws-careful-in' },
         !c.can && c.why ? h('p', { class: 'note warn', role: 'status' }, icon('warn', 17), h('span', { text: `${c.why} Until then, commands run with full rights.` })) : null,
         c.can && blocked ? h('p', { class: 'note warn', role: 'status' }, icon('warn', 17), h('span', { text: blocked.why })) : null,
@@ -224,7 +253,7 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
         await act(go, async () => { st.over = await api('/api/terminal/allow', { method: 'POST', body: { workspaceId: w.id, allow: true } }); toast(`Commands are allowed in ${w.name}.`); draw(); });
       });
       swap(body, what,
-        h('p', { class: 'ws-term-off' }, icon('lock', 17), h('span', { text: w.write ? ' Commands are not allowed in this workspace yet.' : ' Commands are not allowed here, because this workspace is set to look only.' })),
+        h('p', { class: 'ws-term-off' }, icon('lock', 17), h('span', { text: w.write ? ' Commands are not allowed in this workspace yet.' : ' Commands are not allowed here, because Atlas may only read this folder.' })),
         h('p', { class: 'hint detail-only', text: st.over.note || '' }),
         h('div', { class: 'row wrap' }, go));
       outEl = null;
@@ -239,7 +268,7 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
     const input = h('input', { type: 'text', id: 'term-command', class: 'ws-term-input', value: st.typed, autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off', maxlength: 8000, 'aria-describedby': 'term-example', 'data-key': 'term-command' });
     const run = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'term-run' }, icon('open', 16), h('span', { text: 'Run' }));
     const problem = h('p', { class: 'note bad ws-term-problem', role: 'alert', hidden: true });
-    const form = h('form', { class: 'ws-term-form' }, h('label', { for: 'term-command', text: 'Command' }), h('div', { class: 'ws-term-line' }, input, run), h('span', { class: 'hint', id: 'term-example', text: 'For example: node --version' }));
+    const form = h('form', { class: 'ws-term-form' }, h('label', { for: 'term-command', text: 'Command' }), h('div', { class: 'ws-term-line' }, input, run), h('span', { class: 'hint', id: 'term-example', text: /Windows/.test(navigator.userAgent) ? 'For example, dir shows what is in this folder.' : 'For example, ls shows what is in this folder.' }));
     // Up and Down bring back earlier commands, as in any terminal. What was being typed comes back at the end.
     input.addEventListener('input', () => { st.back = -1; });
     input.addEventListener('keydown', e => {
@@ -252,22 +281,26 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
       st.back = to; input.value = to === -1 ? st.draft : past[to];
       input.setSelectionRange(input.value.length, input.value.length);
     });
-    form.addEventListener('submit', async e => {
+    form.addEventListener('submit', e => {
       e.preventDefault();
       const command = input.value;
       if (!command.trim()) { problem.textContent = 'Type a command first.'; problem.hidden = false; input.focus(); return; }
+      runNow(command, run, true);
+    });
+    // typed: from the box, which is then emptied. What is typed there stays when an earlier command is run again.
+    const runNow = async (command, btn, typed) => {
       problem.hidden = true;
-      await act(run, async () => {
+      await act(btn, async () => {
         try {
           const r = await api('/api/terminal/run', { method: 'POST', body: { workspaceId: w.id, command }, pinFor: `run the command ${command.trim().slice(0, 80)}` });
-          st.typed = ''; st.back = -1; input.value = ''; st.cur = r.id; buf(r.id).info = r;
+          if (typed) { st.typed = ''; st.back = -1; input.value = ''; } st.cur = r.id; buf(r.id).info = r;
           await load(); draw(); read(r.id).then(tick);
         } catch (err) {
           // What was typed stays in the box, and the reason is said beside it.
-          problem.textContent = err.cancelled ? 'The command was not run, because the PIN was not entered. It is still typed above.' : err.message; problem.hidden = false; input.focus();
+          problem.textContent = !err.cancelled ? err.message : typed ? 'The command was not run, because the PIN was not entered. It is still typed above.' : 'The command was not run, because the PIN was not entered.'; problem.hidden = false; input.focus();
         }
       });
-    });
+    };
 
     // The same run keeps its element, and with it the place the person scrolled to.
     const keptAt = outEl && outOf === st.cur ? outEl.scrollTop : -1;
@@ -315,7 +348,7 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
         h('p', { class: 'ws-term-note', role: 'status', hidden: !cur.note, text: noteWords(cur.note, cur.how) }),
         // Right where a brain's command met the reduced rights. For one the owner typed, the choice below decides.
         cur.careful && cur.note && st.over.careful?.mode !== 'all' && !isLifted('careful') ? liftButton('careful', 'Give full rights for a while...', draw) : null,
-        outEl, h('div', { class: 'ws-term-live', hidden: true }, answerForm))
+        outEl, failedPart(cur, runNow), h('div', { class: 'ws-term-live', hidden: true }, answerForm))
         : h('p', { class: 'empty', text: 'Nothing has been run here yet. Type a command above and press Run.' }),
       list,
       carefulPart(w),

@@ -9,8 +9,24 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
-- **Tips for features you might miss:** now and then, when it fits what you are doing, the Workspace shows a small card with one useful feature, such as a backup model that repairs mistakes, a second opinion, a plan before the work begins, or talking instead of typing. One button turns it on or opens it. There is at most one tip a day, a "No thanks" is for good, and "Show tips?" in the Settings turns all of them off.
+- **Tips for features you might miss:** now and then, when it fits what you are doing, the Workspace shows a small card with one useful feature, such as a checker that repairs mistakes, a second opinion, a plan before the work begins, or talking instead of typing. One button turns it on or opens it. There is at most one tip a day, a "No thanks" is for good, and "Show tips?" in the Settings turns all of them off.
 - **All features in one place:** "Features" at the top of the Workspace lists what Atlas can do there and what is on already, with the options for experienced users folded away below.
+- **Close files with an X:** every open file in the Workspace has an X on its tab, previews too. When something is not saved, Atlas asks first.
+- **Everyday file work in the Workspace:** copy, cut, paste, duplicate and move files, drop files in from your PC, sort the list, see two files side by side, and use a menu with the right mouse button on files and tabs. Files that other programs add show up, and open tabs stay open when you change folders.
+- **A better editor:** undo takes back whole words and still works after you look at another file, long lines can wrap, and there is Replace and "Go to a line". Text you had not saved is offered again after a crash.
+- **See what was made:** open a finished web page in your own browser, or show a file in its folder. When Atlas is done, the preview, the review and Undo are in sight.
+- **Go back to an earlier version:** press a saved version to see what it changed, and go back to it. How the files are now is saved first.
+- **Atlas keeps your conversations:** Try it, Home and the Workspace list your earlier conversations, with names, search and delete. They stay on this PC, and you can switch this off under Settings, Clean up.
+- **Nothing lost when you quit:** Atlas asks before it closes on unsaved text or work that is going on. If its inner part stops, it starts again by itself.
+- **Messages in Windows:** when Atlas is not in front, it tells you that a reminder is due, that it needs your yes, or that a long task has ended, and never what it is about. You can switch this off.
+- **Main model and checker:** the two coding models have plainer names. When both are the same model, Atlas says so and offers a better pair.
+- **Lists:** a to-do list, a shopping list and any other, on Home and by asking the assistant.
+- **Email:** read the newest messages and write an email on the Email page. Nothing that you read there reaches a model by itself.
+- **Try it:** ask again, change a question, add a picture or a text file, see pictures large, and choose square, wide or tall.
+- **Models:** delete the file when you remove a model, pause a download, see its speed and the time left, rename a model, and sort the list.
+- **Charts in paper trading,** and a picked stock fills in the form.
+- **Plainer words on every screen,** a search in Settings that knows ordinary words, a list of keyboard shortcuts (F1), and a message with Undo where something is taken away.
+- **Bug fixes:** what Atlas knows about your files stays up to date, answers about a web page go deeper when you ask for more, and a window that was closed comes back with its size and place.
 
 ## 0.1.0-beta.11 (2027-01-01)
 

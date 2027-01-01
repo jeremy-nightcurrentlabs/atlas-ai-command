@@ -1,5 +1,5 @@
 // The separate Chromium for the browser tests of projects: what it is, a button to install it, and one to remove it.
-// Shown on the Tools screen and in the Commands panel of the Workspace screen. Nothing is downloaded without a yes.
+// Shown on the Tools screen and in the command window of the Workspace screen. Nothing is downloaded without a yes.
 import { h, swap, api, act, toast, confirmBox } from './util.js';
 import { icon } from './icons.js';
 

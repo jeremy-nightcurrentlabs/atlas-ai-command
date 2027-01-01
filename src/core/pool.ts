@@ -47,7 +47,7 @@ type Deps = { store: Store; paths: Paths; safety: Safety; brains: BrainRegistry;
 class PoolError extends Error { status: number; final = true; home = false; constructor(status: number, msg: string) { super(msg); this.status = status; } }
 /** The owner ended it (the pool turned off, that PC removed): a job the pool sent away then starts again here, whatever had arrived. */
 const ownerEnded = (msg: string) => Object.assign(new PoolError(409, msg), { home: true });
-const KEYS_BROKEN = 'The private file that holds the keys of your pool cannot be read, so nothing was changed. Put it back from a backup, or delete it and join the other PCs again.';
+const KEYS_BROKEN = 'The private file that holds the keys of your linked PCs cannot be read, so nothing was changed. Put it back from a backup, or delete it and link the other PCs again.';
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS pool_peers (id TEXT PRIMARY KEY, name TEXT NOT NULL, link TEXT NOT NULL UNIQUE, added_at INTEGER NOT NULL, brains TEXT NOT NULL DEFAULT '[]');`;
 const MAX_PEERS = 20;
@@ -80,7 +80,7 @@ export function peerLink(v: unknown): string {
   if (parts.some(p => Number(p) > 255 || (p.length > 1 && p[0] === '0')) || m[5][0] === '0' || port > 65535) throw no;
   const [a, b] = parts.map(Number);
   const isPrivate = a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
-  if (!isPrivate) throw new PoolError(400, 'That address is not on a private network. A pool works over Tailscale, a VPN or your home network, never over the open internet.');
+  if (!isPrivate) throw new PoolError(400, 'That address is not on a private network. Linked PCs work over Tailscale, a VPN or your home network, never over the open internet.');
   return `http://${parts.join('.')}:${port}/`;
 }
 
@@ -207,7 +207,7 @@ export class Pool extends EventEmitter {
 
   private peerView(p: Peer) {
     const s = this.seen.get(p.id);
-    return { id: p.id, name: p.name, link: p.link, addedAt: p.addedAt, reachable: !!s?.reachable, words: s?.words ?? (this.on() ? 'Not checked yet' : 'The pool is turned off'), checkedAt: s?.checkedAt ?? 0, auto: p.auto, handsAble: p.brains.some(b => b.hands), hands: this.handsView(p),
+    return { id: p.id, name: p.name, link: p.link, addedAt: p.addedAt, reachable: !!s?.reachable, words: s?.words ?? (this.on() ? 'Not checked yet' : 'Sharing work is turned off'), checkedAt: s?.checkedAt ?? 0, auto: p.auto, handsAble: p.brains.some(b => b.hands), hands: this.handsView(p),
       waiting: s?.waiting ?? 0, running: s?.running ?? 0, rttMs: s?.rttMs ?? null, brains: p.brains.map(b => ({ ...b, brainId: brainId(p, b) })) };
   }
   /** Everything the screens show about the pool. Keys are never part of it. */
@@ -269,7 +269,7 @@ export class Pool extends EventEmitter {
   /** A line to the program that lends the card there. Every rule for speaking to another PC holds for it too. */
   async splitLine(id: string, loan: string, signal: AbortSignal): Promise<TLSSocket> {
     const peer = this.need(id); await this.mayReach(peer);
-    const key = this.keys()[peer.id]; if (!key) throw new PoolError(409, `${peer.name} is no longer in your pool`);
+    const key = this.keys()[peer.id]; if (!key) throw new PoolError(409, `${peer.name} is no longer linked`);
     return sealedLine(peer.link + 'api/split/line', { kind: 'atlas-split', seal: sealFromKey(key), headers: { Authorization: `Bearer ${key}`, 'X-Atlas-Loan': loan }, signal: AbortSignal.any([signal, this.closing.signal]) });
   }
   /** Nothing goes to another PC while the pool is off, or further than the owner's safety setting allows. */
@@ -301,7 +301,7 @@ export class Pool extends EventEmitter {
   private async open(peer: Peer, method: 'GET' | 'POST', p: string, body?: unknown, o: { ms?: number; key?: string; code?: string; signal?: AbortSignal; headers?: Record<string, string> } = {}): Promise<{ res: Response; cut: AbortController; timer: NodeJS.Timeout }> {
     await this.mayReach(peer);
     const key = o.key ?? this.keys()[peer.id];
-    if (key === undefined) throw new PoolError(409, `${peer.name} is no longer in your pool`);
+    if (key === undefined) throw new PoolError(409, `${peer.name} is no longer linked`);
     const cut = new AbortController();
     const timer = setTimeout(() => cut.abort(), o.ms ?? TIMEOUT_MS);
     try {
@@ -386,7 +386,7 @@ export class Pool extends EventEmitter {
       } finally { this.looking = null; }
     })();
   }
-  private need(id: string): Peer { const p = this.list.find(x => x.id === id); if (!p) throw new PoolError(404, 'That PC is not in your pool'); return p; }
+  private need(id: string): Peer { const p = this.list.find(x => x.id === id); if (!p) throw new PoolError(404, 'That PC is not linked'); return p; }
   async check(id: string) { const p = this.need(id); await this.look(p); this.emit('change'); return this.peerView(p); }
 
   // ---------- adding and removing a PC
@@ -404,29 +404,29 @@ export class Pool extends EventEmitter {
     const peer: Peer = { id, name: b.name.trim(), link: peerLink(b.link), addedAt: Date.now(), brains: [], auto: true, hands: 0 };
     if (typeof b.code !== 'string' || !b.code.trim() || b.code.length > 40) throw new PoolError(400, 'Type the invitation code the owner of the other PC gave you');
     if (this.list.length >= MAX_PEERS) throw new PoolError(409, 'That is a lot of PCs. Remove one first.');
-    if (this.list.some(p => p.link === peer.link)) throw new PoolError(409, 'That PC is already in your pool. Remove it first to join it again.');
+    if (this.list.some(p => p.link === peer.link)) throw new PoolError(409, 'That PC is already linked. Remove it first to link it again.');
     if (peer.link === this.ownLink?.() || this.isOwn?.(peer.link)) throw new PoolError(400, 'That is the link of this PC itself');
     // Both ways: a code for that PC goes along. It opens nothing yet: it becomes an invitation only after that PC
     // has let this one in and said that its owner asked for both ways too.
     if (b.both !== undefined && typeof b.both !== 'boolean') throw new PoolError(400, 'Yes or no is needed');
     const own = b.both === true ? o.own ?? this.ownLink?.() : '';
-    if (b.both === true && !own) throw new PoolError(409, 'To link both ways, open the door of this PC first (People screen, "How do people reach this computer?").');
+    if (b.both === true && !own) throw new PoolError(409, 'To link both ways, let others connect to this PC first (People screen, "How do people reach this computer?").');
     const back = own ? this.d.people.newCode() : '';
     let key: unknown, joined: any;
-    try { joined = await this.ask(peer, 'POST', 'api/join', { code: b.code.trim(), device: 'A PC in a pool', pool: true, ...(back ? { back: { link: own, code: back } } : {}) }, { key: '', code: b.code, ms: 8000 }); key = joined?.key; }
+    try { joined = await this.ask(peer, 'POST', 'api/join', { code: b.code.trim(), device: 'A linked PC', pool: true, ...(back ? { back: { link: own, code: back } } : {}) }, { key: '', code: b.code, ms: 8000 }); key = joined?.key; }
     catch (e) {
       const s = (e as PoolError).status;
       if (s === 409 || (s === 403 && /safety setting/.test((e as Error).message)) || (s === 400 && /for a person, not for a PC/.test((e as Error).message))) throw e;
-      throw new PoolError(s === 502 ? 502 : 400, s === 502 ? `Nothing answered at that link. ${await this.why?.(peer.link).catch(() => '') || 'Check it, and that the door of the other PC is open.'}`
+      throw new PoolError(s === 502 ? 502 : 400, s === 502 ? `Nothing answered at that link. ${await this.why?.(peer.link).catch(() => '') || 'Check it, and that the other PC lets others connect.'}`
         : s === 429 ? 'Too many wrong codes were tried at that PC. Wait a minute and try again.'
         : 'That invitation code is not right, or it has run out. Ask the owner of the other PC for a new one.');
     }
-    if (typeof key !== 'string' || !/^atlas_[\w-]{40,50}$/.test(key)) throw new PoolError(502, 'That link did not answer like the door of another PC.');
+    if (typeof key !== 'string' || !/^atlas_[\w-]{40,50}$/.test(key)) throw new PoolError(502, 'That link did not answer like another PC with Atlas.');
     // The row and the key belong together: if the key cannot be written, the row goes again.
     this.d.store.run('INSERT INTO pool_peers (id, name, link, added_at, brains) VALUES (?,?,?,?,?)', peer.id, peer.name, peer.link, peer.addedAt, '[]');
     try { this.setKey(peer.id, key); } catch (e) { this.d.store.run('DELETE FROM pool_peers WHERE id = ?', peer.id); throw e; }
     this.list.push(peer); this.made = null;
-    this.d.store.logChange('owner', `A PC was added to your pool: ${peer.name}`, null, null);
+    this.d.store.logChange('owner', `A PC was linked: ${peer.name}`, null, null);
     log('pool', 'a PC was added');
     const agreed = !!back && joined?.both === true && joined.already !== true;
     let why = 'it could not reach this PC back';
@@ -468,15 +468,15 @@ export class Pool extends EventEmitter {
     if (b?.hands !== undefined) {
       p.hands = !b.hands ? 0 : b.minutes === null ? 1 : Date.now() + (b.minutes as number) * 60_000;
       this.d.store.run('UPDATE pool_peers SET hands = ? WHERE id = ?', p.hands, id);
-      this.d.store.logChange('owner', b.hands ? `Models on a PC in your pool may work in your workspaces${b.minutes === null ? '' : b.minutes === 15 ? ' for 15 minutes' : b.minutes === 60 ? ' for 1 hour' : ' for 8 hours'}: ${p.name}` : `Models on a PC in your pool may no longer work in your workspaces: ${p.name}`, null, null);
+      this.d.store.logChange('owner', b.hands ? `Models on a linked PC may work in your workspaces${b.minutes === null ? '' : b.minutes === 15 ? ' for 15 minutes' : b.minutes === 60 ? ' for 1 hour' : ' for 8 hours'}: ${p.name}` : `Models on a linked PC may no longer work in your workspaces: ${p.name}`, null, null);
       if (b.hands && this.auto()) this.d.jobs.reconsider();
     }
     if (b?.auto !== undefined && b.auto !== p.auto) {
       p.auto = b.auto as boolean;
-      this.d.store.logChange('owner', `Sending work by itself to a PC in your pool was turned ${p.auto ? 'on' : 'off'}: ${p.name}`, null, null);
+      this.d.store.logChange('owner', `Sending work by itself to a linked PC was turned ${p.auto ? 'on' : 'off'}: ${p.name}`, null, null);
     }
     if (typeof b?.name === 'string' && b.name.trim() !== p.name) {
-      this.d.store.logChange('owner', `A PC in your pool was renamed: ${p.name}`, null, null);
+      this.d.store.logChange('owner', `A linked PC was renamed: ${p.name}`, null, null);
       p.name = b.name.trim(); this.made = null;
     }
     this.d.store.run('UPDATE pool_peers SET name = ?, auto = ? WHERE id = ?', p.name, p.auto ? 1 : 0, id);
@@ -489,11 +489,11 @@ export class Pool extends EventEmitter {
     this.keys();                   // a key file that cannot be read: nothing is changed
     // Off the list first, so that none of its brains is on offer from this moment and nothing new starts there.
     this.list = this.list.filter(x => x !== p); this.seen.delete(id); this.made = null;
-    await this.letGo([...this.lines].filter(l => l.peer === p), ownerEnded(`${p.name} is no longer in your pool`));
+    await this.letGo([...this.lines].filter(l => l.peer === p), ownerEnded(`${p.name} is no longer linked`));
     await this.ask(p, 'POST', 'api/sign-out', {}).catch(() => { /* off, or not answering: the key is thrown away all the same */ });
     this.setKey(id, null);
     this.d.store.run('DELETE FROM pool_peers WHERE id = ?', id);
-    this.d.store.logChange('owner', `A PC was removed from your pool: ${p.name}`, null, null);
+    this.d.store.logChange('owner', `A linked PC was removed: ${p.name}`, null, null);
     this.d.governor.pump();        // jobs that were waiting for one of its brains are settled now
     this.emit('change');
   }
@@ -514,7 +514,7 @@ export class Pool extends EventEmitter {
    */
   async run(at: { peerId: string; brainId: string }, what: { messages?: ChatMessage[]; tools?: ToolSpec[]; image?: ImageRequest }, ctx: RunCtx): Promise<Buffer | void> {
     const peer = this.list.find(p => p.id === at.peerId);
-    if (!peer) throw new PoolError(409, 'That PC is no longer in your pool');
+    if (!peer) throw new PoolError(409, 'That PC is no longer linked');
     const name = peer.name;
     const stop = new AbortController();
     let finished = () => {};

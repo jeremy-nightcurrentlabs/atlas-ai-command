@@ -60,7 +60,7 @@ function homeWifi(main) {
   if (!nets.some(n => n.address === net)) net = nets[0].address;
   const go = h('button', { type: 'button', class: main ? 'btn' : 'btn small', 'data-key': 'phone-home' }, icon('lock', main ? 17 : 15), h('span', { text: 'Use my home Wi-Fi' }));
   go.addEventListener('click', async () => {
-    if (!(await confirmBox('Let your phone in over your home Wi-Fi?', ['Atlas answers on your home network, encrypted, and only to a phone or person that you gave a code.', view.open ? 'The link changes. Anybody who uses the old link needs the new one.' : 'It works while the phone is on the same network. You can close the door again at any time, above.'], 'Yes, use my home Wi-Fi', false))) return;
+    if (!(await confirmBox('Let your phone in over your home Wi-Fi?', ['Atlas answers on your home network, encrypted, and only to a phone or person that you gave a code.', view.open ? 'The link changes. Anybody who uses the old link needs the new one.' : 'It works while the phone is on the same network. You can turn this off again at any time, above.'], 'Yes, use my home Wi-Fi', false))) return;
     await act(go, async () => { await api('/api/door', { method: 'POST', body: { mode: 'address', address: net, encrypt: true }, pinFor: 'open Atlas on your home network' }); toast('Saved. Now make a code for your phone.'); await again(); });
   });
   if (nets.length < 2) return h('div', { class: main ? 'row end' : 'row' }, go);
@@ -105,7 +105,7 @@ export function render() {
     view.phones.length ? h('ul', { class: 'people-invites' }, view.phones.map(phoneRow)) : null,
     fresh ? null : ready ? form()
       : h('p', { class: 'note' }, icon('info', 18), h('span', { text: view.nets.length
-        ? 'At home, your phone needs nothing but your own Wi-Fi. To reach Atlas from anywhere, choose "Through Tailscale" above instead.'
-        : 'This PC is not on a home network right now. Connect it, or choose "Through Tailscale" above.' })),
+        ? 'At home, your phone needs nothing but your own Wi-Fi. To reach Atlas from anywhere, choose "From anywhere, with the free app Tailscale" above instead.'
+        : 'This PC is not on a home network right now. Connect it, or choose "From anywhere, with the free app Tailscale" above.' })),
     fresh || view.home ? null : homeWifi(!ready));
 }

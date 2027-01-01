@@ -36,9 +36,20 @@ button.pick-pill:hover { background: var(--surface-3); }
 .home-chips .btn { white-space: normal; text-align: start; }
 .home-chips[hidden] { display: none; }
 .home-at { margin-inline-start: 8px; font-weight: 400; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.home-soon-go { display: grid; gap: 2px; width: calc(100% + 16px); margin: -4px -8px; padding: 4px 8px; border: 0; border-radius: var(--r-ctl); background: none; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.home-soon-go:hover { background: var(--surface-3); }
+.home-log .text.rich :is(p, li) { white-space: pre-line; }
+.home-log .pic-keep { margin-bottom: 8px; }
 .home-pic { display: block; max-width: min(100%, 420px); height: auto; margin: 6px 0; border-radius: var(--r-ctl); }
 
-.home-side { min-width: 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: 4px 0 12px; }
+.home-side { min-width: 0; min-height: 0; overflow: hidden; padding: 4px 0 12px; padding-inline: 8px; margin-inline: -8px; }
+.home-side.full { overflow-y: auto; scrollbar-width: thin; }
+.home-side > section[hidden] { display: none; }
+.home-side h3 { margin: 8px 0 0; font: 550 13.5px/1.4 var(--font-body); color: var(--text-2); }
+.home-side .panel-head + h3 { margin-top: 0; }
+.home-side #home-side-lists .home-list li { padding: 3px 0; }
+.home-short { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.home-more { margin: 2px 0 0; font-size: 13.5px; }
 .home-side > section { padding: 18px 0; border-top: 1px solid var(--line); }
 .home-side > section:first-child { padding-top: 0; border-top: 0; }
 .home-side .panel-head { margin-bottom: 6px; }
@@ -155,8 +166,66 @@ button.pick-pill:hover { background: var(--surface-3); }
 #pt-trade .row.end { margin-top: 14px; }
 #pt-trade .row.end .btn { width: 100%; }
 #pt-add { width: 110px; }
+.pt-pick { display: block; min-width: 0; margin: -4px -8px; padding: 4px 8px; border: 0; border-radius: var(--r-ctl); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.pt-pick.strong { font-weight: 600; }
+.pt-pick:hover { background: var(--surface-3); }
+.pt-pick > .row-sub { display: block; }
+.pt-chart[hidden] { display: none; }
+.pt-chart .home-sub { margin-top: 18px; }
+#pt-trade .pt-chart { margin-top: 18px; border-top: 1px solid var(--line); }
+#pt-trade .pt-chart .home-sub { margin-top: 14px; }
+
+/* a line over time (chart-line.js). Time runs from left to right in every language, as in the prices themselves. */
+.lc-box { position: relative; direction: ltr; margin-top: 6px; border-radius: var(--r-ctl); touch-action: pan-y; }
+.lc-plot { min-height: 168px; }
+.lc-plot svg { display: block; }
+.lc-grid { stroke: var(--line); stroke-width: 1; }
+.lc-word { fill: var(--text-2); font: 400 12px/1 var(--font-body); font-variant-numeric: tabular-nums; }
+.lc-line { fill: none; stroke: var(--brass); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.lc-cross { stroke: var(--text-3); stroke-width: 1; }
+.lc-dot { fill: var(--brass); stroke: var(--surface); stroke-width: 2; }
+.lc-tip { position: absolute; display: grid; gap: 1px; padding: 6px 10px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--surface-2); font-size: 12.5px; line-height: 1.35; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none; }
+.lc-tip[hidden] { display: none; }
+.lc-tip strong { font-size: 14px; color: var(--text); }
+.lc-table > summary { width: fit-content; min-height: 32px; padding-top: 6px; font-size: 13.5px; color: var(--text-2); cursor: pointer; }
+.lc-table > summary:hover { color: var(--text); }
+.lc-scroll { max-height: 200px; overflow-y: auto; scrollbar-width: thin; }
+.lc-table table { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.lc-table :is(th, td) { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--line); text-align: start; font-weight: 400; }
+.lc-table th { color: var(--text-2); }
+.lc-table :is(th, td):last-child { text-align: end; }
+@media (forced-colors: active) { .lc-line { stroke: CanvasText; } .lc-dot { fill: CanvasText; } .lc-word { fill: CanvasText; } }
 .pt-add { margin-top: 6px; }
 .pt-add .btn { min-height: var(--ctl-h); }
+
+/* ================= lists (lists.js) ================= */
+.ls-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: var(--gap); align-items: start; margin-bottom: var(--gap); }
+.ls-list .panel-head { align-items: center; gap: 4px; }
+.ls-list .panel-head > :is(h2, .ls-box) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ls-list .panel-head .panel-meta { margin-inline: 8px 4px; font-variant-numeric: tabular-nums; }
+.ls-pic { flex: none; width: calc(var(--ctl-h) - 6px); padding: 0; }
+.ls-del:is(:hover:not(:disabled), :focus-visible) { color: var(--stop); border-color: var(--stop); background: var(--stop-wash); }
+.ls-list .empty { margin: 12px 0 0; }
+.ls-items { list-style: none; margin: 10px 0 0; padding: 0; }
+.ls-item { display: flex; align-items: center; gap: 2px; min-height: 42px; border-bottom: 1px solid var(--line); }
+.ls-item:last-child { border-bottom: 0; }
+.ls-item.moving { background: var(--surface-3); border-radius: var(--r-ctl); }
+.ls-tick { flex: none; display: grid; place-items: center; width: 34px; align-self: stretch; cursor: pointer; }
+.ls-tick input { margin: 0; }
+.ls-text { flex: 1; min-width: 0; padding: 8px 6px; border: 0; border-radius: var(--r-ctl); background: none; color: var(--text); font: inherit; font-size: 15px; line-height: 1.4; text-align: start; overflow-wrap: anywhere; cursor: text; }
+.ls-text:hover { background: var(--surface-3); }
+.ls-box { flex: 1; min-width: 0; }
+.ls-done .ls-text { color: var(--text-2); text-decoration: line-through; }
+.ls-done { margin-top: 2px; }
+.ls-done-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; }
+.ls-done-head h3 { margin: 0; font: 550 13.5px/1.4 var(--font-body); color: var(--text-2); }
+.ls-grip { flex: none; display: grid; place-items: center; width: 26px; align-self: stretch; margin-inline-start: -8px; padding: 0; border: 0; border-radius: var(--r-ctl); background: none; cursor: grab; touch-action: none; }
+.ls-grip > span { width: 8px; height: 14px; background: radial-gradient(circle, var(--text-3) 1.3px, transparent 1.6px) 0 0 / 5px 5px; }
+.ls-item.moving .ls-grip { cursor: grabbing; }
+.ls-make { max-width: 520px; display: grid; gap: 8px; }
+.ls-make[hidden] { display: none; }
+.ls-make label { font-weight: 550; font-size: 13.5px; }
+:root.le1000 .ls-grip { width: 38px; }
 
 /* ================= reminders ================= */
 .grid.rem-page { grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto 1fr; align-items: start; }
@@ -200,13 +269,14 @@ button.pick-pill:hover { background: var(--surface-3); }
   .rem-item .rem-do { grid-column: 2; grid-row: 1; }
 }
 :root.le1000 {
+  .home-side { margin-inline: 0; }
   .grid.home-grid, .grid.rem-page { grid-template-columns: minmax(0, 1fr); }
   .grid.rem-page { grid-template-rows: none; }
   #rem-add { grid-column: 1; grid-row: auto; }
   /* the conversation has the first window, what is coming up follows below it */
   .home-ask { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .home-talk { height: calc(var(--vh) - var(--bar-h) - 190px); min-height: 400px; }
-  .home-side { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; overflow: visible; padding: 18px 0 0; border-top: 1px solid var(--line); }
+  .home-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 24px; overflow: visible; padding: 18px 0 0; border-top: 1px solid var(--line); }
   .home-side > section { padding: 0; border: 0; }
   /* the ticket to buy and sell comes right after the account */
   .pt-grid > .stack { display: contents; }

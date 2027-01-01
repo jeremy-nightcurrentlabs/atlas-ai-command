@@ -1,24 +1,25 @@
 // Dashboard: the owner switch, the graphics card, what is running, who is waiting, recent decisions.
-import { h, swap, api, act, confirmBox, toast, mb, mem, dur, ago, clock, plural, who, kindWord, plainReason, stepText, stageWord, stepBar, nameNode, TOKENS_HINT, plainBrain } from './util.js';
+import { h, swap, api, act, confirmBox, toast, mb, mem, dur, ago, clock, plural, who, kindWord, plainReason, stepText, stageWord, stepBar, nameNode, TOKENS_HINT, plainBrain, heldByOthers } from './util.js';
 import { icon } from './icons.js';
 import { linkButton } from './link.js';
 import { verdictWords } from './safety.js';
 import { renderPanel as renderHeat } from './heat.js';
 import { keepLoaded } from './together.js';
+import { unloadModel } from './unload.js';
 import { steady } from './steady.js';
 
 const POSITIONS = {
-  open: { label: 'Open', tone: 'go', text: 'Atlas is working normally.' },
+  open: { label: 'Running', tone: 'go', text: 'Atlas is working normally.' },
   paused: { label: 'Paused', tone: 'pause', text: 'Running work was stopped and its place saved. Graphics memory is free. Press Open to carry on.' },
   draining: { label: 'Finishing', tone: 'finish', text: 'Running work is finishing. New work waits. Graphics memory will be freed when it ends.' },
-  held: { label: 'Held', tone: 'stop', text: 'Nothing is running. New work waits until you press Open.' },
+  held: { label: 'Stopped', tone: 'stop', text: 'Nothing is running. New work waits until you press Open.' },
 };
 
 const BUTTONS = [
   { action: 'resume', label: 'Open', tone: 'go', state: 'open', hint: 'Let work run' },
-  { action: 'pause', label: 'Pause', tone: 'pause', state: 'paused', hint: 'Stop now and save the place' },
-  { action: 'drain', label: 'Finish, then hold', tone: 'finish', state: 'draining', hint: 'Let running work end, start nothing new' },
-  { action: 'stop', label: 'Stop', tone: 'stop', state: 'held', hint: 'End all work now and hold' },
+  { action: 'pause', label: 'Pause', tone: 'pause', state: 'paused', hint: 'Stop for now and free the graphics card' },
+  { action: 'drain', label: 'Finish this, then stop', tone: 'finish', state: 'draining', hint: 'Let running work end, start nothing new' },
+  { action: 'stop', label: 'Stop', tone: 'stop', state: 'held', hint: 'End all work now' },
 ];
 
 let root, live;
@@ -42,7 +43,7 @@ export function init(el, l) {
   gpuEls.note = h('div', {});
   gpuEls.bar = h('div', { class: 'mem-bar', role: 'img' });
   gpuEls.words = h('p', { class: 'mem-words' });
-  gpuEls.legend = h('ul', { class: 'legend mem-legend detail-only' });
+  gpuEls.legend = h('ul', { class: 'legend mem-legend' });
   gpuEls.approx = h('div', { class: 'detail-only' });
   gpuEls.loaded = h('div', { class: 'loaded' });
   root.append(
@@ -54,10 +55,11 @@ export function init(el, l) {
       h('div', { class: 'stack' },
         h('div', { class: 'panel dash-now' }, h('div', { id: 'dash-working' }), h('div', { id: 'dash-waiting' })),
         h('div', { id: 'dash-safety', class: 'panel' }),
-        h('a', { id: 'dash-pool', class: 'panel dash-pool', href: '#/people/pool', 'data-key': 'dash-pool', hidden: true }),
+        h('div', { id: 'dash-pool-box', class: 'panel dash-pool-box', hidden: true }, h('a', { id: 'dash-pool', class: 'dash-pool', href: '#/people/pool', 'data-key': 'dash-pool' }), linkButton('dash-link-more', 'small')),
         h('div', { id: 'dash-link', class: 'panel dash-link', hidden: true }, h('div', { class: 'grow' }, h('h2', { class: 'strong', text: 'Another PC with Atlas?' }), h('p', { class: 'row-sub', text: 'Press this on both PCs, then Accept on one. They can then use each other\'s models.' })), linkButton('dash-link-start', ''))),
       h('div', { class: 'stack' },
         h('div', { id: 'dash-gpu', class: 'panel gpu' }, gpuEls.head, gpuEls.note, gpuEls.bar, gpuEls.words, gpuEls.legend, gpuEls.approx, gpuEls.loaded),
+        h('div', { id: 'dash-busy', class: 'panel', hidden: true }),
         h('div', { id: 'dash-heat', class: 'panel' }),
         h('div', { id: 'dash-events', class: 'panel log detail-only' }))));
   inUse = steady(root, () => { if (!root.hidden && live.connected) render(live.state); });
@@ -76,6 +78,7 @@ function render(st) {
   renderPool(st);
   const at = id => root.querySelector(id);
   if (!inUse(at('#dash-gpu'))) renderGpu(st);
+  if (!inUse(at('#dash-busy'))) renderBusy(at('#dash-busy'), st?.busy);
   if (st && !inUse(at('#dash-heat'))) renderHeat(at('#dash-heat'), st.heat);
   if (!inUse(at('#dash-working'))) renderWorking(st);
   if (!inUse(at('#dash-waiting'))) renderWaiting(st);
@@ -137,11 +140,11 @@ function renderSwitch(st) {
     h('div', { class: 'switch-read' },
       h('span', { class: 'switch-sign', 'aria-hidden': 'true' }, icon(stale ? 'off' : POSITIONS[state] ? state : 'open', 20)),
       h('div', { class: 'switch-words' },
-        h('h2', { class: 'eyebrow', text: stale ? 'Last known' : 'Owner switch' }),
+        h('h2', { class: 'eyebrow', text: stale ? 'Last known' : 'Atlas' }),
         h('div', { class: 'switch-now', 'aria-live': 'polite' }, h('span', { text: pos.label })),
         h('p', { class: 'switch-text', text: stale ? 'Atlas is not answering, so this may be out of date.' : hot ? 'Atlas paused itself because this PC got too hot. Running work kept its place. Press Open when it has cooled down.' : pos.text }),
         report ? h('p', { class: 'report' }, report, ' ', h('span', { class: 'report-at', text: `(at ${clock(rep.at)})` })) : null)),
-    h('div', { class: 'switch-keys', role: 'group', 'aria-label': 'Owner switch' },
+    h('div', { class: 'switch-keys', role: 'group', 'aria-label': 'Atlas' },
       BUTTONS.map(b => {
         const on = b.state === state;
         const btn = h('button', { type: 'button', class: `key ${b.tone}${on ? ' on' : ''}`, 'aria-pressed': on ? 'true' : 'false', 'data-key': 'sw-' + b.action },
@@ -156,13 +159,14 @@ function renderSwitch(st) {
 
 // ---------------- graphics card: one bar, a piece for each loaded model ----------------
 
-function drawBar(loaded, other, free, total, label) {
-  const share = total ? free / total : 0;
+function drawBar(loaded, other, free, total, label, card) {
+  // Not "plenty" while the Models screen says that other programs use much of the card.
+  const share = total ? free / total : 0, much = card && heldByOthers(other, total);
   gpuEls.bar.setAttribute('aria-label', label);
   const piece = (cls, size, title) => (size > 0 ? h('span', { class: cls, title, style: { width: `${Math.min(100, size / total * 100)}%` } }) : null);
   swap(gpuEls.bar, loaded.map(l => piece('atlas', Number(l.vramMb) || 0, l.name)), piece('other', other, 'Other programs'));
   // One plain sentence. The Detailed view adds the figures below it.
-  swap(gpuEls.words, h('strong', { text: share >= 0.4 ? 'Plenty of room' : share >= 0.15 ? 'Some room left' : 'Nearly full' }), h('span', { text: `${mem(free)} free of ${mem(total)}` }));
+  swap(gpuEls.words, h('strong', { text: share >= 0.4 && !much ? 'Plenty of room' : share >= 0.15 ? 'Some room left' : 'Nearly full' }), h('span', { text: `${mem(free)} free of ${mem(total)}` }));
 }
 
 function renderGpu(st) {
@@ -176,14 +180,14 @@ function renderGpu(st) {
   const system = g.kind === 'system';
 
   swap(gpuEls.head,
-    h('h2', { text: 'Room for brains' }), h('span', { class: 'panel-meta', text: system ? '' : g.name || 'Unknown card' }),
+    h('h2', { text: 'Graphics card memory' }), h('span', { class: 'panel-meta', text: system ? '' : g.name || 'Unknown card' }),
     h('button', { type: 'button', class: 'btn small', 'data-key': 'keep-loaded', onclick: () => keepLoaded() }, icon('models', 14), h('span', { text: 'Keep models loaded' })));
   swap(gpuEls.note, system ? h('p', { class: 'note warn' }, icon('warn', 16), h('span', { text: 'No graphics card was found. Models run on the processor, slowly.' })) : null);
-  drawBar(loaded, other, free, total, `${system ? 'Memory of this computer' : 'Graphics memory'}: ${mem(atlas)} Atlas models, ${mem(other)} other programs, ${mem(free)} free, of ${mem(total)}`);
+  drawBar(loaded, other, free, total, `${system ? 'Memory of this computer' : 'Graphics memory'}: ${mem(atlas)} Atlas models, ${mem(other)} other programs, ${mem(free)} free, of ${mem(total)}`, !system);
   swap(gpuEls.legend,
-    h('li', {}, h('i', { class: 'sw atlas' }), h('span', { text: 'Atlas models' }), h('b', { text: mb(atlas) })),
-    h('li', {}, h('i', { class: 'sw other' }), h('span', { text: 'Other programs' }), h('b', { text: mb(other) })),
-    h('li', {}, h('i', { class: 'sw free' }), h('span', { text: 'Free' }), h('b', { text: mb(free) })));
+    h('li', {}, h('i', { class: 'sw atlas' }), h('span', { text: 'Atlas models' }), h('b', { text: mem(atlas) })),
+    h('li', {}, h('i', { class: 'sw other' }), h('span', { text: 'Other programs' }), h('b', { text: mem(other) })),
+    h('li', {}, h('i', { class: 'sw free' }), h('span', { text: 'Free' }), h('b', { text: mem(free) })));
   swap(gpuEls.approx, g.exact === false ? h('p', { class: 'hint', text: system ? 'These numbers are for the whole memory of this computer. How much of it a model takes is not measured exactly.'
     : g.builtIn ? 'These numbers are approximate. The graphics are built into the processor and borrow ordinary memory, so what other programs leave free counts too.'
       : 'These numbers are approximate. This card does not report its memory exactly.' }) : null);
@@ -191,20 +195,32 @@ function renderGpu(st) {
     loaded.length === 0
       ? h('p', { class: 'row-sub', text: 'No model is loaded. The room is free for other programs.' })
       : h('ul', { class: 'rows' }, loaded.map(l => {
+          const name = (st.brains || []).find(b => b.id === l.brainId)?.name || l.name;       // it may have been renamed since it was loaded
           const stateWord = l.state === 'busy' ? 'Working' : l.state === 'loading' ? 'Loading' : `Idle for ${dur(Date.now() - (l.lastUsed || l.loadedAt))}`;
           const btn = h('button', { type: 'button', class: 'btn small', title: l.kept ? 'Unload: frees the room a model takes. It is then no longer kept loaded.' : 'Unload: frees the room a model takes. Atlas loads it again when it is needed.', 'data-key': 'unload-' + l.brainId }, icon('unload', 14), h('span', { text: 'Unload' }));
-          btn.addEventListener('click', () => act(btn, async () => {
-            await api(`/api/brains/${encodeURIComponent(l.brainId)}/unload`, { method: 'POST' });
-            toast(`Unloaded ${l.name}.`);
-          }));
+          btn.addEventListener('click', () => unloadModel(btn, l.brainId, name));
           return h('li', { class: 'row-item model' },
             h('i', { class: 'sw atlas', 'aria-hidden': 'true' }),
             h('div', { class: 'grow' },
-              h('div', { class: 'strong' }, nameNode(l.name)),
+              h('div', { class: 'strong' }, nameNode(name)),
               h('div', { class: 'row-sub' }, h('span', { class: 'detail-only' }, h('span', { class: 'fig', text: mb(l.vramMb) }), system ? ' of memory' : ' of graphics memory'),
                 h('span', { class: `pill ${l.state === 'busy' ? 'go' : l.state === 'loading' ? 'finish' : 'grey'}`, text: stateWord }), l.kept ? h('span', { class: 'pill grey', text: 'Kept loaded' }) : null)),
             btn);
         })));
+}
+
+// ---------------- what makes the PC busy ----------------
+
+/** The processor and the memory, with everything that runs on this PC. In words first, and a bar. */
+function renderBusy(el, b) {
+  el.hidden = !b?.memTotalMb; if (el.hidden) return;
+  const share = Math.round(b.memUsedMb / b.memTotalMb * 100), row = (name, pct, [tone, word], sub) => h('li', { class: 'heat-row' },
+    h('div', { class: 'heat-top' }, h('span', { class: 'strong', text: name }), h('span', { class: `pill ${tone}`, text: word }), h('span', { class: 'heat-num', text: pct === null ? '--' : `${pct}%` })),
+    h('div', { class: 'heat-bar', 'aria-hidden': 'true' }, h('span', { class: 'heat-fill', style: { width: `${pct ?? 0}%` } })), h('p', { class: 'row-sub', text: sub }));
+  const cpu = b.cpuPct === null ? ['grey', 'Measuring'] : b.cpuPct >= 80 ? ['pause', 'Very busy'] : b.cpuPct >= 35 ? ['go', 'Working'] : ['go', 'Mostly free'];
+  swap(el, h('div', { class: 'panel-head' }, h('h2', { text: 'How busy this PC is' })), h('ul', { class: 'heat-rows' },
+    row('Processor', b.cpuPct, cpu, 'Atlas and every other program together.'),
+    row('Memory', share, share >= 90 ? ['pause', 'Nearly full'] : share >= 70 ? ['go', 'Some room left'] : ['go', 'Plenty of room'], `${mem(b.memUsedMb)} of ${mem(b.memTotalMb)} in use. ${share >= 90 ? 'Close a program you do not need if the PC is slow.' : 'Large models may use some of the rest.'}`)));
 }
 
 // ---------------- working now ----------------
@@ -212,7 +228,7 @@ function renderGpu(st) {
 function progressOf(j, st) {
   if (j.state === 'paused') return h('span', { class: 'pill pause' }, icon('paused', 11), 'Paused, place saved');
   const loading = (st.loaded || []).find(l => l.brainId === j.brainId && l.state === 'loading');
-  if (loading) return h('span', { class: 'doing', text: 'Starting the brain...' });
+  if (loading) return h('span', { class: 'doing', text: 'Starting the AI model...' });
   if (j.kind === 'image' || j.kind === 'video') {
     const p = j.progress;
     if (j.kind === 'video' && p && !p.total && stageWord(p.stage, 'video')) return h('span', { class: 'doing', text: `Now ${stageWord(p.stage, 'video')}...` });
@@ -318,14 +334,14 @@ function renderPool(st) {
   const key = JSON.stringify(p || null);
   if (!el || key === poolKey) return;
   poolKey = key;
-  el.hidden = !p?.on || !p.peers;
+  root.querySelector('#dash-pool-box').hidden = !p?.on || !p.peers;
   root.querySelector('#dash-link').hidden = !p || p.peers > 0;
   if (!p?.on) return;
   const all = p.peers > 0 && p.reachable === p.peers;
   swap(el,
     h('span', { class: 'kind-ico', 'aria-hidden': 'true' }, icon('server', 17)),
     h('span', { class: 'grow' },
-      h('span', { class: 'strong', text: `Pool: ${p.reachable} of ${p.peers} ${p.peers === 1 ? 'PC' : 'PCs'} answering` }),
+      h('span', { class: 'strong', text: `${p.reachable} of ${p.peers} linked ${p.peers === 1 ? 'PC' : 'PCs'} answering` }),
       h('span', { class: 'row-sub', text: p.auto ? 'Your requests may go to a free PC when this PC is busy.' : 'A request goes to another PC only when you pick a brain there.' })),
     h('span', { class: `pill ${all ? 'go' : p.reachable ? 'pause' : 'stop'}`, text: all ? 'All answering' : p.reachable ? 'Some not answering' : 'None answering' }),
     icon('right', 16));

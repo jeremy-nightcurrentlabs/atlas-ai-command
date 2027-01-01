@@ -11,6 +11,7 @@ import { icon } from './icons.js';
 import { REACH, WIDER, NET } from './safety.js';
 import { levels } from './heat.js';
 import { tipsOn, setTips } from './tips.js';
+import { inApp } from './text-keys.js';
 
 let live = null;
 const safety = () => live.safety?.settings || {};
@@ -35,14 +36,17 @@ const ITEMS = {
     ask: to => (to ? ['Let brains use tools?', ['A brain can then use the tools below when you switch on "Let Atlas use tools" for a question. Anything that changes something, or sends something, still asks you first.', BACK], 'Yes, allow tools'] : null),
     save: async to => { await api('/api/tools/settings', { method: 'POST', body: { enabled: to } }); if (live.state) { live.state.toolsOn = to; live.emit('state', live.state); } } },
   others: { title: 'Take requests from other people?', sub: 'Turn it off and only you can use Atlas, whoever is invited.', now: () => live.state?.othersAllowed, options: [[true, 'Yes'], [false, 'No']],
-    ask: to => (to ? ['Take requests from other people?', ['People you have invited can then ask questions, make pictures and download files a model writes for them. They cannot see or change files on this PC. Your own work always goes first, and the owner switch pauses or stops everything.', BACK], 'Yes, take their requests'] : null), save: to => saveCore({ othersAllowed: to }) },
-  run: { title: 'How should models run?', sub: 'Together lets bigger models run, more slowly.', now: () => live.state?.runMode, options: [['gpu', 'Graphics card only'], ['mixed', 'Together with memory']], save: to => saveCore({ runMode: to }) },
-  idle: { title: 'Unload a model nobody has used for', sub: 'Unloading frees graphics memory for other programs.', now: () => Math.round((live.state?.settings?.idleUnloadMs ?? 300_000) / 60_000),
-    options: [[1, '1 min'], [5, '5 min'], [30, '30 min'], [0, 'Keep loaded']], unit: ' min', save: to => saveCore({ idleUnloadMs: to * 60_000 }) },
+    ask: to => (to ? ['Take requests from other people?', ['People you have invited can then ask questions, make pictures and download files a model writes for them. They cannot see or change files on this PC. Your own work always goes first, and you can pause or stop everything on the Dashboard.', BACK], 'Yes, take their requests'] : null), save: to => saveCore({ othersAllowed: to }) },
+  run: { title: 'How should models run?', sub: 'With both, bigger models can run, but more slowly.', now: () => live.state?.runMode, options: [['gpu', 'Graphics card only'], ['mixed', 'Graphics card and the PC\'s memory']], save: to => saveCore({ runMode: to }) },
+  idle: { title: 'Free the graphics card after a pause of', sub: 'Other programs can then use it. The model starts again when it is needed.', now: () => Math.round((live.state?.settings?.idleUnloadMs ?? 300_000) / 60_000),
+    options: [[1, '1 min'], [5, '5 min'], [30, '30 min'], [0, 'Never']], unit: ' min', save: to => saveCore({ idleUnloadMs: to * 60_000 }) },
   keep: { title: 'How long should pictures and videos be kept?', sub: 'They are saved on this PC. Older ones are deleted by themselves.', now: () => safety().keepPicturesDays, options: () => (safety().keepChoices || [1, 7, 30]).map(d => [d, d === 1 ? '1 day' : `${d} days`]),
     ask: to => (to < safety().keepPicturesDays && live.safety?.pictures > 0 ? [`Keep pictures and videos for ${to === 1 ? '1 day' : to + ' days'} only?`, `Saved pictures and videos older than ${to === 1 ? '1 day' : to + ' days'} will be deleted.`, 'Yes, keep them for less time', true] : null), save: to => saveSafety({ keepPicturesDays: to }) },
   heat: { title: 'Temperature limits', sub: 'Atlas warns you, or pauses the models, when this PC gets too hot.', open: ['Set limits', () => levels(live.state.heat)] },
   tips: { title: 'Show tips?', sub: 'Now and then Atlas shows a feature that fits what you are doing. At most one a day.', now: tipsOn, options: [[true, 'Yes'], [false, 'No']], save: async to => setTips(to) },
+  // The desktop app reads this choice (src/desktop/main.cjs). Without it there is nobody to show a message.
+  notices: { title: 'Show a message when Atlas is not in front?', sub: 'When a question waits for you, a reminder is due or a long task has ended. It never says what it is about.', now: () => (inApp() ? window.atlasKeep.get('atlas-notices') !== 'off' : undefined),
+    options: [[true, 'Yes'], [false, 'No']], save: to => { if (to) window.atlasKeep.remove('atlas-notices'); else window.atlasKeep.set('atlas-notices', 'off'); } },
   downloads: net('modelDownloads'), github: net('gitRemote'), connectors: net('connectors'), updates: net('updates'),
 };
 
@@ -111,15 +115,6 @@ repairs.find = text => {
   const key = repairFor(text);
   return key ? { label: ON[key][0], run: async () => { if (await turnOn(key)) toast('Saved. Please try again.'); } } : null;
 };
-
-/** Ctrl+F on a screen that has a box to search in goes to that box. */
-export function findKey(screen, box) {
-  document.addEventListener('keydown', e => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'f' || e.defaultPrevented || !screen.offsetParent || document.querySelector('dialog[open]')) return;
-    if (e.target !== box && e.target.closest?.('input, textarea, select, [contenteditable]')) return;
-    e.preventDefault(); box.focus(); box.select();
-  });
-}
 
 /** One setting as a row. The panel of a screen and the Settings screen both use it. */
 export function row(id, redraw) {

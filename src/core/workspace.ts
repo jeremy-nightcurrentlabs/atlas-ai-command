@@ -9,6 +9,8 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { Transform, type Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { gitRefusal, gitBranchOk, plainGitUrl, sendAddress, setSendAddress, readOrigin, realNative, overlapping } from './confine.ts';
 import type { Store } from './store.ts';
 import type { Paths } from './paths.ts';
@@ -35,12 +37,16 @@ const PRIVATE_NAMES = ['\\.env([._-].*)?', '.*\\.env', '\\.envrc', '.*\\.(pem|ke
   '\\.npmrc', '[._]netrc', '\\.pypirc', '\\.pgpass', '\\.my\\.cnf', '\\.htpasswd', '\\.git-credentials', '\\.dockercfg', '\\.vault-token', '\\.s3cfg', '\\.boto',
   '\\.?credentials(\\.(json|ya?ml|toml|ini|csv|txt))?', 'client[_-]?secrets?.*\\.json', '.*service[_-]?account.*\\.json', '\\.?secrets?\\.(json|ya?ml|toml|ini|txt)'];
 // A copy somebody kept beside it (.bak, .old, ~ and so on) is just as private.
-const SENSITIVE = new RegExp(`(^|[\\\\/])(${PRIVATE_NAMES.join('|')})(~|[._-](bak|backup|old|orig|save|copy|swp|tmp|\\d+))*$`, 'i');
+const PRIVATE = new RegExp(`(^|[\\\\/])(${PRIVATE_NAMES.join('|')})(~|[._-](bak|backup|old|orig|save|copy|swp|tmp|\\d+))*$`, 'i');
+/** A second one of the same name, such as "secrets (2).json", is private as well. */
+const SENSITIVE = { test: (name: string) => PRIVATE.test(name) || PRIVATE.test(name.replace(/ \((?:my copy )?\d+\)/g, '')) };
 /** A name without the characters some file systems ignore (zero-width joiners and the like), so a look-alike cannot pass for another name. */
 export const withoutIgnorable = (s: string) => s.replace(/\p{Default_Ignorable_Code_Point}/gu, '');
 /** One part of a path that is git's own folder, however it is spelled (Windows and macOS ignore case, Windows has short names such as GIT~1, and macOS ignores some invisible characters). */
 export const GIT_PART = (s: string) => { const t = withoutIgnorable(s); return /^\.git$/i.test(t) || /^git~\d+$/i.test(t); };
 const IMAGES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.avif': 'image/avif' };
+/** What is put into a workspace from outside, or copied in it, at once. */
+const MOST_ADD = 200 * 1024 * 1024, MOST_COPY = { files: 20_000, bytes: 1024 * 1024 * 1024 };
 const LANG: Record<string, string> = { '.md': 'markdown', '.markdown': 'markdown', '.html': 'html', '.htm': 'html', '.css': 'css', '.js': 'javascript', '.mjs': 'javascript', '.cjs': 'javascript', '.jsx': 'javascript',
   '.ts': 'typescript', '.tsx': 'typescript', '.json': 'json', '.py': 'python', '.rs': 'rust', '.go': 'go', '.java': 'java', '.cs': 'csharp', '.c': 'c', '.h': 'c', '.cpp': 'cpp', '.hpp': 'cpp', '.php': 'php', '.rb': 'ruby',
   '.sh': 'shell', '.ps1': 'powershell', '.bat': 'batch', '.sql': 'sql', '.yml': 'yaml', '.yaml': 'yaml', '.toml': 'toml', '.xml': 'xml', '.txt': 'text', '.csv': 'csv', '.ini': 'ini', '.swift': 'swift', '.kt': 'kotlin', '.lua': 'lua', '.vue': 'html', '.svelte': 'html' };
@@ -150,6 +156,10 @@ export class Workspaces {
   }
   /** Set by core.ts: called after a folder was added, changed or removed. */
   onSaved: (() => void) | null = null;
+  /** Set by the terminal part: is an answer or a command at work in this workspace, or in one inside or around it? */
+  atWork: ((id: string) => boolean) | null = null;
+  /** Something in the files of a workspace was made, changed, renamed, deleted or put back through Atlas. */
+  onFiles: ((id: string) => void) | null = null;
   private save(list: Workspace[]) { this.d.store.setSetting('workspaces', list.map(({ id, name, path: p, write, addedAt, waiting, wide, free }) => ({ id, name, path: p, write, addedAt, ...(free && write ? { free: true } : {}), ...(wide ? { wide: true } : {}), ...(waiting ? { waiting: true } : {}) }))); this.onSaved?.(); }
   get(id: string): Workspace {
     const w = this.list().find(x => x.id === id);
@@ -186,14 +196,15 @@ export class Workspaces {
     return real;
   }
 
-  /** For choosing a folder on screen: the folders inside a folder (names only, no files). With no path: good places to start. */
-  browse(input?: string | null) {
+  /** For choosing a folder on screen: the folders inside a folder (names only, no files). With no path: good places to start.
+   *  models: for choosing a model file, and then these files are named too, and no others. */
+  browse(input?: string | null, models = false) {
     const home = os.homedir();
     if (!input) {
       const starts = [['Documents', path.join(home, 'Documents')], ['Desktop', path.join(home, 'Desktop')], ['Your user folder', home]].filter(([, p]) => fs.existsSync(p)).map(([name, p]) => ({ name, path: p }));
       if (process.platform === 'win32') { for (const l of 'CDEFGHIJ') if (fs.existsSync(l + ':\\')) starts.push({ name: `Drive ${l}:`, path: l + ':\\' }); }
       else starts.push({ name: 'This computer', path: '/' });
-      return { path: '', parent: null, folders: starts, canChoose: false };
+      return { path: '', parent: null, folders: starts, canChoose: false, ...(models ? { files: [] } : {}) };
     }
     if (input.length > 1024 || /[\0\r\n]/.test(input) || /^[\\/]{2}/.test(input) || !path.isAbsolute(input)) throw new WsError(400, 'Choose a folder on this PC');
     let real: string; let list: fs.Dirent[];
@@ -201,8 +212,13 @@ export class Workspaces {
     const folders = list.filter(e => e.isDirectory() && !e.name.startsWith('.') && !e.name.startsWith('$')).slice(0, 1000).map(e => ({ name: e.name, path: path.join(real, e.name) }))
       .sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true, sensitivity: 'base' }));
     let why = ''; try { this.checkFolder(real); } catch (e) { why = (e as Error).message; }
-    const up = path.dirname(real);
-    return { path: real, parent: up === real ? '' : up, folders, canChoose: !why, why };
+    const up = path.dirname(real), files: { name: string; path: string; bytes: number }[] = [];
+    if (models) for (const e of list) {
+      if (files.length >= 1000 || e.name.startsWith('.') || !/\.(?:gguf|safetensors)$/i.test(e.name)) continue;
+      const full = path.join(real, e.name); try { const s = fs.statSync(full); if (s.isFile()) files.push({ name: e.name, path: full, bytes: s.size }); } catch { /* a link that leads nowhere */ }
+    }
+    files.sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true, sensitivity: 'base' }));
+    return { path: real, parent: up === real ? '' : up, folders, canChoose: !why, why, ...(models ? { files } : {}) };
   }
 
   /** Makes a new, empty folder inside one the owner is looking at in the folder chooser. Only where a workspace would be allowed. */
@@ -266,7 +282,7 @@ export class Workspaces {
     return this.list().find(x => x.id === id) ?? w;
   }
   /** Atlas forgets the folder. The folder and everything in it stay exactly as they are. */
-  remove(id: string) { const list = this.d.store.getSetting<Workspace[]>('workspaces', []); if (!list.some(w => w.id === id)) throw new WsError(404, 'That workspace does not exist'); this.save(list.filter(w => w.id !== id)); }
+  remove(id: string) { const list = this.d.store.getSetting<Workspace[]>('workspaces', []); if (!list.some(w => w.id === id)) throw new WsError(404, 'That workspace does not exist'); this.save(list.filter(w => w.id !== id)); fs.rmSync(this.draftDir({ id }), { recursive: true, force: true }); }
 
   // ---------- paths
 
@@ -493,7 +509,21 @@ export class Workspaces {
     // Where capitals make no difference, what was there may have passed its own on: the file gets back those it had.
     const folder = path.dirname(full), name = path.basename(full), names = fs.readdirSync(folder), other = names.includes(name) ? undefined : names.find(n => oneFile(path.join(folder, n), full));
     if (other) fs.renameSync(path.join(folder, other), full);
+    this.onFiles?.(id);
     return { path: about.path };
+  }
+
+  /** What "Show in folder" shows: the real place of a file or folder in the workspace, or the workspace folder itself. */
+  toShow(id: string, rel: unknown): { path: string; folder: boolean } {
+    const real = realPath(this.resolve(this.get(id), rel ?? '', { mustExist: true }));
+    return { path: real, folder: fs.statSync(real).isDirectory() };
+  }
+  /** What "Open in your browser" opens: a web page, by the name asked for and by what it really is when that is a link. */
+  toOpen(id: string, rel: unknown): string {
+    const w = this.get(id), full = this.resolve(w, rel, { mustExist: true }), real = realPath(full);
+    if (![full, real].every(p => /\.html?$/i.test(p)) || !fs.statSync(real).isFile()) throw new WsError(400, 'Only web pages (.html) are opened in the browser');
+    if (Workspaces.inGit(this.rel(w, full)) || Workspaces.inGit(path.relative(realPath(w.path), real))) throw new WsError(403, "Git's own files are not opened from here.");
+    return real;
   }
 
   /** Saves a text file. If the file changed on disk since it was opened, nothing is written and the screen is told. */
@@ -509,6 +539,7 @@ export class Workspaces {
     fs.mkdirSync(path.dirname(full), { recursive: true });
     const tmp = `${full}.atlas-${crypto.randomBytes(4).toString('hex')}.tmp`;
     try { fs.writeFileSync(tmp, text); fs.renameSync(tmp, full); } catch (e) { fs.rmSync(tmp, { force: true }); throw new WsError(500, `The file could not be saved: ${(e as Error).message}`); }
+    this.onFiles?.(id);
     return { path: this.rel(w, full), changedAt: fs.statSync(full).mtimeMs, kept, created: !there, was, folders };
   }
   /** The folders that will be made on the way to this one, the outermost first. */
@@ -517,11 +548,14 @@ export class Workspaces {
     for (let d = dir; inside(w.path, d) && !same(d, w.path) && !fs.existsSync(d); d = path.dirname(d)) out.unshift(this.rel(w, d));
     return out;
   }
-  makeFolder(id: string, rel: unknown) {
-    const w = this.get(id); const full = this.resolve(w, rel); this.canWrite(w, full);
+  /** other: when the name is taken, it is made under another one, such as "pictures (2)". */
+  makeFolder(id: string, rel: unknown, other = false) {
+    const w = this.get(id); let full = this.resolve(w, rel); this.canWrite(w, full);
+    if (other) { full = path.join(path.dirname(full), this.freeName(path.dirname(full), path.basename(full), true)); this.canWrite(w, full); }
     if (fs.existsSync(full)) throw new WsError(409, 'Something with that name is already there');
     const folders = this.missing(w, full);
     fs.mkdirSync(full, { recursive: true });
+    this.onFiles?.(id);
     return { path: this.rel(w, full), folders };
   }
   rename(id: string, from: unknown, to: unknown) {
@@ -533,7 +567,142 @@ export class Workspaces {
     const folders = this.missing(w, path.dirname(b));
     fs.mkdirSync(path.dirname(b), { recursive: true });
     fs.renameSync(a, b);
+    this.draftsFollow(w, this.rel(w, a), this.rel(w, b));
+    this.onFiles?.(id);
     return { path: this.rel(w, b), folders };
+  }
+
+  /** The name itself when it is free in that folder, or else the next one that is: "a.txt", "a (2).txt", "a (3).txt". */
+  private freeName(dir: string, name: string, folder: boolean): string {
+    if (!present(path.join(dir, name))) return name;
+    const ext = folder ? '' : path.extname(name), stem = name.slice(0, name.length - ext.length), had = / \((\d{1,2})\)$/.exec(stem), plain = had ? stem.slice(0, had.index) : stem;
+    for (let n = had ? Math.max(2, Number(had[1]) + 1) : 2; n < 1000; n++) { const next = `${plain} (${n})${ext}`; if (!present(path.join(dir, next))) return next; }
+    throw new WsError(409, 'Something with that name is already there');
+  }
+  /** What is moved or copied, and the folder it goes into: both in this workspace, and neither of them git's or Atlas's own. */
+  private between(id: string, from: unknown, into: unknown) {
+    const w = this.get(id), a = this.resolve(w, from, { mustExist: true }), dir = this.resolve(w, into, { mustExist: true });
+    this.canWrite(w, a); this.canWrite(w, path.join(dir, path.basename(a)));
+    if (same(a, w.path)) throw new WsError(400, 'The workspace folder itself is not moved or copied from here');
+    if (!fs.statSync(dir).isDirectory()) throw new WsError(400, 'Choose a folder to put it in');
+    if (inside(realPath(a), this.data)) throw new WsError(403, "That folder holds Atlas's own data, so it is not moved or copied from here.");
+    const st = fs.lstatSync(a);
+    if (st.isDirectory() && inside(realPath(a), realPath(dir))) throw new WsError(400, 'A folder cannot go inside itself');
+    return { w, a, dir, st };
+  }
+  /** Puts a file or folder into another folder of the workspace. What is there is never replaced: an equal name gets a number. */
+  move(id: string, from: unknown, into: unknown) {
+    const { w, a, dir, st } = this.between(id, from, into);
+    if (same(realPath(path.dirname(a)), realPath(dir))) return { path: this.rel(w, a) };      // it is there already
+    const b = path.join(dir, this.freeName(dir, path.basename(a), st.isDirectory())); this.canWrite(w, b);
+    try { fs.renameSync(a, b); } catch (e) { throw new WsError(500, `It could not be moved: ${(e as Error).message}`); }
+    this.draftsFollow(w, this.rel(w, a), this.rel(w, b));
+    this.onFiles?.(id);
+    return { path: this.rel(w, b) };
+  }
+  /** The same with a copy. Links, which may lead anywhere, and git's own folders are not copied along; `left` says how many were left out. */
+  async copy(id: string, from: unknown, into: unknown) {
+    const { w, a, dir, st } = this.between(id, from, into);
+    if (st.isSymbolicLink()) throw new WsError(400, 'This is a link to something else, so it is not copied');
+    if (!st.isDirectory() && !st.isFile()) throw new WsError(400, 'This is not a usual file, so it is not copied');
+    const files: string[] = [], folders: string[] = []; let bytes = st.isFile() ? st.size : 0, left = 0;
+    const look = (rel: string) => {
+      for (const e of fs.readdirSync(path.join(a, rel), { withFileTypes: true })) {
+        const at = path.join(rel, e.name);
+        if (e.isSymbolicLink() || GIT_PART(e.name) || !(e.isDirectory() || e.isFile())) { left++; continue; }
+        if (e.isDirectory()) { folders.push(at); look(at); } else { files.push(at); bytes += fs.statSync(path.join(a, at)).size; }
+        if (files.length + folders.length > MOST_COPY.files || bytes > MOST_COPY.bytes) throw new WsError(413, 'This is too much to copy at once (over 1 GB or 20,000 files). Use "Show in folder" and copy it there.');
+      }
+    };
+    if (st.isDirectory()) look('');
+    if (bytes > MOST_COPY.bytes) throw new WsError(413, 'This is too much to copy at once (over 1 GB or 20,000 files). Use "Show in folder" and copy it there.');
+    const b = path.join(dir, this.freeName(dir, path.basename(a), st.isDirectory())); this.canWrite(w, b);
+    const one = (x: string, y: string) => fs.promises.copyFile(x, y, fs.constants.COPYFILE_EXCL);
+    let made = false;
+    try {
+      if (st.isFile()) await one(a, b);
+      else {
+        fs.mkdirSync(b); made = true;      // it stops here when something has taken the name meanwhile
+        for (const f of folders) fs.mkdirSync(path.join(b, f));
+        for (const f of files) await one(path.join(a, f), path.join(b, f));
+      }
+    } catch (e) { if (made) fs.rmSync(b, { recursive: true, force: true }); throw new WsError(500, `It could not be copied: ${(e as Error).message}`); }
+    this.onFiles?.(id);
+    return { path: this.rel(w, b), left };
+  }
+
+  /** Files that are about to come from outside the workspace, each by the one address it may be sent to. */
+  private coming = new Map<string, { id: string; rel: string; bytes: number; until: number }>();
+  /** The first half of adding a file: may it come, and where to. rel: its path in the workspace. */
+  addBegin(id: string, rel: unknown, bytes: unknown) {
+    const w = this.get(id), full = this.resolve(w, rel); this.canWrite(w, full);
+    if (same(full, w.path) || !Number.isSafeInteger(bytes) || (bytes as number) < 0) throw new WsError(400, 'That is not a file');
+    if ((bytes as number) > MOST_ADD) throw new WsError(413, `"${path.basename(full)}" is over 200 MB, so it was not added. Use "Show in folder" and copy it there.`);
+    for (const [k, c] of this.coming) if (c.until < Date.now()) this.coming.delete(k);
+    if (this.coming.size >= 100) throw new WsError(429, 'Too many files at once. Try again in a moment.');
+    const key = crypto.randomBytes(18).toString('base64url'); this.coming.set(key, { id, rel: this.rel(w, full), bytes: bytes as number, until: Date.now() + 600_000 });
+    return { id: key };
+  }
+  /** The second half: the file itself. An equal name gets a number. */
+  async addFile(id: string, key: string, from: Readable) {
+    const c = this.coming.get(key); this.coming.delete(key);
+    if (!c || c.id !== id || c.until < Date.now()) throw new WsError(409, 'This took too long. Add the file again.');
+    const w = this.get(id), asked = this.resolve(w, c.rel); this.canWrite(w, asked);
+    const dir = path.dirname(asked); fs.mkdirSync(dir, { recursive: true });
+    // Left from an upload in the middle of which Atlas was ended, more than a day ago.
+    for (const n of fs.readdirSync(dir)) if (/^\.atlas-[\da-f]{12}\.tmp$/.test(n)) try { const st = fs.lstatSync(path.join(dir, n)); if (st.isFile() && Date.now() - st.mtimeMs > 86_400_000) fs.rmSync(path.join(dir, n)); } catch { /* it stays */ }
+    const tmp = path.join(dir, `.atlas-${crypto.randomBytes(6).toString('hex')}.tmp`), out = fs.createWriteStream(tmp, { flags: 'wx' }), shut = new Promise<void>(r => { out.once('close', () => { r(); }); }); let got = 0;
+    const whole = () => new WsError(400, 'The file did not arrive whole. Try again.');
+    try {
+      await pipeline(from, new Transform({ transform(x, _e, next) { got += x.length; next(got > c.bytes ? whole() : null, x); } }), out);
+      if (got !== c.bytes) throw whole();
+      const full = path.join(dir, this.freeName(dir, path.basename(asked), false)); this.canWrite(w, full);
+      fs.renameSync(tmp, full);
+      this.onFiles?.(id);
+      return { path: this.rel(w, full) };
+    } catch (e) { throw e instanceof WsError ? e : new WsError(500, `The file could not be added: ${(e as Error).message}`); }
+    // Broken off right away, the file may only be made now: it is taken away once it is closed.
+    finally { out.destroy(); await shut; fs.rmSync(tmp, { force: true }); }
+  }
+
+  // Text that was typed and not saved yet. It is kept in Atlas's own folder and never over the file, so that it is still there after a crash.
+  private draftDir(w: { id: string }) { return path.join(this.d.paths.root, 'workspace-drafts', w.id); }
+  private draftFile(w: Workspace, rel: string) { return path.join(this.draftDir(w), `${crypto.createHash('sha256').update(rel).digest('hex')}.json`); }
+  /** Nothing of a private file is kept: neither by the name asked for nor by what it really is. */
+  private draftMay(full: string) { try { return ![full, realPath(full)].some(p => SENSITIVE.test(path.basename(p))); } catch { return false; } }
+  draft(id: string, rel: unknown): { text: string; at: number; changedAt: number } | null {
+    const w = this.get(id), full = this.resolve(w, rel); if (!this.draftMay(full)) return null;
+    try { const d = JSON.parse(fs.readFileSync(this.draftFile(w, this.rel(w, full)), 'utf8')); return typeof d.text === 'string' ? { text: d.text, at: Number(d.at), changedAt: Number(d.changedAt) } : null; } catch { return null; }
+  }
+  /** changedAt: when the file that was being changed had last been changed on disk. */
+  keepDraft(id: string, rel: unknown, text: unknown, changedAt: unknown) {
+    const w = this.get(id), full = this.resolve(w, rel, { mustExist: true }); this.canWrite(w, full);
+    if (typeof text !== 'string' || Buffer.byteLength(text) > MAX_TEXT) throw new WsError(400, 'That is too large to keep');
+    if (!this.draftMay(full)) throw new WsError(403, 'Nothing of a private file is kept');
+    const at = this.rel(w, full), file = this.draftFile(w, at), tmp = `${file}.tmp`;
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(tmp, JSON.stringify({ path: at, text, changedAt: Number(changedAt) || 0, at: Date.now() }), { mode: 0o600 }); fs.renameSync(tmp, file);
+    return { ok: true };
+  }
+  dropDraft(id: string, rel: unknown) { const w = this.get(id); fs.rmSync(this.draftFile(w, this.rel(w, this.resolve(w, rel))), { force: true }); return { ok: true }; }
+  /** A file or folder has another name or place: what was typed in it goes along, unless the new name is one of a private file. */
+  private draftsFollow(w: Workspace, from: string, to: string) {
+    let names: string[]; try { names = fs.readdirSync(this.draftDir(w)).filter(n => n.endsWith('.json')); } catch { return; }
+    for (const n of names) try {
+      const file = path.join(this.draftDir(w), n), d = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (d.path !== from && !String(d.path).startsWith(`${from}/`)) continue;
+      const at = to + d.path.slice(from.length);
+      if (!SENSITIVE.test(path.posix.basename(at))) fs.writeFileSync(this.draftFile(w, at), JSON.stringify({ ...d, path: at }), { mode: 0o600 });
+      if (this.draftFile(w, at) !== file || SENSITIVE.test(path.posix.basename(at))) fs.rmSync(file, { force: true });
+    } catch { /* not readable: it stays as it is */ }
+  }
+  /** What was typed in a file, or in the files of a folder, that is deleted: a new file of the same name does not get it. */
+  private draftsGo(w: Workspace, gone: string[]) {
+    let names: string[]; try { names = fs.readdirSync(this.draftDir(w)).filter(n => n.endsWith('.json')); } catch { return; }
+    for (const n of names) try {
+      const file = path.join(this.draftDir(w), n), at = String(JSON.parse(fs.readFileSync(file, 'utf8')).path);
+      if (gone.some(g => at === g || at.startsWith(`${g}/`))) fs.rmSync(file, { force: true });
+    } catch { /* not readable: it stays as it is */ }
   }
   /** Deleting keeps a copy in Atlas's own folder first, so it can be put back. */
   delete(id: string, rel: unknown) {
@@ -541,8 +710,10 @@ export class Workspaces {
     if (!present(full)) throw new WsError(404, 'That file was not found');
     if (same(full, w.path)) throw new WsError(400, 'The workspace folder itself is not deleted from here');
     if (fs.existsSync(full) && inside(realPath(full), this.data)) throw new WsError(403, "That folder holds Atlas's own data, so it is not deleted from here.");
-    const kept = this.keep(w, full, 'deleted');
+    const kept = this.keep(w, full, 'deleted'), names = [this.rel(w, full), this.spelled(w, full)];
     fs.rmSync(full, { recursive: true, force: true });
+    this.draftsGo(w, names);
+    this.onFiles?.(id);
     return { kept };
   }
 
@@ -648,7 +819,7 @@ export class Workspaces {
     let out: string;
     try { out = await this.gitIn(w, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']); }
     catch (e) { if ((e as WsError).status === 501 || (e as WsError).status === 403) throw e; return { repo: false as const, message: 'This folder has no version history yet.' }; }
-    const info = { repo: true as const, branch: '', upstream: '', ahead: 0, behind: 0, remote: '', github: '', sendsTo: '', sendsToNote: null as string | null, files: [] as { path: string; staged: string; unstaged: string; was?: string }[] };
+    const info = { repo: true as const, branch: '', upstream: '', ahead: 0, behind: 0, remote: '', github: '', sendsTo: '', sendsToNote: null as string | null, who: await this.gitWho(w), files: [] as { path: string; staged: string; unstaged: string; was?: string }[] };
     const parts = out.split('\0');
     for (let i = 0; i < parts.length; i++) {
       const l = parts[i]; if (!l) continue;
@@ -730,6 +901,80 @@ export class Workspaces {
     if (!diff && fs.existsSync(full) && !staged) diff = await this.gitIn(w, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-index', '--', process.platform === 'win32' ? 'NUL' : '/dev/null', this.rel(w, full)], { ok: [1] }).catch(() => '');
     return { path: this.rel(w, full), diff: diff.slice(0, 400_000), cut: diff.length > 400_000 };
   }
+  /** The name and email address git writes into the versions of this folder, as far as it was told them. */
+  private async gitWho(w: Workspace): Promise<{ name: string; email: string }> {
+    const out = await this.gitIn(w, ['config', '--get-regexp', '^user\\.(name|email)$'], { ok: [1] }).catch(() => '');
+    const last = (k: string) => out.split(/\r?\n/).filter(l => l.startsWith(`user.${k} `)).at(-1)?.slice(6 + k.length).trim() ?? '';
+    return { name: last('name'), email: last('email') };
+  }
+  private async setWho(w: Workspace, name: unknown, email: unknown) {
+    const text = (v: unknown, most: number) => (typeof v === 'string' && v.trim().length <= most && !/[\p{Cc}<>]|^-/u.test(v.trim()) ? v.trim() : '');
+    const n = text(name, 100), e = text(email, 200);
+    if (!/[\p{L}\p{N}]/u.test(n)) throw new WsError(400, 'Type a name. It may not have < or > in it.');
+    if (!/^[^\s@]+@[^\s@]+$/.test(e)) throw new WsError(400, 'Type an email address, such as name@example.com.');
+    // In this folder's own settings only. What git knows for the rest of the PC stays as it is.
+    await this.gitIn(w, ['config', '--local', 'user.name', n]); await this.gitIn(w, ['config', '--local', 'user.email', e]);
+  }
+  private commitOf(v: unknown): string { if (typeof v !== 'string' || !/^([0-9a-f]{40}|[0-9a-f]{64})$/.test(v)) throw new WsError(400, 'Choose a saved version'); return v; }
+  /** What one saved version changed, compared with the one before it, file by file. */
+  async gitVersion(id: string, hashIn: unknown) {
+    const w = this.get(id), hash = this.commitOf(hashIn), most = 200, room = 400_000;
+    const show = (...how: string[]) => this.gitIn(w, ['show', '--format=', '--first-parent', '-m', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-color', ...how, hash, '--']);
+    const names = (await show('--name-status', '-z')).split('\0'), all: { path: string; state: string }[] = [];
+    for (let i = 0; i + 1 < names.length; i += 2) all.push({ state: names[i][0], path: names[i + 1] });
+    // A line of a file always begins with a sign or a space, so this only parts the files. A very large version is not shown line by line.
+    const parts = (await show('-p').catch(() => '')).split(/^(?=diff --git )/m).filter(p => p.startsWith('diff --git '));
+    let at = 0, used = 0;
+    const files = all.map(f => {
+      const diff = parts.slice(at, at += f.state === 'T' ? 2 : 1).join(''), cut = !diff || used + diff.length > room;      // T: a file that became a link, told as two
+      used += diff.length;
+      return { path: f.path, change: f.state === 'A' ? 'made' : f.state === 'D' ? 'deleted' : 'changed', diff: cut ? '' : diff, cut };
+    });
+    return { hash, files: files.slice(0, most), more: Math.max(0, files.length - most) };
+  }
+  /**
+   * Makes the files as they were in a saved version, as a new version on top: nothing in the history is changed or taken away.
+   * What is there now is saved as a version first. A file that is not in the history (because git was told to leave it out) and
+   * would be written over is kept under "Older copies of files", and so is one that git was told not to look at. Nothing is
+   * written while an answer or a command is at work here, or when something changed since it was saved.
+   */
+  private async goBack(w: Workspace, hashIn: unknown) {
+    const hash = this.commitOf(hashIn), r = this.repoOf(w); if (!r.ok) throw new WsError(400, r.message);
+    if (['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply'].some(n => present(path.join(r.gitDir, n)))) throw new WsError(409, 'Something else is being done with the history of this folder in another program. Finish that first.');
+    const quiet = () => { if (this.atWork?.(w.id)) throw new WsError(409, 'Atlas is at work in this workspace. Wait until that is finished.'); };
+    quiet();
+    await this.gitIn(w, ['merge-base', '--is-ancestor', hash, 'HEAD']).catch(e => { if ((e as WsError).status === 400) throw new WsError(404, 'That version is not in this history'); throw e; });
+    const subject = (await this.gitIn(w, ['log', '-1', '--pretty=format:%s', hash])).trim().slice(0, 200);
+    const changed = async () => !!(await this.gitIn(w, ['diff', '--cached', '--name-only', '-z', 'HEAD', '--']));
+    const commit = (words: string) => this.gitIn(w, ['commit', '-m', words], { timeout: 60_000 });
+    await this.gitIn(w, ['add', '-A']);
+    const saved = await changed(); if (saved) await commit(`Before going back to: ${subject}`);
+    const tree = async (of: string) => (await this.gitIn(w, ['ls-tree', '-r', '--name-only', '-z', of])).split('\0').filter(Boolean);
+    const now = new Set(await tree('HEAD')), kept = new Map<string, string | null>();
+    // Files git was told to take for unchanged (a small letter) or to leave alone (S): what stands in them is in no version.
+    const unseen = new Set((await this.gitIn(w, ['ls-files', '-v', '-z'])).split('\0').filter(l => /^[a-zS] /.test(l)).map(l => l.slice(2)));
+    for (const f of [...unseen, ...await tree(hash)]) {
+      if (now.has(f) && !unseen.has(f)) continue;
+      // What stands at that name, or a file where one of its folders must come.
+      const steps = f.split('/');
+      for (let i = 1; i <= steps.length; i++) {
+        const p = steps.slice(0, i).join('/'), full = path.join(w.path, p), st = fs.lstatSync(full, { throwIfNoEntry: false });
+        if (!st) break;
+        if (i < steps.length && st.isDirectory()) continue;
+        if ((!now.has(p) || unseen.has(p)) && !kept.has(p)) { kept.set(p, printOf(full)); this.keep(w, full, 'changed'); }
+        break;
+      }
+    }
+    const write = (from: string) => this.gitIn(w, ['restore', `--source=${from}`, '--staged', '--worktree', '--no-overlay', '--', ':/'], { timeout: 60_000 });
+    // Where capitals make no difference, git writes README.md and then takes Readme.md away, which is the same file. What is missing is written again.
+    const put = async (from: string) => { await write(from); if (await this.gitIn(w, ['ls-files', '--deleted', '-z'])) await write(from); };
+    // Another program may have written something since all of it was saved.
+    const since = await this.gitIn(w, ['status', '--porcelain', '-z', '--untracked-files=all', '--ignore-submodules=dirty']);
+    quiet();
+    if (since || [...kept].some(([p, print]) => printOf(path.join(w.path, p)) !== print)) throw new WsError(409, 'Files here changed just now, so Atlas did not go back. Nothing is lost. Try again.');
+    try { await put(hash); if (await changed()) await commit(`Back to: ${subject}`); }
+    catch (e) { await put('HEAD').catch(() => { /* what was there is saved as a version, so nothing is lost */ }); throw e; }
+  }
   async gitLog(id: string, limit = 50) {
     const w = this.get(id);
     const out = await this.gitIn(w, ['log', `-${Math.max(1, Math.min(200, limit))}`, '--pretty=format:%H%x1f%an%x1f%at%x1f%s%x1e']).catch(() => '');
@@ -747,7 +992,7 @@ export class Workspaces {
     const files = (v: unknown) => { if (!Array.isArray(v) || !v.length || v.length > 2000) throw new WsError(400, 'Choose the files'); return v.map(f => this.rel(w, this.resolve(w, f))); };
     const branch = (v: unknown) => { if (typeof v !== 'string' || !/^(?!-)[\w./-]{1,100}$/.test(v) || v.includes('..') || !gitBranchOk(v)) throw new WsError(400, 'A branch name may use letters, numbers, dashes, dots and slashes'); return v; };
     // A folder so wide that Atlas's own data is in it: its keys must never end up in a version that could be sent somewhere.
-    if (inside(realPath(w.path), this.data) && ['start', 'stage', 'stage-all', 'save'].includes(b?.action)) throw new WsError(403, "This folder holds Atlas's own data, with its keys, so Atlas does not save versions of it. Use a smaller folder.");
+    if (inside(realPath(w.path), this.data) && ['start', 'stage', 'stage-all', 'save', 'back'].includes(b?.action)) throw new WsError(403, "This folder holds Atlas's own data, with its keys, so Atlas does not save versions of it. Use a smaller folder.");
     const remote = () => { if (!this.d.allowRemote()) throw new WsError(403, 'Sending to and fetching from GitHub is turned off in Settings.'); };
     switch (b?.action) {
       case 'start': {
@@ -766,6 +1011,8 @@ export class Workspaces {
         await this.gitIn(w, ['commit', '-m', b.message.trim()], { timeout: 60_000 });
         return this.gitStatus(id);
       }
+      case 'who': await this.setWho(w, b.name, b.email); return this.gitStatus(id);
+      case 'back': await this.goBack(w, b.hash); return this.gitStatus(id);
       case 'undo-file': {  // back to the last saved point; the present version is kept first
         for (const f of files(b.files)) { const full = this.resolve(w, f); this.keep(w, full, 'changed'); await this.gitIn(w, ['checkout', 'HEAD', '--', f]); }
         return this.gitStatus(id);

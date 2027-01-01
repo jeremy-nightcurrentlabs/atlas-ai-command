@@ -1,0 +1,19 @@
+/* The box "Earlier conversations" (talks.js). */
+dialog.confirm:has(.talks-box) { --box-w: 620px; }
+.talks-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.talks-box h2 { margin: 0; }
+.talks-box > .note { margin: 0; }
+.talks-list { min-height: 120px; max-height: calc(var(--vh) * .6); overflow-y: auto; scrollbar-width: thin; }
+.talks-list ul { list-style: none; margin: 0; padding: 0; }
+.talks-list li { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); }
+.talks-list li:last-child { border-bottom: 0; }
+.talks-go { flex: 1; min-width: 0; display: grid; gap: 3px; min-height: 52px; padding: 9px 8px; border: 0; border-radius: var(--r-ctl); background: none; color: var(--text); font: 450 15px/1.35 var(--font-body); text-align: start; cursor: pointer; }
+.talks-go:hover { background: var(--surface-3); }
+.talks-name { font-weight: 600; overflow-wrap: anywhere; }
+.talks-hit { font-size: 13.5px; color: var(--text-2); overflow-wrap: anywhere; }
+.talks-when { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13.5px; color: var(--text-2); }
+.talks-now { color: var(--brass); font-weight: 600; }
+.talks-act { flex: none; width: 38px; height: 38px; margin: 0; }
+.talks-rename, .talks-gone { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 8px; }
+.talks-rename input { flex: 1 1 200px; min-width: 0; }
+.talks-gone > span { flex: 1; min-width: 0; color: var(--text-2); overflow-wrap: anywhere; }

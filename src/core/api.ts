@@ -1,4 +1,5 @@
 import { PARTS } from './parts/index.ts';
+import { BusyMeter } from './busy.ts';
 import { aboutAtlas, steps } from './home/about.ts';
 import { LOAN } from './split.ts';
 import { keptScript } from './parts/screens.ts';
@@ -24,6 +25,7 @@ import { openAiListModels } from './brains/openaiStyle.ts';
 import { log } from './log.ts';
 import { DOOR_HELP } from './door.ts';
 import { takePictures } from './shown.ts';
+import { pageCommand, showCommand, startOutside } from './outside.ts';
 import { workWords } from './told.ts';
 
 export type Api = { port: number; url: string; close(): Promise<void> };
@@ -138,7 +140,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     return {
       app: { name: APP_NAME, version: APP_VERSION, build, rig: core.rigName, listening: core.url },
       switch: { state: ownerSwitch.state, report: ownerSwitch.lastReport },
-      gpu: g.gpu, loaded: g.loaded, events: g.events, heat: core.heat.view(),
+      gpu: g.gpu, loaded: g.loaded, events: g.events, heat: core.heat.view(), busy: busy.look(),
       queue: g.queue.map(q => ({ ...q, userName: person(q.userId), brainName: names.get(q.brainId) ?? (q.brainId === LOAN ? core.split.brain.row.name : '?'), kind: jobs.live.get(q.id)?.kind, waits: jobs.onlyWaits(q.id) })),
       jobs: [...jobs.live.values()].map(j => ({ ...seen(j), userName: person(j.userId) })),
       brains: brains.list().map(b => ({ ...brains.view(b, remembered(b.row.id)), ...(b.pool ? { hands: core.pool.handsOf(b) } : {}) })),
@@ -151,6 +153,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     };
   };
 
+  const busy = new BusyMeter();
   const build = buildId();        // the code that is running: read once, because an update changes the folder and not this program
   // Push a fresh picture of the state at most a few times a second.
   let pending = false;
@@ -229,7 +232,14 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       return brains.view(now);
     },
     // Removed from the list first, so a job in flight cannot bring it back; then its engine is stopped.
-    'DELETE /api/brains/([\\w-]+)': async (req, _res, _u, m) => { safety.needUnlocked(ticket(req)); const removed = brains.remove(m[1]); core.parts.together?.drop(m[1]); await governor.unload(m[1], 'this brain was removed'); return { removed }; },
+    // Its files stay, unless the owner ticked that they go too. Only files Atlas downloaded itself and nothing else uses are ever deleted.
+    'DELETE /api/brains/([\\w-]+)': async (req, _res, u, m) => {
+      safety.needUnlocked(ticket(req));
+      const files = u.searchParams.get('files') === 'delete' ? catalog.ownFiles(m[1]) : [], removed = brains.remove(m[1]);
+      core.parts.together?.drop(m[1]); await governor.unload(m[1], 'this brain was removed');
+      return { removed, ...await catalog.brainGone(files) };
+    },
+    'GET /api/brains/([\\w-]+)/files': (_req, _res, _u, m) => ({ bytes: catalog.ownFiles(m[1]).reduce((n, f) => n + fs.statSync(f).size, 0) }),
     'POST /api/brains/([\\w-]+)/unload': async (req, _res, _u, m) => { if (core.parts.together?.has(m[1])) { safety.needUnlocked(ticket(req)); core.parts.together.drop(m[1]); } return { unloaded: await governor.unload(m[1], 'asked by the owner') }; },
     'GET /api/discover/ollama-store': () => ollamaStoreModels(),
     // What a model file is, read from the file itself by Atlas's own reader.
@@ -242,13 +252,13 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       { const br = brains.get(String(b.brainId)); if (br) await safety.allowPerson(b.userId, br); }
       // Spoken in a live conversation in the Workspace or on Try it: by the owner at this PC, and answered aloud.
       const mine = (b.userId ?? 'owner') === 'owner', trying = (b.space ?? 'dashboard') === 'dashboard', aloud = b.live === true ? trying ? core.parts.home?.tryAloud : core.parts.home?.workAloud : null; if (aloud) { if (!mine || !(trying || b.space === 'workspace')) throw new HttpError(400, 'That is only for the Workspace and for Try it.'); aloud.may(); }
-      const messages = b.messages.map((m: any) => ({ role: ['system', 'user', 'assistant'].includes(m.role) ? m.role : 'user', content: String(m.content ?? ''), ...(m.role === 'user' && m.images !== undefined ? { images: takePictures(m.images) } : {}) }));
+      const messages = b.messages.map((m: any) => ({ role: ['system', 'user', 'assistant'].includes(m.role) ? m.role : 'user', content: String(m.content ?? ''), ...(m.role === 'user' && m.images !== undefined ? { images: takePictures(m.images) } : {}), ...(m.role === 'user' && m.theirs === true ? { theirs: true } : {}), ...(m.role === 'assistant' && typeof m.job === 'string' && /^[\w-]{1,64}$/.test(m.job) ? { read: m.job } : {}) }));
       // A brain that may use tools is told where it is and what is expected of it, unless the caller wrote its own instructions.
       if (b.tools && !messages.some((m: any) => m.role === 'system')) messages.unshift(workWords(core, { workspaceId: b.workspaceId, userId: b.userId, space: b.space, messages }));
       // Asked about Atlas itself, the model is told how things are done here. Of the Workspace it knows that already.
       const asks = messages.findLast((m: any) => m.role === 'user')?.content ?? '', add = (aloud?.words ?? '') + (mine && trying ? (aloud ? aboutAtlas(asks, true) : steps(asks) && aboutAtlas(asks, true)) : '');
       if (add) { const first = messages.find((m: any) => m.role === 'system'); if (first) first.content += add; else messages.unshift({ role: 'system', own: true, content: add.trim() }); }
-      const submit = () => jobs.submitText({ brainId: String(b.brainId), messages, maxTokens: b.maxTokens, temperature: b.temperature, userId: b.userId, space: b.space, priority: b.priority, tools: b.tools, workspaceId: b.workspaceId, check: b.check === true, after: b.after, ...(mine && (aloud || b.mayAsk === true) && (trying || b.space === 'workspace') ? { mayAsk: true, needsTools: b.needsTools === true } : {}), ...(aloud ? { aloud: true, ...(aloud.maxTokens ? { maxTokens: aloud.maxTokens, think: false, loaded: true } : {}) } : {}) });
+      const submit = () => jobs.submitText({ brainId: String(b.brainId), messages, maxTokens: b.maxTokens, temperature: b.temperature, userId: b.userId, space: b.space, priority: b.priority, tools: b.tools, workspaceId: b.workspaceId, check: b.check === true, after: b.after, ...(b.heard === true ? { heard: 'earlier' as const } : {}), ...(mine && (aloud || b.mayAsk === true) && (trying || b.space === 'workspace') ? { mayAsk: true, needsTools: b.needsTools === true } : {}), ...(aloud ? { aloud: true, ...(aloud.maxTokens ? { maxTokens: aloud.maxTokens, think: false, loaded: true } : {}) } : {}) });
       if (aloud) { const { job, turn } = await aloud.lives.run(submit); return { ...jobs.view(job), turn }; }
       return jobs.view(submit());
     },
@@ -322,10 +332,27 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       return undefined;
     },
     'GET /api/activity': (_req, _res, url) => {
-      const limit = Math.min(500, Math.max(1, Math.floor(Number(url.searchParams.get('limit') ?? 100)) || 100));
-      return store.all(`SELECT u.job_id AS jobId, u.at, COALESCE(p.name, u.user_id) AS who, u.space, u.kind, u.brain_name AS brain, u.rig, u.place,
+      const ask = url.searchParams, limit = Math.min(500, Math.max(1, Math.floor(Number(ask.get('limit') ?? 100)) || 100));
+      const from = 'FROM usage u LEFT JOIN users p ON p.id = u.user_id', where: string[] = [], given: (string | number)[] = [];
+      if (['ok', 'failed', 'stopped'].includes(ask.get('result') ?? '')) { where.push('u.result = ?'); given.push(ask.get('result')!); }
+      if (ask.get('user')) { where.push('u.user_id = ?'); given.push(ask.get('user')!.slice(0, 200)); }
+      // Every word has to stand somewhere in the row, as the screen shows it.
+      for (const w of (ask.get('find') ?? '').split(/\s+/).filter(Boolean).slice(0, 8)) {
+        where.push(`(u.brain_name || ' ' || COALESCE(p.name, u.user_id) || ' ' || u.detail || ' ' || u.rig || ' ' || u.space || ' ' || CASE u.kind WHEN 'image' THEN 'picture' WHEN 'video' THEN 'video' ELSE 'answer' END
+          || ' ' || CASE u.result WHEN 'ok' THEN 'done' ELSE u.result END) LIKE ? ESCAPE '\\'`); given.push(`%${w.slice(0, 100).replace(/[\\%_]/g, String.raw`\$&`)}%`);
+      }
+      const all = where.length ? `WHERE ${where.join(' AND ')}` : '';
+      // before: the last row the screen has, as its time and its name, so that rows that came in meanwhile move nothing.
+      const last = /^(\d{1,16}):(.{1,200})$/.exec(ask.get('before') ?? '');
+      const older = last ? `${all ? `${all} AND` : 'WHERE'} (u.at < ? OR (u.at = ? AND u.job_id < ?))` : all;
+      const rows = store.all(`SELECT u.job_id AS jobId, u.at, COALESCE(p.name, u.user_id) AS who, u.space, u.kind, u.brain_name AS brain, u.rig, u.place,
         u.tokens_in AS tokensIn, u.tokens_out AS tokensOut, u.pictures, u.wait_ms AS waitMs, u.run_ms AS runMs, u.result, u.detail, u.pauses, u.cost
-        FROM usage u LEFT JOIN users p ON p.id = u.user_id ORDER BY u.at DESC LIMIT ?`, limit);
+        ${from} ${older} ORDER BY u.at DESC, u.job_id DESC LIMIT ?`, ...given, ...(last ? [Number(last[1]), Number(last[1]), last[2]] : []), limit);
+      if (ask.get('counts') !== '1') return rows;
+      // How many there are of each day, also of those that are not in this answer, and whose work there is at all.
+      const days = store.all<{ day: string; jobs: number }>(`SELECT strftime('%Y-%m-%d', u.at / 1000, 'unixepoch', 'localtime') AS day, COUNT(*) AS jobs ${from} ${all} GROUP BY day`, ...given);
+      return { rows, total: days.reduce((n, d) => n + d.jobs, 0), days: Object.fromEntries(days.map(d => [d.day, d.jobs])),
+        people: store.all(`SELECT DISTINCT u.user_id AS id, COALESCE(p.name, u.user_id) AS name ${from} ORDER BY name`) };
     },
     'GET /api/usage': (_req, _res, url) => {
       const by = ({ user: 'COALESCE(p.name, u.user_id)', brain: 'u.brain_name', rig: 'u.rig' } as Record<string, string>)[url.searchParams.get('by') ?? 'user'];
@@ -371,7 +398,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
   Object.assign(routes, {
     'GET /api/workspaces': async () => ({ workspaces: workspaces.list(), git: await workspaces.gitInfo() }),
     'POST /api/workspaces': async (req: Rq) => { pin(req); const b = await readJson(req); return workspaces.add(b.path, b.write === true, b.name); },
-    'GET /api/folders': (req: Rq, _r: unknown, u: URL) => { pin(req); return workspaces.browse(u.searchParams.get('path')); },
+    'GET /api/folders': (req: Rq, _r: unknown, u: URL) => { pin(req); return workspaces.browse(u.searchParams.get('path'), u.searchParams.get('models') === '1'); },
     'POST /api/folders': async (req: Rq) => { pin(req); const b = await readJson(req); return workspaces.newFolder(b.path, b.name); },
     'POST /api/workspaces/clone': async (req: Rq) => { pin(req); const b = await readJson(req); return workspaces.clone(b.url, b.into, b.name); },
     [`PATCH ${W}`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); { const b = await readJson(req), w = workspaces.update(m[1], b); if (b.free === true) core.parts.terminal?.allow(w.id); return w; } },
@@ -386,15 +413,30 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     },
     [`GET ${W}/search`]: (_q: Rq, _r: unknown, u: URL, m: RegExpMatchArray) => workspaces.search(m[1], u.searchParams.get('q'), { matchCase: u.searchParams.get('case') === '1' }),
     [`GET ${W}/kept`]: (_q: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => workspaces.kept(m[1]),
+    // One kept copy, to look at before it is put back. null: a folder, not text, or very large.
+    [`GET ${W}/kept/text`]: (_q: Rq, _r: unknown, u: URL, m: RegExpMatchArray) => { workspaces.get(m[1]); return { text: workspaces.keptText(m[1], u.searchParams.get('kept') ?? '', 2_000_000) }; },
     [`POST ${W}/file`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req); return workspaces.write(m[1], b.path, b.text, { expectChangedAt: b.expectChangedAt, create: b.create === true }); },
-    [`POST ${W}/folder`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return workspaces.makeFolder(m[1], (await readJson(req)).path); },
+    [`POST ${W}/folder`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req); return workspaces.makeFolder(m[1], b.path, b.other === true); },
+    [`POST ${W}/move`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req); return workspaces.move(m[1], b.from, b.into); },
+    [`POST ${W}/copy`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req); return workspaces.copy(m[1], b.from, b.into); },
+    // A file from outside comes in two steps: the question, with the PIN, gives an address that takes this one file.
+    [`POST ${W}/add`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req); return workspaces.addBegin(m[1], b.path, b.bytes); },
+    [`POST ${W}/add/([\\w-]+)`]: (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => workspaces.addFile(m[1], m[2], req),
+    // What was typed and not saved yet. Taking it away needs no PIN: it is only Atlas's own copy, and the person was asked before.
+    [`GET ${W}/draft`]: (_q: Rq, _r: unknown, u: URL, m: RegExpMatchArray) => ({ draft: workspaces.draft(m[1], u.searchParams.get('path')) }),
+    [`POST ${W}/draft`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req, 5_000_000); return workspaces.keepDraft(m[1], b.path, b.text, b.changedAt); },
+    [`POST ${W}/draft/drop`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => workspaces.dropDraft(m[1], (await readJson(req)).path),
     [`POST ${W}/rename`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req); return workspaces.rename(m[1], b.from, b.to); },
     [`POST ${W}/delete`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return workspaces.delete(m[1], (await readJson(req)).path); },
     [`POST ${W}/undo-answer`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const id = String((await readJson(req)).answer), r = core.answers.undo(id, m[1]); core.parts.solutions?.forget(id); return r; },
     [`POST ${W}/restore`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return workspaces.restore(m[1], (await readJson(req)).kept); },
+    // The computer's own windows: the file manager at a file or at the workspace folder itself, and the browser for a web page. opened: false when none could be opened.
+    [`POST ${W}/show`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const t = workspaces.toShow(m[1], (await readJson(req)).path); return { path: t.path, opened: await startOutside(showCommand(t.path, t.folder)) }; },
+    [`POST ${W}/open`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const page = workspaces.toOpen(m[1], (await readJson(req)).path); return { path: page, opened: await startOutside(pageCommand(page)) }; },
     [`GET ${W}/git`]: (_q: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => workspaces.gitStatus(m[1]),
     [`GET ${W}/git/diff`]: (_q: Rq, _r: unknown, u: URL, m: RegExpMatchArray) => workspaces.gitDiff(m[1], u.searchParams.get('path'), u.searchParams.get('staged') === '1'),
     [`GET ${W}/git/log`]: (_q: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => workspaces.gitLog(m[1]),
+    [`GET ${W}/git/version`]: (_q: Rq, _r: unknown, u: URL, m: RegExpMatchArray) => workspaces.gitVersion(m[1], u.searchParams.get('version')),
     [`GET ${W}/git/branches`]: (_q: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => workspaces.gitBranches(m[1]),
     [`POST ${W}/git`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req); return workspaces.gitDo(m[1], b); },
     // Where Send goes: { url } as https, ssh, git or user@host:path. Atlas remembers it (see workspace.ts).
@@ -490,7 +532,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     },
     'POST /api/safety/check-engines': () => safety.engineCheck(),
     'POST /api/safety/delete-pictures': (req: http.IncomingMessage) => { safety.needUnlocked(ticket(req)); return { deleted: safety.deletePictures() }; },
-    'POST /api/safety/delete-records': (req: http.IncomingMessage) => { safety.needUnlocked(ticket(req)); return { deleted: safety.deleteRecords() }; },
+    'POST /api/safety/delete-records': async (req: http.IncomingMessage) => { safety.needUnlocked(ticket(req)); return { deleted: safety.deleteRecords((await readJson(req))?.which ?? 'all') }; },
     // A new key: every browser is signed out and every open stream ended; this screen is signed in again at once.
     'POST /api/safety/new-key': (req: http.IncomingMessage, res: http.ServerResponse) => {
       safety.needUnlocked(ticket(req));
@@ -515,7 +557,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
   Object.assign(routes, {
     'GET /api/people': () => ({ people: people.list(), groups: people.groups(), invites: people.invites(), othersAllowed: store.getSetting('others.allowed', true) === true }),
     'GET /api/door': () => ({ ...core.door.status(), help: DOOR_HELP }),
-    'POST /api/door': async (req: Rq) => { pin(req); const b = await readJson(req); const r = await core.door.set(b); store.logChange('owner', b.encrypt !== undefined && b.mode === undefined ? `Encryption for people in a browser was turned ${r.encrypt ? 'on' : 'off'}` : r.mode === 'off' ? 'The door for other people was closed' : `The door for other people was opened (${r.mode === 'tailscale' ? 'Tailscale' : 'another private network'})`, null, null); return r; },
+    'POST /api/door': async (req: Rq) => { pin(req); const b = await readJson(req); const r = await core.door.set(b); store.logChange('owner', b.encrypt !== undefined && b.mode === undefined ? `Encryption for people in a browser was turned ${r.encrypt ? 'on' : 'off'}` : r.mode === 'off' ? 'Connecting for other people was turned off' : `Connecting for other people was turned on (${r.mode === 'tailscale' ? 'Tailscale' : 'at home, or through a VPN'})`, null, null); return r; },
     // The pool: other PCs this one shares work with. Their keys never leave the core.
     'GET /api/pool': () => core.pool.view(),
     'POST /api/pool': async (req: Rq) => { pin(req); return core.pool.set(await readJson(req)); },
@@ -579,8 +621,8 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       if (url.pathname.startsWith('/api/') && typeof site === 'string' && !['same-origin', 'none'].includes(site)) throw new HttpError(403, 'Not allowed from another site');
       if (req.method !== 'GET') {
         const hasBody = Number(req.headers['content-length'] ?? 0) > 0 || !!req.headers['transfer-encoding'];
-        // One address takes a file. Its type is no more open to other sites than JSON is.
-        const file = /^\/api\/adapters\/import\/[\w-]+$/.test(url.pathname) && req.headers['content-type'] === 'application/octet-stream';
+        // Two addresses take a file. Its type is no more open to other sites than JSON is.
+        const file = /^\/api\/(?:adapters\/import|workspaces\/[0-9a-f]{12}\/add)\/[\w-]+$/.test(url.pathname) && req.headers['content-type'] === 'application/octet-stream';
         if (hasBody && !file && !/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw new HttpError(415, 'Send JSON');
       }
 

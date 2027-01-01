@@ -1,6 +1,6 @@
 // People, Pool tab: several PCs whose owners trust each other share work.
 // Off until the owner turns it on. Everything here asks the core and shows its words as they are.
-import { h, swap, api, act, toast, confirmBox, modal, ago, plural } from './util.js';
+import { h, swap, api, act, toast, confirmBox, modal, ago, plural, loadFailed } from './util.js';
 import { need } from './page-settings.js';
 import { icon } from './icons.js';
 import { yesNo, rowFold, factsLine, typingIn } from './people.js';
@@ -17,8 +17,8 @@ const opened = new Set();     // the PCs whose settings are open
 let timer = 0;
 const els = {};
 
-const ABOUT = 'A pool is two or more PCs that each run Atlas and whose owners trust each other. When this PC is busy, a request can be answered by a PC in the pool that is free, and you can pick a brain on another PC yourself. The PCs talk straight to each other, with nothing in the middle.';
-const PRIVACY = 'The owner of the PC that runs a request could see it. Pool only with people you would trust with what you ask.';
+const ABOUT = 'Link PCs that each run Atlas and whose owners trust each other. When this PC is busy, a request can be answered by a linked PC that is free, and you can pick a brain on another PC yourself. The PCs talk straight to each other, with nothing in the middle.';
+const PRIVACY = 'The owner of the PC that runs a request could see it. Link only PCs of people you would trust with what you ask.';
 
 export function init(el, l) {
   root = el; live = l;
@@ -35,7 +35,7 @@ export function init(el, l) {
   els.far = h('div', { hidden: true });
   els.on = h('div', { class: 'pool-on' }, els.far, els.list, els.choices, code);
   root.append(
-    h('div', { class: 'page-head' }, h('h1', { text: 'Pool' }),
+    h('div', { class: 'page-head' }, h('h1', { text: 'Share with other PCs' }),
       h('p', { class: 'lead', text: 'Share work between this PC and other PCs that run Atlas.' })),
     h('div', { class: 'stack' }, els.link, els.on, acrossLink('pool-across'), els.card));
   let seen = '';
@@ -45,7 +45,13 @@ export function init(el, l) {
   setInterval(() => { if (!root.hidden && view?.on && view.peers.length && !document.querySelector('dialog[open]')) load(); }, 15000);
 }
 
-export function show() { load(); linking.load(); }
+export function show() {
+  const wanted = /^#\/people\/pool\/([\w-]+)$/.exec(location.hash)?.[1];      // one PC, chosen on the Mesh screen
+  if (wanted) { history.replaceState(null, '', '#/people/pool'); opened.add(wanted); }
+  if (!view) render();
+  load().then(() => { if (wanted) els.list.querySelector(`[data-key="pool-set-${CSS.escape(wanted)}"]`)?.closest('li')?.scrollIntoView({ block: 'start' }); });
+  linking.load();
+}
 function later() { if (root.hidden) return; clearTimeout(timer); timer = setTimeout(load, 300); }
 
 async function load() {
@@ -56,7 +62,7 @@ async function load() {
 
 function render() {
   if (!view) {
-    swap(els.card, error ? h('p', { class: 'note bad', text: error }) : h('p', { class: 'working', text: 'Reading the pool settings...' }));
+    swap(els.card, error ? loadFailed(error, load) : h('p', { class: 'working', text: 'Reading the settings...' }));
     els.on.hidden = true;
     return;
   }
@@ -73,11 +79,11 @@ function renderCard() {
   const on = !!view.on;
   const set = async (to, btn) => {
     if (to === on) return;
-    if (to && !(await confirmBox('Share work with other PCs?', ['Atlas will then talk to the PCs you add to your pool. Nothing is sent until you add a PC, and nothing goes by itself until you say so below.', PRIVACY, 'You can turn this off again at any time.'], 'Yes, turn it on', false))) return;
-    if (!to && view.peers.length && !(await confirmBox('Stop sharing work with other PCs?', ['Atlas stops talking to every PC in your pool at once. A request that is running on another PC is let go.', 'The PCs stay on your list, so you can turn the pool on again later.'], 'Yes, turn it off'))) return;
+    if (to && !(await confirmBox('Share work with other PCs?', ['Atlas will then talk to the PCs you link. Nothing is sent until you link a PC, and nothing goes by itself until you say so below.', PRIVACY, 'You can turn this off again at any time.'], 'Yes, turn it on', false))) return;
+    if (!to && view.peers.length && !(await confirmBox('Stop sharing work with other PCs?', ['Atlas stops talking to every linked PC at once. A request that is running on another PC is let go.', 'The PCs stay on your list, so you can turn this on again later.'], 'Yes, turn it off'))) return;
     await act(btn, async () => {
-      view = await api('/api/pool', { method: 'POST', body: { on: to }, pinFor: to ? 'turn the pool on' : 'turn the pool off' });
-      toast(to ? 'Saved: the pool is on. Link a PC above.' : 'Saved: the pool is off. Atlas contacts no other PC.');
+      view = await api('/api/pool', { method: 'POST', body: { on: to }, pinFor: to ? 'turn sharing work on' : 'turn sharing work off' });
+      toast(to ? 'Saved: sharing work is on. Link a PC above.' : 'Saved: sharing work is off. Atlas contacts no other PC.');
       render();
     });
   };
@@ -91,7 +97,7 @@ function renderChoices() {
     box.addEventListener('change', async () => {
       const to = box.checked;
       try {
-        view = await api('/api/pool', { method: 'POST', body: body(to), pinFor: 'change what the pool may send' });
+        view = await api('/api/pool', { method: 'POST', body: body(to), pinFor: 'change what may go to other PCs' });
         toast(saved(to));
       } catch (e) { if (!e.cancelled) toast(e.message, true); }
       render();
@@ -102,7 +108,7 @@ function renderChoices() {
     h('div', { class: 'panel-head' }, h('h2', { text: 'What may go to other PCs' })),
     h('p', { class: 'question-sub', text: 'With both of these off, a request goes to another PC only when you pick a brain that is on that PC.' }),
     line('auto', !!view.auto, 'Send my requests to a free PC by themselves when this PC is busy',
-      'Only to a PC in your pool that has the same model. Requests that use tools or a workspace always stay on this PC.',
+      'Only to a linked PC that has the same model. Requests that use tools or a workspace always stay on this PC.',
       to => ({ auto: to }), to => (to ? 'Saved: your requests may go to a free PC when this PC is busy.' : 'Saved: your requests wait on this PC.')),
     line('members', !!view.members, 'Requests from people I invited may be passed on too',
       view.auto || view.members ? 'What they write then reaches another PC, and its owner could see it.' : 'What they write would then reach another PC, and its owner could see it. Turn on the first choice to use this.',
@@ -119,8 +125,8 @@ function peerRow(p) {
   }));
   const remove = h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'pool-remove-' + p.id }, icon('remove', 15), h('span', { text: 'Remove' }));
   remove.addEventListener('click', async () => {
-    if (!(await confirmBox(`Remove ${p.name} from your pool?`, [`This PC will no longer send anything to ${p.name}, and its brains leave your list.`, `To add it again you will need a new code from its owner. If ${p.name} also sends requests here, that is not changed: remove it on the People tab to stop that.`], 'Remove it'))) return;
-    act(remove, async () => { await api(`/api/pool/peers/${p.id}`, { method: 'DELETE', pinFor: `remove ${p.name} from your pool` }); toast(`${p.name} was removed from your pool.`); await load(); });
+    if (!(await confirmBox(`Remove ${p.name} from your linked PCs?`, [`This PC will no longer send anything to ${p.name}, and its brains leave your list.`, `To add it again you will need a new code from its owner. If ${p.name} also sends requests here, that is not changed: remove it on the People tab to stop that.`], 'Remove it'))) return;
+    act(remove, async () => { await api(`/api/pool/peers/${p.id}`, { method: 'DELETE', pinFor: `remove ${p.name} from your linked PCs` }); toast(`${p.name} was removed from your linked PCs.`); await load(); });
   });
   const good = p.reachable && p.words === 'Reachable';
   const tone = good ? 'go' : p.reachable ? 'pause' : p.checkedAt ? 'stop' : 'grey';
@@ -168,7 +174,7 @@ export async function handsBox(peerId, peerName, { always = false } = {}) {
     riskTitle: `What leaves this PC`, risk: `${HANDS_WORDS[0]} Say yes only if you trust the owner of ${peerName} with this project.`,
     times: [{ minutes: 15, name: '15 minutes', tag: 'Safest' }, { minutes: 60, name: '1 hour' }, { minutes: 480, name: '8 hours' }, { minutes: null, name: 'Always, until I turn it off' }],
     first: always ? null : 15,
-    after: 'You can turn this off at any moment on the People screen, under Pool.',
+    after: 'You can turn this off at any moment on the People screen, under "Share with other PCs".',
     okLabel: m => (m === null ? 'Yes, always' : `Yes, for ${m === 15 ? '15 minutes' : m === 60 ? '1 hour' : '8 hours'}`),
     send: m => api(`/api/pool/peers/${peerId}`, { method: 'PATCH', body: { hands: true, minutes: m }, pinFor: `let models on ${peerName} work on your files` }),
   });
@@ -241,7 +247,7 @@ function renderList() {
   const peers = view.peers || [];
   const up = peers.filter(p => p.reachable).length;
   swap(els.list,
-    h('div', { class: 'panel-head' }, h('h2', { text: 'PCs in your pool' }), h('span', { class: 'panel-meta', text: peers.length ? `${up} of ${plural(peers.length, 'PC')} answering` : 'none yet' })),
+    h('div', { class: 'panel-head' }, h('h2', { text: 'Your linked PCs' }), h('span', { class: 'panel-meta', text: peers.length ? `${up} of ${plural(peers.length, 'PC')} answering` : 'none yet' })),
     peers.length
       ? h('ul', { class: 'who-rows' }, peers.map(peerRow))
       : h('div', { class: 'empty pool-empty who-empty' }, h('p', { class: 'strong', text: 'No PC yet.' }),
@@ -262,7 +268,7 @@ function renderAdd() {
     h('div', { class: 'field' }, h('label', { for: 'pool-far-link', text: 'The link the other PC shows' }), link, h('span', { class: 'hint', text: 'Its owner finds it on the People tab, under "How do people reach this computer?".' })),
     h('div', { class: 'field' }, h('label', { for: 'pool-code', text: 'The code its owner gave you' }), code, h('span', { class: 'hint', text: 'A code works once.' })),
     h('label', { class: 'check-line', for: 'pool-both' }, both, h('span', {}, 'Link both ways',
-      h('span', { class: 'check-sub', text: 'The other PC may then also send work here. It needs a yes on both sides: its owner ticks the same box when making the code. The door of this PC must be open (People tab).' }))),
+      h('span', { class: 'check-sub', text: 'The other PC may then also send work here. It needs a yes on both sides: its owner ticks the same box when making the code. Other PCs must be able to connect to this one (People tab).' }))),
     addError ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: addError })) : null,
     h('div', { class: 'row end' }, go));
   form.addEventListener('submit', async e => {
@@ -273,9 +279,9 @@ function renderAdd() {
     adding = true; renderAdd();
     const wanted = d.both;
     try {
-      const made = await api('/api/pool/peers', { method: 'POST', body: { name: d.name.trim(), link: d.link.trim(), code: d.code.trim(), ...(d.both ? { both: true } : {}) }, pinFor: `add ${d.name.trim()} to your pool` });
+      const made = await api('/api/pool/peers', { method: 'POST', body: { name: d.name.trim(), link: d.link.trim(), code: d.code.trim(), ...(d.both ? { both: true } : {}) }, pinFor: `add ${d.name.trim()} to your linked PCs` });
       draft = { name: '', link: '', code: '', both: false }; addError = '';
-      toast(made.bothWords ? made.bothWords : wanted && made.bothWays === false ? `${made.name} was added, one way only: its owner did not tick "Link both ways" when making the code, or it cannot reach this PC at its link.` : made.bothWays ? `${made.name} is in your pool, linked both ways.` : made.reachable ? `${made.name} is in your pool.` : `${made.name} was added. ${made.words}.`);
+      toast(made.bothWords ? made.bothWords : wanted && made.bothWays === false ? `${made.name} was added, one way only: its owner did not tick "Link both ways" when making the code, or it cannot reach this PC at its link.` : made.bothWays ? `${made.name} is linked, both ways.` : made.reachable ? `${made.name} is linked.` : `${made.name} was added. ${made.words}.`);
     } catch (x) { addError = x.cancelled ? '' : x.message; }
     adding = false;
     await load(); renderAdd();
@@ -295,11 +301,11 @@ function renderHow() {
       'Its brains then appear in your lists as, for example, "Writer on Sam\'s PC".',
     ]),
     steps('To let another PC use this one', [
-      'On the People tab, open the door.',
-      'Make an invitation and tick "This invitation is for another PC (a pool)".',
+      'On the People tab, choose how others connect.',
+      'Make an invitation and tick "This invitation is for another PC".',
       'Give the other owner your link and the code.',
     ]),
     h('p', { class: 'note' }, icon('info', 18), h('span', { text: 'For work to go both ways with one code, both owners tick "Link both ways": one when making the code, the other when typing it. Without the tick, each owner invites the other.' })),
-    h('p', { class: 'row-sub', text: 'In Settings, "Where may Atlas send your work?" must allow your home network. On "This PC only" the pool reaches no other computer.' }),
+    h('p', { class: 'row-sub', text: 'In Settings, "Where may Atlas send your work?" must allow your home network. On "This PC only" Atlas reaches no other computer.' }),
     h('p', { class: 'row-sub detail-only', text: 'The full guide is the document "Sharing Atlas" (docs/SHARING.md) that comes with Atlas, under "Pools".' }));
 }

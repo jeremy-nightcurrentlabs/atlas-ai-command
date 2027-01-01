@@ -24,10 +24,11 @@ export function makeTests(o) {
   let now = null, error = '', wsId = '', tick = 0;
   const busy = () => BUSY.has(now?.last?.state);
 
-  async function load() {
+  /** quiet: only to know whether there are tests. Nothing is asked and no fault is shown for it. */
+  async function load(quiet) {
     const id = o.id();
     if (!id) return;
-    try { const got = await api(`/api/ide/${id}/tests`); if (id !== o.id()) return; now = got; wsId = id; error = ''; } catch (e) { if (!e.cancelled) error = e.message; }
+    try { const got = await api(`/api/ide/${id}/tests`, { noPin: !!quiet }); if (id !== o.id()) return; now = got; wsId = id; error = ''; } catch (e) { if (quiet) return; if (!e.cancelled) error = e.message; }
     draw(); o.changed();
   }
   o.live.on('tests', e => { if (e.workspaceId === o.id()) load(); });
@@ -46,13 +47,13 @@ export function makeTests(o) {
       changes: () => button('primary', 'tests-changes', 'pencil', 'Allow changes...', e => o.changeMode(e.currentTarget)),
       commands: () => button('primary', 'tests-allow', 'terminal', 'Allow commands here...', async e => {
         const btn = e.currentTarget;
-        if (!(await confirmBox('Allow commands in this workspace?', ['You, and a model you say yes to, will be able to run programs in this folder. A program can do anything you can do on this PC.', 'Atlas still shows you each command first. You can stop allowing it in the Commands panel.'], 'Yes, allow commands', false))) return;
+        if (!(await confirmBox('Allow commands in this workspace?', ['You, and a model you say yes to, will be able to run programs in this folder. A program can do anything you can do on this PC.', 'Atlas still shows you each command first. You can stop allowing it in the command window.'], 'Yes, allow commands', false))) return;
         await act(btn, async () => { await api('/api/terminal/allow', { method: 'POST', body: { workspaceId: o.id(), allow: true }, pinFor: 'allow commands in this workspace' }); o.allowed(); await load(); });
       }),
       tests: () => button('primary', 'tests-write', 'wand', 'Ask Atlas to write some', () => o.ask({ words: 'This project has no tests yet. Write a few small ones for its most important parts, with what is already installed, and run them.' })),
     }[now.need];
     return h('div', { class: 'ws-blank' }, icon(now.need === 'tests' ? 'check' : 'lock', 40), h('p', { class: 'ws-blank-line', text: now.need === 'tests' ? 'There are no tests here yet' : 'The tests cannot run yet' }), h('p', { text: now.why }),
-      h('div', { class: 'row wrap wi-mid' }, go?.(), button('', 'tests-look', 'refresh', 'Look again', () => load())));
+      h('div', { class: 'row wrap wi-mid' }, go?.(), button('', 'tests-look', 'refresh', 'Refresh', () => load())));
   }
 
   const place = f => (f.file ? h('button', { type: 'button', class: 'linkish wi-place', onclick: () => o.openFile(f.file, f.line) }, `${f.file}${f.line ? `, line ${f.line}` : ''}`) : null);
@@ -94,5 +95,7 @@ export function makeTests(o) {
       r.command ? h('p', { class: 'wi-cmd detail-only' }, 'Command: ', h('code', { translate: 'no', text: r.command })) : null);
   }
 
-  return { el, load, run, busy, state: () => (wsId === o.id() ? now?.last?.state || '' : ''), reset() { now = null; error = ''; } };
+  return { el, load, run, busy, state: () => (wsId === o.id() ? now?.last?.state || '' : ''), 
+    /** No tests that could be run here, as far as is known: then there is no button for them. */
+    none: () => wsId !== o.id() || !now || (!now.can && !now.last && (now.need === 'tests' || now.need === 'changes')), reset() { now = null; error = ''; } };
 }

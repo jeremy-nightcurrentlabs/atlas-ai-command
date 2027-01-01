@@ -160,12 +160,12 @@ export function restoreBox(preview, { unsaved = [] } = {}) {
         'div',
         { class: 'ws-task-box' },
         title,
-        preview.write === false ? h('p', { class: 'note', text: 'This workspace is look only. Allow changes first, then you can restore.' }) : null,
+        preview.write === false ? h('p', { class: 'note', text: 'Atlas may only read here. Allow changes first, then you can restore.' }) : null,
         ready.length ? part('These files go back', filesList(ready, willWords, 'These files go back')) : null,
         edited.length
           ? part(
               'Changed later, so they stay as they are',
-              h('p', { class: 'ws-task-hint', text: 'Tick a file to restore it anyway. A copy of how it is now is kept first, under "Kept versions".' }),
+              h('p', { class: 'ws-task-hint', text: 'Tick a file to restore it anyway. A copy of how it is now is kept first, under "Older copies of files".' }),
               h('ul', { class: 'ws-task-ticks', 'aria-label': 'Changed later, so they stay as they are' }, edited.map(tick)),
             )
           : null,
@@ -300,7 +300,7 @@ export function taskDesk(o) {
     const id = at;
     if (o.talk(id)?.jobId) return void toast('Wait for the answer to finish first.', true);
     const brainId = other ? o.model() : '';
-    if (other && !brainId) return void toast('Choose a model under "Answered by" first.', true);
+    if (other && !brainId) return void toast('Choose a model under "Ask Atlas" first.', true);
     await act(btn, async () => {
       const out = await api(url(t.id, '/resume'), { method: 'POST', body: brainId ? { brainId } : {}, pinFor: 'go on with this task' });
       if (out.flowId) return;
@@ -394,7 +394,7 @@ export function taskDesk(o) {
         { class: 'ws-task-box' },
         h('h2', { id: 'dialog-title', text: 'Restore an earlier task' }),
         h('p', { text: 'Choose a task to put its files back to how they were before it. You see what would happen first.' }),
-        h('p', { class: 'ws-task-hint', text: 'Atlas does not keep what you asked, so a task is shown by its time.' }),
+        h('p', { class: 'ws-task-hint', text: 'Each task is shown by the time it ended.' }),
         h(
           'ul',
           { class: 'ws-task-old' },

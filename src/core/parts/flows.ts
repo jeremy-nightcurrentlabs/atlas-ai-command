@@ -25,7 +25,7 @@ const MOST_KEPT = 20;
 const AUTO = 'auto', ASK_SHOWS = 200;
 const PAUSED = 'Atlas is paused, so this waits. Press Open on the Dashboard to carry on.';
 const AGAIN = 'Atlas was closed since this plan was made. Read it again before you say go.';
-const LOOK_ONLY = 'This workspace is look only, so nothing can be changed in it. Allow changes first, or choose "Review my changes" or "Explain this project".';
+const LOOK_ONLY = 'Atlas may only read here, so nothing can be changed. Allow changes first, or choose "Review my changes" or "Explain this project".';
 
 /** held: its job waits because the owner paused Atlas. far: a model on another PC wrote the plan, so the stricter rules hold for the work too. by: the model of the running step, when it is another one than was chosen for the whole. cut: why that step was stopped. aloud: the wish was spoken, see jobs.ts. turn: grows with every start and stop, so that what comes late is known as late. */
 type Flow = FlowView & { aloud?: true; brainId: string; context?: string; after?: string[]; far?: string; turn: number; jobId?: string; held?: boolean; ac?: AbortController; by?: string; cut?: string };
@@ -135,7 +135,9 @@ function install(d: PartDeps) {
       const messages: ChatMessage[] = [{ role: 'user', content: id === 'plan' ? planAsk(f.goal, f.context, again) : id === 'build' ? workAsk(f.goal, f.plan ?? '', f.context) : planAsk(f.goal, f.context) }];
       if (id === 'build') { const told = workWords(core, { workspaceId: w.id, space: 'workspace', messages }), more = workOrder(f.kind, !!f.plan); messages.unshift(more ? { ...told, content: `${told.content} ${more}` } : told); }
       else messages.unshift({ role: 'system', own: true, content: id === 'plan' ? planOrder(f.kind, w.name) : lookOrder(f.kind, w.name, changed.files, changed.known) });
-      const job = jobs.submitText({ brainId: who.id, messages, space: 'workspace', workspaceId: w.id, flowId: f.id, aloud: f.aloud, after: f.after, ...(id === 'build' ? { tools: true, check: true } : { tools: [...lookTools(f.kind).filter(n => tools.get(n)?.risk === 'look'), ...(f.aloud ? ['look_up'] : [])] }) });
+      // Words of strangers that came into the conversation before this count here too.
+      const talks = core.parts.talks, said = talks?.current(`ws:${w.id}`), heard = (f.after ?? []).some(x => jobs.get(x)?.heard) || (!!said && !!talks.outside(said));
+      const job = jobs.submitText({ brainId: who.id, messages, space: 'workspace', workspaceId: w.id, flowId: f.id, aloud: f.aloud, after: f.after, ...(heard ? { heard: 'earlier' as const } : {}), ...(id === 'build' ? { tools: true, check: true } : { tools: [...lookTools(f.kind).filter(n => tools.get(n)?.risk === 'look'), ...(f.aloud ? ['look_up'] : [])] }) });
       if (id === 'build' && f.far) job.touchedBy ??= f.far;       // before its first step: that waits for a turn
       if (who.id !== f.brainId) f.by = who.id;
       core.parts.team?.joins(f.id, job.id);

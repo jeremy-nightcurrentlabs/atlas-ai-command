@@ -20,7 +20,9 @@ jobs:
         run: |
           gh api "repos/$GH_REPO/actions/runs/$RUN/jobs?per_page=100&filter=latest" \
             --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | [.id, .conclusion, .name] | @tsv' > bad.txt
-          cat bad.txt; [ -s bad.txt ]
+          cat bad.txt
+          # A release that was called off before it began has no jobs.
+          [ -s bad.txt ] || { echo '::notice::No job is left to start again'; exit 0; }
           while IFS=$'\t' read -r id conclusion name; do
             if [ "$conclusion" != cancelled ] || ! gh api "repos/$GH_REPO/check-runs/$id/annotations" --jq '.[].message' | grep -q 'was not acquired by Runner'; then
               echo "::notice::$name really ended with $conclusion, so nothing is started again"; exit 0; fi

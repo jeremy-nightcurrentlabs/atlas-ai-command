@@ -22,6 +22,7 @@ import { lighten } from './hands.ts';
 import { isTest } from './codemap.ts';
 import { counts } from './report.ts';
 import { Papers } from './home/papers.ts';
+import { Readings } from './readings.ts';
 import { cutWords } from './told.ts';
 import { Shown, canSee, roomFor, takePictures, SHOWN_TOKENS } from './shown.ts';
 export { fitTools } from './toolbox.ts';
@@ -191,7 +192,7 @@ const PACE_MS = 500;             // how often the screens hear how fast an answe
 /** The longest video that can be asked for. */
 export const MOST_SECONDS = 10;
 const PAUSE = 'pause', STOP = 'stop';
-const MOVED = 'moved to another PC in the pool';
+const MOVED = 'moved to a linked PC';
 const HOME = 'home';             // a job the pool sent away is called back to this PC
 const MAX_HOPS = 4;              // how often a request that was left to Atlas may be sent somewhere
 const MOST_AFTER = 4;            // of how many earlier answers a model is told what they did
@@ -338,6 +339,9 @@ export class Jobs extends EventEmitter {
     if (a.here) job.awayTried = true;                        // asked for on this PC only: the pool is never asked
     job.useTools = a.theirTools ? false : a.tools === true ? true : Array.isArray(a.tools) && a.tools.length <= 64 && a.tools.every(t => typeof t === 'string' && t.length <= 48) ? a.tools : false;
     job.workspaceId = typeof a.workspaceId === 'string' && /^[0-9a-f]{12}$/.test(a.workspaceId) ? a.workspaceId : undefined;
+    // What earlier answers of this conversation read goes along. With it comes what it was: this answer counts as one that has read the same.
+    const read = this.readings.takeIn(job, !a.helper && !a.theirTools && !a.later);
+    if (read.wary || read.outside) { job.heard = true; this.d.tools?.carry(job.id, read); }
     const hands = !a.theirTools && !a.helper && !brain.pool && brain.row.config.tools !== false;
     if (a.mayAsk && hands && job.userId === 'owner' && !a.later) job.mayAsk = true;
     if (a.aloud || a.opens || (job.mayAsk && (job.space !== 'workspace' || !job.useTools))) job.opens = true;
@@ -352,6 +356,8 @@ export class Jobs extends EventEmitter {
   shown = new Shown();
   /** Files people gave with their questions. In memory only as well (see home/papers.ts). */
   papers = new Papers();
+  /** What earlier answers read from pages and files, for the next questions of the same conversation. In memory only (see readings.ts). */
+  readings = new Readings();
   /** A brain on this PC that can see and that this request may use: one that is loaded first. */
   private eye(): Brain | undefined {
     const loaded = new Set(this.d.governor.snapshot().loaded.map((l: any) => l.brainId));
@@ -668,7 +674,7 @@ export class Jobs extends EventEmitter {
         }
         // A brain on another PC that the owner picked, and that is not on offer any more: say whose it was.
         if (job.brainId.startsWith('pool-') && !(e as any).cancelled && /no longer exists/.test(msg))
-          return this.finish(job, 'failed', `"${job.brainName}" is not on offer any more: the pool was turned off, or that PC was removed or stopped lending it`);
+          return this.finish(job, 'failed', `"${job.brainName}" is not on offer any more: sharing work was turned off, or that PC was removed or stopped lending it`);
         return this.finish(job, (e as any).cancelled ? 'stopped' : 'failed', (e as any).cancelled ? 'stopped with the Stop button before it started' : (e as Error).message);
       }
       job.ticketLive = false;
@@ -754,7 +760,7 @@ export class Jobs extends EventEmitter {
           let kept: Kept | undefined;
           const steady = (l: ChatMessage[], limit: number) => { const r = steadyRoom(l, limit, kept, spare < 1 ? 1 : undefined); kept = r.kept; return r.out; };
           while (true) {
-            if (!job.theirTools) await this.finishToolCalls(job, toolCtx, memory);    // also picks up tool requests left unfinished by a pause
+            if (!job.theirTools) await this.finishToolCalls(job, toolCtx, memory, brain);    // also picks up tool requests left unfinished by a pause
             if (ac.signal.aborted) throw ac.signal.reason ?? new Error('aborted');
             if (lost) throw lost;
             let faults = false;
@@ -783,7 +789,7 @@ export class Jobs extends EventEmitter {
             const all = job.useTools && !job.wordless && this.d.tools && brain.row.config.tools !== false && job.toolSteps < most
               ? this.d.tools.offer(toolCtx, Array.isArray(job.useTools) ? job.useTools : undefined) : [];
             // Describing tools takes room in a model's memory. The ones this request seems to need are described; the brain can fetch the others.
-            const { tools: offered, left } = choose(all, job, memory);
+            const { tools: offered, left } = choose(all, this.readings.has(job) ? { ...job, opened: [...(job.opened ?? []), ...this.readings.tools(job)] } : job, memory);
             // One line about it, the newest: not one for every round.
             job.notes = job.notes?.filter(n => !n.startsWith(LEFT_OUT));
             if (left.length) note(LEFT_OUT + left.join(', '));
@@ -797,13 +803,16 @@ export class Jobs extends EventEmitter {
             const sight = job.partial ? undefined : this.sights.get(job.id);
             // Pictures the person sent: the newest ones this model has room for go along in every round, with the turn they belong to.
             const eyes = canSee(brain) && !job.theirTools && !job.noEyes, mostMine = roomFor(memory), mine = eyes ? this.shown.count(job.messages!, mostMine) : 0;
-            const fit = known && !job.theirTools ? steady(job.messages!, Math.floor((known - answerRoom(known, job.maxTokens, conf.answerRoom)) * (job.squeeze ?? 1) * spare) - (sight?.length ?? 0) * SIGHT_TOKENS - mine * SHOWN_TOKENS - (specs.length ? tokens(JSON.stringify(specs)) : 0) - tokens(about) - this.papers.into(job.messages!, memory).size) : job.messages!;
+            const limit = known && !job.theirTools ? Math.floor((known - answerRoom(known, job.maxTokens, conf.answerRoom)) * (job.squeeze ?? 1) * spare) - (sight?.length ?? 0) * SIGHT_TOKENS - mine * SHOWN_TOKENS - (specs.length ? tokens(JSON.stringify(specs)) : 0) - tokens(about) - this.papers.into(job.messages!, memory).size : null;
+            // What an earlier answer read goes along only in the room that is left, and only where this answer could read it itself as well.
+            const before = this.readings.has(job) ? this.readings.pick(job, brain, memory, limit, this.readable(job, toolCtx, brain)) : null;
+            const fit = limit === null ? job.messages! : steady(job.messages!, limit - (before?.size ?? 0));
             // Said for this round only, and not kept in the conversation.
             // Long work: the steps in which the list was written are shortened, so it is said again.
             const list = job.plan?.length && fit !== job.messages && !job.partial ? [{ role: 'user' as const, own: true, content: `[Atlas] Your list, as it stands:\n${job.plan.map(l => `- [${l.done ? 'x' : ' '}] ${l.what}${!l.done && l.failed ? ` (Atlas tried it: ${l.failed.slice(0, 240)})` : ''}`).join('\n')}\nGo on with the work.` }] : [];
             const base = [...withAbout(fit), ...list];
             const seeing = sight ? [...base, { role: 'user' as const, own: true, content: LOOK_AT(sight.map(p => p.of)), images: sight.map(p => 'data:image/jpeg;base64,' + p.data) }] : base;
-            const told = this.shown.into(this.papers.into(seeing, memory).messages, eyes, mostMine);
+            const told = this.shown.into(this.papers.into(this.readings.into(seeing, before), memory).messages, eyes, mostMine);
             if (told.blind) note(job.noEyes ? 'the model could not take your picture, so it went by your words' : 'this model cannot see pictures, so it went by your words');
             if (told.gone) note('a picture you sent was no longer there, so the model went by your words');
             let sent = !job.partial && (few || last || job.wordless) ? [...told.messages, { role: 'user' as const, own: true, content: few && !job.wordless ? fewLeft(most - job.toolSteps) : CLOSE }] : told.messages;
@@ -869,6 +878,7 @@ export class Jobs extends EventEmitter {
                 throw job.handWhy ? Object.assign(e as Error, { final: true }) : e;
               }
               if (!ac.signal.aborted && !job.partial && (e as any).tooLong && this.papers.less(job.id)) { note('read less of your file at once to fit this model\'s memory'); continue; }
+              if (!ac.signal.aborted && !job.partial && (e as any).tooLong && this.readings.less(job.id, before)) continue;
               if (!ac.signal.aborted && !job.partial && (e as any).tooLong && fit !== job.messages && (job.squeeze ?? 1) > 0.4) { job.squeeze = (job.squeeze ?? 1) * 0.75; continue; }
               if (!ac.signal.aborted && !job.partial && (e as any).tooLong && job.toolSteps && lighten(job.messages!)) { note('shortened earlier steps to fit this model\'s memory'); this.save(job); continue; }
               if (!ac.signal.aborted && !job.partial && (e as any).tooLong && halved++ < 3 && await compact(Math.floor(weight(job.messages!) / 2))) continue;
@@ -1100,8 +1110,18 @@ export class Jobs extends EventEmitter {
     return { ask: job.auto && !job.chain ? job.ask : undefined, chain: job.chain, onChain: (id: string) => { job.chain = id; }, onAway: (s: 'queued' | 'running') => { if (job.awayState !== s) { job.awayState = s; this.emit('job', job); } } };
   }
 
+  /** May this answer have back what an earlier one read? Only when it could read it itself now, and would find the same: the tool is on, the file is not private and did not change. */
+  private readable(job: Job, ctx: ToolCtx, brain: Brain): (c: ToolCall, mark: string) => boolean {
+    const may = job.useTools && this.d.tools && brain.row.config.tools !== false ? this.d.tools.offer(ctx, Array.isArray(job.useTools) ? job.useTools : undefined) : [];
+    return (c, mark) => {
+      const t = this.d.tools?.get(c.name);
+      // One of the tools for the web is there only for what is spoken: a page it read is carried on with any other tool.
+      try { return !!t?.reads && (may.includes(t) || (t.group === 'Web' && may.length > 0)) && t.reads(c.args, ctx) === mark; } catch { return false; }
+    };
+  }
+
   /** Runs the tools the brain asked for in its last turn, one at a time, and adds each answer to the conversation. */
-  private async finishToolCalls(job: Job, ctx: ToolCtx, memory: number) {
+  private async finishToolCalls(job: Job, ctx: ToolCtx, memory: number, brain: Brain) {
     const msgs = job.messages!;
     let at = msgs.length - 1;
     while (at >= 0 && msgs[at].role === 'tool') at--;
@@ -1148,6 +1168,7 @@ export class Jobs extends EventEmitter {
         // Interrupted before the tool did anything: leave it unanswered, so it is asked again after Resume.
         if (ctx.signal.aborted && !out.ok) return;
         msgs.push({ role: 'tool', toolCallId: call.id, name: call.name, content: out.text + this.again(job, call, out.text) });
+        if (out.ok && def?.reads) { const args = { ...call.args, ...(out.path === undefined ? {} : { path: out.path }) }; try { this.readings.note(job, brain.row.id, { ...call, args }, out.text, def.reads(args, ctx), this.d.tools!.marks(ctx)); } catch { /* it is read again */ } }
         if (this.d.tools?.hasHeard(ctx)) job.heard = true;       // kept with the job, so that a restart in the middle does not make it forget
         if (out.ok && (call.name === 'write_file' || call.name === 'edit_file')) this.touched(job, [out.path ?? String(call.args.path)]);
         this.save(job);
@@ -1265,7 +1286,7 @@ export class Jobs extends EventEmitter {
     // The checkpoint held the request while the job was unfinished. It is deleted now.
     this.d.store.run('DELETE FROM jobs WHERE id = ?', job.id);
     this.live.delete(job.id);
-    this.d.tools?.jobEnded(job.id); this.sights.delete(job.id); this.repeats.delete(job.id); this.vain.delete(job.id); this.turned.delete(job.id); this.shown.end(job.id); this.papers.end(job.id);
+    this.d.tools?.jobEnded(job.id); this.sights.delete(job.id); this.repeats.delete(job.id); this.vain.delete(job.id); this.turned.delete(job.id); this.shown.end(job.id); this.papers.end(job.id); this.readings.end(job.id);
     this.d.store.scrub();   // the finished job's request is gone from the database and from its write-ahead file
     this.finished.push(job);
     while (this.finished.length > 50) {

@@ -1,7 +1,7 @@
 <!--{"title":"Working in a folder","nav":"The workspace","head":"Let a local AI write code in a folder on your PC","description":"Give an AI model one folder of your PC, choose what it may do there, say what you want changed, see the page live, and take changes back.","lead":"Give a model one folder, agree on a plan, see the result beside it, and take back what you do not like.","words":"plan, steps, run tests, review changes, find file, Ctrl+P, online model, own key, Claude, GPT, Gemini, Grok, OpenRouter, upload image, photo, vision, coding agent, code, programming, web page, website, HTML, AGENTS.md, preview, undo, git, version history, terminal, command, screenshot, vibe coding, project, sandbox","group":"make","order":2}-->
 <p>At the end a model has made or changed a page in your folder, and you know how to undo it. You need a <a href="/guides/models.html">model</a> that can use tools, and a folder for the project. A larger model does better at this work.</p>
 <p>A <a href="/guides/words.html#workspace">workspace</a> is a folder you let Atlas open. A model can read the files in it, change them if you allow that, and try out what it made. It has been used with real models to build web pages on a PC with an NVIDIA card. Some newer parts were tested with stand-ins only. {{state:partly}}</p>
-{{shot:workspace|The Workspace: files on the left, a garden planner page in the middle, and on the right a finished job with three steps and a list, 3 of 3 confirmed|Files, the page itself, and the talk with Atlas, side by side.}}
+{{shot:workspace|The Workspace: files on the left, a garden planner page in the middle, and on the right a finished job with three steps and the note that all 3 tests passed|Files, the page itself, and the talk with Atlas, side by side.}}
 
 <h2 id="add">Add a folder</h2>
 <p>You pick the folder in Atlas, and nothing in it is changed by adding it.</p>
@@ -40,7 +40,7 @@
 </ol>
 <p>For a plain question or a quick wish, choose no job. Type it and press <b class="ui">Send</b>. If a text file is open, its text goes along, and a line above the box says so.</p>
 <p>Small steps work better than one long wish, most of all with a small model.</p>
-<p>You can also talk. Press the microphone beside the button, say what you want, and read the words before you send them. A spoken yes never starts a plan. The first time, Atlas offers a download that writes down speech: see <a href="/guides/abilities.html#voice">Voice</a>.</p>
+<p>You can also talk. Press <b class="ui">Live conversation</b> and say what you want. Atlas says in a sentence what it will do and begins. What you say meanwhile is added to the work, and <em>stop</em> ends it. A spoken yes never starts a plan, and a spoken request never deletes anything without a question. <a href="/guides/abilities.html#voice">How to set up voice</a></p>
 
 <h2 id="plan">Read the plan first</h2>
 <p>Before Atlas changes a file for one of the first four jobs, it reads the project and writes a plan. The plan says what you get, the steps, the files and how the work is checked. Then Atlas waits for you.</p>
@@ -95,6 +95,7 @@
 <li><p>Read what Atlas says about each: whether it fits, and whether both fit at the same time. Do not take one that is too big for your computer.</p></li>
 <li><p>Press <b class="ui">Save</b>, and give Atlas work as usual.</p></li>
 </ol>
+{{shot:workspace-backup|The box Primary and backup model: Coder 7B as the primary, Large 24B as the backup, and when the backup works|Under each model Atlas says how well it fits your PC.}}
 <p>Two different families work well together, for example Qwen for the work and Mistral as the backup. Two sizes of the same model tend to miss the same things.</p>
 <h3 id="backup-when">When the backup works</h3>
 <div class="table"><table class="stack"><thead><tr><th scope="col">Choice</th><th scope="col">What it means</th></tr></thead><tbody>
@@ -105,7 +106,18 @@
 <p>The backup reads the request and the changes, names what is wrong, and repairs it once. Under <b class="ui">What does it do?</b> you can choose to tick the faults yourself first. What it changed stands in the conversation as an answer of its own, and you can undo it.</p>
 <p>When both models do not fit on the card at the same time, Atlas unloads one before it loads the other. Loading a large model can take some minutes. If the backup cannot be loaded, the work stays as the first model left it, and Atlas says so.</p>
 <p>Projects with tests gain the most, because Atlas then sees what is wrong and tells the backup. The backup can be wrong too, so try the result yourself.</p>
-<p>The backup is never a model on the internet. For one project you can have such a model look instead: press <b class="ui">Second opinion</b> at the bottom of the same box. You see what would be sent before it goes.</p>
+<h3 id="second">A second opinion from a stronger model</h3>
+<p>The backup is never a model on the internet. For one project you can have such a model look at finished work instead. It names what is wrong, and the model on your PC repairs it.</p>
+<ol class="steps">
+<li><p>Press <b class="ui">Primary and backup</b>, then <b class="ui">Second opinion</b> at the bottom of the box.</p></li>
+<li><p>Under <b class="ui">Who looks at it</b>, choose the model. An online one has to be <a href="#online">added with your own key</a> first. Press <b class="ui">Save</b>.</p></li>
+<li><p>Under finished work, press <b class="ui">Get a second opinion</b>. Atlas shows which files would go, to which company, and about what it costs. Nothing has been sent yet.</p></li>
+<li><p>Take out the files that should stay here. <b class="ui">Read what is sent</b> shows the exact text. Then press Send.</p></li>
+<li><p>Tick the faults you want repaired and press <b class="ui">Repair the chosen faults</b>. You can review the repair and undo it like any other answer.</p></li>
+</ol>
+{{shot:workspace-second|A box named Ready to send to Big Model lists four files with boxes to tick, the cost of about 8 cents, and the buttons Send, Read what is sent and Do not send|A file that looks like data stays here unless you tick it.}}
+<p>Files that usually hold passwords never go along. Atlas blacks out keys and passwords it recognizes in the text, but it cannot recognize all of them.</p>
+<p>With <b class="ui">Send without asking</b> Atlas sends by itself in this project. It stops at the limit in dollars a month that you set, as far as it knows the price, and sends at most 30 a day. If you have a PIN, it is needed for this. What comes back is the opinion of a model and not a proof.</p>
 
 <h2 id="preview">See the page and point at it</h2>
 <p>Open a web page from the file list and it runs beside your files. It refreshes by itself when a file changes. The page has no internet there, and what it saves is lost at each refresh. You can click a part of it and say what should change:</p>
@@ -187,10 +199,12 @@ How to start it and how to test it:
 <p>Under <b class="ui">How commands run</b> you can read whether commands get reduced rights on your PC. That differs by system: see <a href="/safety.html#commands">what holds where</a>.</p>
 
 <h2 id="find">Find your way</h2>
-<p>Two key combinations take you almost anywhere. On a Mac, press Command in place of Ctrl. {{since:0.1.0-beta.9}}</p>
+<p>These keys save you many clicks. On a Mac, press Command in place of Ctrl. {{since:0.1.0-beta.9}}</p>
 <ul>
 <li><strong>Ctrl+P</strong> opens a file. Type a few letters of its name and press Enter.</li>
 <li><strong>Ctrl+Shift+P</strong> lists all you can do here, such as running the tests or hiding a column.</li>
+<li><strong>Ctrl+S</strong> saves the open file, <strong>Ctrl+F</strong> finds words in it and <strong>Ctrl+W</strong> closes it. {{since:0.1.0-beta.11}}</li>
+<li><strong>Enter</strong> sends your message to Atlas. Shift and Enter together start a new line. {{since:0.1.0-beta.11}}</li>
 </ul>
 <p>To delete several files at once, hold Ctrl (Cmd on a Mac) and click each one, or click the first and hold Shift while you click the last. Then press <b class="ui">Delete</b> under the list. Atlas asks once, and keeps a copy of each.</p>
 <p>To find words, type them in <b class="ui">Search in the files</b> on the left and press <b class="ui">Search</b>. In an open code file, <b class="ui">Outline</b> lists its parts.</p>

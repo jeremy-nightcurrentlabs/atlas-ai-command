@@ -8,7 +8,7 @@ It is built with [Tauri](https://tauri.app). The desktop app is a different prog
 ## Using it
 
 1. On the PC: open Atlas, go to **People**, and press **Use my home Wi-Fi** under **Your own phone**. To use the app away from
-   home too, choose **Through Tailscale** under "How people reach this rig" instead. Tailscale then has to be on the phone as well.
+   home too, choose **From anywhere, with the free app Tailscale** under "How people reach this rig" instead. Tailscale then has to be on the phone as well.
 2. For your own phone, press **Make a code for my phone** there. For somebody else, make an invitation. Send nobody the code for
    your own phone.
 3. In the app, type the link (or paste the whole message with link and code), press **Connect**, then type the code and press

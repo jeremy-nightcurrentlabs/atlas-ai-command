@@ -213,7 +213,8 @@ Also in Atlas: models bigger than your graphics card, tools that ask first, emai
 - With a model on your own PC and tools off, what you ask stays on that PC.
 - Models on the internet are off until you allow them and add your own key. What you give them goes to the company that runs them.
 - Atlas's own screens answer on your computer only. Sharing with people or other PCs is off until you turn it on.
-- Atlas counts who asked and how long it took. It does not keep what was asked or answered, except on the Proof screen, until you delete it there.
+- Atlas keeps your own conversations on your PC, so you can go on with them later. You can delete one or all of them, or turn this off in Settings, under Clean up. Files and pictures you attach are not kept with them.
+- What people you invited ask is not kept. Of their work Atlas records only who asked, when and how long it took.
 - A command that a model asks to run gets reduced rights. What that stops differs between Windows, macOS and Linux.
 
 [SECURITY.md](SECURITY.md) says exactly what Atlas protects against, what it does not, and how to report a problem privately.

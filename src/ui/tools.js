@@ -1,5 +1,5 @@
 // Tools: what a brain may do for you while it answers, and your say over each tool.
-import { h, swap, api, act, toast, confirmBox, when, dur, plural } from './util.js';
+import { h, swap, api, act, toast, confirmBox, when, dur, plural, loadFailed } from './util.js';
 import { chromiumBlock } from './chromium.js';
 import { browserControl } from './browser-control.js';
 import { icon } from './icons.js';
@@ -17,6 +17,7 @@ const GROUP = {
   'Code map': 'Find things in the code of your workspaces without reading every file.',
   Commands: 'Run a command in a workspace folder. Atlas asks you every single time, and shows the exact command.',
   Reminders: 'Set, list and cancel reminders for the person who asked.',
+  Lists: 'Read and change the lists of the person who asked, such as what to buy.',
   'Your own tools': 'Tools you made yourself on the "Your own tools" tab, and suggestions for new ones.',
   Home: 'Look for things to buy and for used cars. Atlas asks first, because the words of the search leave this PC.',
   Everyday: 'Small helpers that only work things out: the time and sums.',
@@ -29,6 +30,8 @@ const GROUP = {
   'Browser control': 'Use websites in a browser window you can watch. You turn it on under "Your browser".',
   Connectors: 'What the connectors you added can do. Each one is listed on the Connectors tab.',
 };
+/** The names of groups that say too little by themselves. The core keeps its own: models and the choices of the owner go by them. */
+const CALLED = { 'Code map': 'What Atlas knows about your files', Browser: 'Test my own website', 'Browser control': 'Use websites for me' };
 const POLICY = [['ask', 'Ask first'], ['allow', 'Allow'], ['off', 'Off']];
 
 /** The first sentence of a description written for a brain: enough for a person to know what the tool is. */
@@ -48,14 +51,14 @@ export function init(el, l) {
     h('div', { class: 'stack' }, els.master,
       h('div', { class: 'panel', id: 'tools-your-browser' }, browserControl(l)), els.groups, els.given, els.recent,
       h('div', { class: 'panel', id: 'tools-browser' }, chromiumBlock(l)),
-      h('p', { class: 'tools-honest' }, icon('info', 16), h('span', { text: 'A brain only gets tools when you switch on "Let Atlas use tools" for a question. Atlas keeps which tool was used, by whom and when. It never keeps what was asked or answered.' }))));
+      h('p', { class: 'tools-honest' }, icon('info', 16), h('span', { text: 'A brain only gets tools when you switch on "Let Atlas use tools" for a question. Atlas notes which tool was used, by whom and when, and not what was asked or answered.' }))));
   live.on('tool', () => later());
   let seen = '';
   live.on('state', st => { const k = JSON.stringify([st.toolsOn, (st.approvals || []).length]); if (k !== seen) { seen = k; later(); } });
   live.on('look', () => { if (view) render(); });
 }
 
-export function show() { load(); }
+export function show() { if (!view) render(); load(); }
 function later() { if (root.hidden) return; clearTimeout(timer); timer = setTimeout(load, 400); }
 
 /** Does what a button is for, and gives the keyboard back to the same button once the page is drawn again. */
@@ -73,7 +76,7 @@ async function load() {
 
 function render() {
   if (!view) {
-    swap(els.master, error ? h('p', { class: 'note bad', text: error }) : h('p', { class: 'working', text: 'Reading the tools...' }));
+    swap(els.master, error ? loadFailed(error, load) : h('p', { class: 'working', text: 'Reading the tools...' }));
     els.groups.hidden = els.recent.hidden = els.given.hidden = true;
     return;
   }
@@ -134,12 +137,12 @@ function toolRow(t, off) {
 }
 
 function groupRow(name, list) {
-  const off = !view.enabled;
+  const off = !view.enabled, called = CALLED[name] || name;
   const live = list.filter(t => t.policy !== 'off');
   const state = !live.length ? 'off' : live.length === list.length ? 'on' : 'some';
   const setGroup = (to, btn) => stay(btn, async () => {
     for (const t of list) { if (to && t.policy === 'off') await api(`/api/tools/${t.name}/policy`, { method: 'POST', body: { policy: 'default' } }); if (!to && t.policy !== 'off') await api(`/api/tools/${t.name}/policy`, { method: 'POST', body: { policy: 'off' } }); }
-    toast(to ? `Saved: the ${name} tools are on, each with its usual choice.` : `Saved: the ${name} tools are off.`);
+    toast(to ? `Saved: the ${called} tools are on, each with its usual choice.` : `Saved: the ${called} tools are off.`);
     await load();
   });
   const sw = (to, word) => {
@@ -154,7 +157,7 @@ function groupRow(name, list) {
   const fold = h('div', { class: 'fold-part', id, hidden: !open }), head = h('button', { type: 'button', class: 'fold-open', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': id, 'data-key': `grp-open-${name}` },
     icon('down', 16),
     h('span', { class: 'fold-text' },
-      h('span', { class: 'fold-name' }, h('span', { class: 'strong', text: name }),
+      h('span', { class: 'fold-name' }, h('span', { class: 'strong', text: called }),
         h('span', { class: 'fold-count', text: plural(list.length, 'tool') }),
         state === 'some' ? h('span', { class: 'pill grey', text: `${plural(list.length - live.length, 'tool')} off` }) : null),
       h('span', { class: 'fold-sub', text: GROUP[name] || 'Tools that came with something you added.' })));
@@ -165,9 +168,9 @@ function groupRow(name, list) {
     if (now) { opened.add(name); fill(); } else opened.delete(name);
     fold.hidden = !now; head.setAttribute('aria-expanded', now ? 'true' : 'false');
   });
-  return h('li', { class: `fold-row${off || state === 'off' ? ' is-off' : ''}`, 'aria-label': `${name} tools` },
+  return h('li', { class: `fold-row${off || state === 'off' ? ' is-off' : ''}`, 'aria-label': `${called} tools` },
     h('div', { class: 'fold-head' }, head,
-      h('div', { class: 'seg-buttons on-off', role: 'group', 'aria-label': `${name} tools on or off` }, sw(true, 'On'), sw(false, 'Off'))),
+      h('div', { class: 'seg-buttons on-off', role: 'group', 'aria-label': `${called} tools on or off` }, sw(true, 'On'), sw(false, 'Off'))),
     fold);
 }
 

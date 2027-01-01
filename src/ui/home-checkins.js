@@ -1,4 +1,4 @@
-// Home, Abilities, "By itself": the summary of the day, and the list Atlas keeps an eye on.
+// Home, Abilities, "Automatic updates": the summary of the day, and the list Atlas keeps an eye on.
 import { h, swap, api, act, toast, notice, confirmBox, plural } from './util.js';
 import { locale } from './words.js';
 import { icon } from './icons.js';
@@ -61,7 +61,7 @@ function drawEye() {
     h('p', { class: 'home-p', text: 'Write what you want to hear about. Now and then a model compares your list with the weather, your calendar, reminders, parcels, your searches, and the senders and subjects of unread email. It speaks up only when something fits. It cannot do anything else.' }),
     tick('ck-eye-on', e.on, 'Look by itself', on => save('/eye', { on })),
     e.list.length ? h('ul', { class: 'home-list ck-list' }, e.list.map(i => h('li', {}, h('span', { translate: 'no', text: i.text }),
-      h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'ck-del-' + i.id, title: 'Take it off the list', onclick: ev => act(ev.currentTarget, () => save('/list/' + i.id, undefined, 'DELETE')) }, icon('remove', 16), h('span', { class: 'sr-only', text: `Take "${i.text}" off the list` })))))
+      h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'ck-del-' + i.id, title: 'Take it off the list', onclick: ev => act(ev.currentTarget, async () => { if (await save('/list/' + i.id, undefined, 'DELETE')) toast('Taken off the list.', { undo: () => save('/list', { text: i.text }) }); }) }, icon('remove', 16), h('span', { class: 'sr-only', text: `Take "${i.text}" off the list` })))))
       : h('p', { class: 'empty', text: 'Nothing is on the list yet.' }));
   el.add.hidden = e.list.length >= e.most;
   const last = e.last ? `Looked ${when(e.last)}, ${e.came.replace(/\.$/, '')}.` : e.on ? 'It has not looked yet.' : '';
@@ -109,7 +109,7 @@ export const panel = {
     el.body = h('div', { hidden: true }, h('div', { class: 'ck-two' },
       h('div', {}, el.briefTop, h('div', { class: 'ck-fields ck-when' }, h('div', { class: 'field' }, h('label', { for: 'ck-time', text: 'At' }), el.time), h('div', { class: 'field' }, h('label', { text: 'On' }), el.days)), el.briefMore),
       h('div', {}, el.eyeTop, el.add, el.eyeMore)), el.where);
-    el.root = h('section', { class: 'panel', id: 'home-checkins' }, h('div', { class: 'panel-head' }, h('h2', { text: 'By itself' }), el.meta), el.wait, el.body);
+    el.root = h('section', { class: 'panel', id: 'home-checkins' }, h('div', { class: 'panel-head' }, h('h2', { text: 'Automatic updates' }), el.meta), el.wait, el.body);
     let seen = '';
     live.on('state', st => { const k = JSON.stringify([st.parts?.checkins, st.parts?.home?.watching, st.parts?.email, st.parts?.channels, (st.brains || []).length]); if (k !== seen) { seen = k; if (el.root.offsetParent) load(); } });
     live.on('checkins', n => notice(n.title, [...n.lines, n.more ? `And ${n.more} more.` : '', 'All of it stands on the Home screen, in the chat.'], { ico: icon('bell', 20), key: 'checkins' }));

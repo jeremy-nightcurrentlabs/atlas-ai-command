@@ -17,11 +17,23 @@ you choose to share with. This is what it does and does not defend against today
 | A web page open in your browser | Yes | Every request needs a sign-in; requests that come from any other site or port are refused; the page cannot read anything. |
 | A model server you added that misbehaves | Mostly | Its replies are shown as plain text, never run. It cannot redirect your request elsewhere. |
 | A download that was tampered with | Yes, at install | Each engine download must match a fingerprint written in the source code, or it is refused. |
-| Your questions and answers being kept | Yes | Atlas records counts (who, when, how much), never the words. A request is saved only until it has been answered, then wiped. A plan that waits for your yes in the Workspace is saved only until that work has ended. Work in the Workspace that was cut off when Atlas closed is saved until you resume, restore or leave it, with no time limit. The Proof screen is the exception: it keeps what you asked for, the plan, the exam, the best few results with their pictures, and the card in `proofs` in the data folder, for your account only and not encrypted, until you delete that proof. `proof-key.pem` beside it signs the cards: whoever can read that file can sign cards as this Atlas. The second exception is what Atlas learned, described under Models from the internet, and your folders. |
+| Your questions and answers being kept | Your choice | Your own conversations in Try it, Home and the Workspace are kept until you delete them, in `spaces/conversations` in the data folder, for your account only and not encrypted. Settings, Clean up turns this off and deletes one or all of them. What is kept is described under "Your conversations". What people you invited ask, and what is said in chat apps, is not kept this way. The records of activity hold counts (who, when, how much), never the words. A request is saved only until it has been answered, then wiped. A plan that waits for your yes in the Workspace is saved only until that work has ended. Work in the Workspace that was cut off when Atlas closed is saved until you resume, restore or leave it, with no time limit. The Proof screen keeps its work too: what you asked for, the plan, the exam, the best few results with their pictures, and the card in `proofs` in the data folder, for your account only and not encrypted, until you delete that proof. `proof-key.pem` beside it signs the cards: whoever can read that file can sign cards as this Atlas. Kept as well is what Atlas learned, described under Models from the internet, and your folders. |
 | Work leaving your computer without you knowing | Yes | "Where may Atlas send your work?" starts at "This PC only" and is checked every time a brain is used. |
 | Another person using your Windows account at the keyboard | Partly | An optional PIN stops casual or accidental changes. It is not a strong lock. |
 | Another program running as you | **No** | Anything running under your own account can read Atlas's files. This is true of almost every desktop program. |
 | Another account on the same computer | Depends where Atlas is installed | Atlas's data folder is locked to your account. The program folder must also be one that other accounts cannot write to; the Safety screen checks this and tells you. |
+
+## Your conversations
+
+- Atlas keeps the words of your own conversations in Try it, Home and Ask Atlas, the names of files you attached, and which files an answer changed. It is on until you turn it
+  off in Settings, under Clean up.
+- Never kept: what stands in a file you attached or had open, pictures you attached, and what Atlas recognizes as a key, a password, a card or account number, an email
+  address or a phone number. Those are blacked out. Atlas goes by the shape, so a name, a street or an odd password is not recognized.
+- An answer may repeat what stood in a file, a web page or an email, and then those words are kept with the answer.
+- When words of strangers were read in a conversation on the Home screen, that is kept with it, so Atlas asks as often after a restart as before.
+- Atlas keeps up to 2,000 conversations, or 500 MB. Only beyond that the oldest are deleted.
+- A deleted conversation can be brought back for ten minutes, from memory only. With a PIN set, renaming, deleting and the choice itself ask for it.
+- Whoever can read your files can read them, as with almost every desktop program.
 
 ## New versions of Atlas
 
@@ -60,11 +72,11 @@ you choose to share with. This is what it does and does not defend against today
   In the Atlas window nothing gets out of it. If you open the screens in an ordinary browser instead, a page written on purpose to do so
   could still send something out, over a direct link as video calls use it (WebRTC) or in the name of a site it tries to open.
 - A previewed page can tell the Workspace screen two things, and nothing else: the faults it ran into (a script that stopped, a file
-  that did not load), and the one thing you clicked after you pressed "Point at it". This is the only place where a screen of Atlas
+  that did not load), and the one thing you clicked after you pressed "Click something to ask about it". This is the only place where a screen of Atlas
   listens to messages. It takes them only from the window of the preview frame that is on screen, only in one exact shape, with
   every text cut short and shown as text, and only a limited number from one page. A message cannot send a request, press a
   button or change a setting: it adds a line at the preview, and a chip at the Ask Atlas box only right after you pressed
-  "Point at it". You see the chip, you can take it off, and you press Send. What a page reported goes to a brain marked as
+  "Click something to ask about it". You see the chip, you can take it off, and you press Send. What a page reported goes to a brain marked as
   reported by the page, not as your words, and without the preview's address. A page may lie in it: the worst it can do is
   describe a thing or a fault that is not there, in a file a brain can read anyway. In the other direction the screen tells the
   page only "start pointing" and "stop pointing". The frame is as closed as before, and the rules sent with a page are the same;
@@ -91,7 +103,7 @@ you choose to share with. This is what it does and does not defend against today
   handed over marked as other people's words, and a forged sender or a link that lies about where it goes is named. A brain can still be
   fooled. So for the rest of an answer in which it read email, everything that goes out or runs is asked about, also what you allowed otherwise,
   except where you lifted the safeguard for asking or trusted that exact command.
-- Reading leaves no trace in the mailbox. Emails are not stored by Atlas; drafts are, until they are sent or deleted.
+- Reading leaves no trace in the mailbox. Atlas stores no emails; drafts are kept until they are sent or deleted. What an answer says about an email is kept with your conversation.
 - Only you have these tools, and only on this PC's own screens: not people you invited, chat rooms, or models on other PCs under the stricter rules.
   **A brain that runs on the internet sees every email it reads.**
 - Files that usually hold passwords (such as `.env` and key files) are never handed to a brain.
@@ -150,8 +162,8 @@ you choose to share with. This is what it does and does not defend against today
 - Atlas stops at a number of searches a month that you can change (900 and 450 to begin with), so a search that repeats cannot run up a bill unnoticed.
   Other people can start 20 a day each.
 - A model may start a search only as a tool, and that asks you first until you decide otherwise. What it found is given to it as text, not as instructions.
-- Searches Atlas keeps looking for, what it found for them and the points of games are kept on this PC. The conversation on the Home screen is kept only while
-  Atlas runs.
+- Searches Atlas keeps looking for, what it found for them and the points of games are kept on this PC. The conversation on the Home screen is kept
+  as described under "Your conversations".
 - The links to eBay, Facebook and Google send nothing until you press them. They open in your own browser.
 
 - With keys for eBay (an App ID and a Cert ID), the words, the price limits and the ZIP code also go to api.ebay.com. The pass eBay gives in return is kept in memory only. What sellers write never reaches a model.
@@ -199,6 +211,12 @@ you choose to share with. This is what it does and does not defend against today
 - The key has two parts. Both lie in `paper-keys.json` in the data folder, not encrypted, readable only by your account. They are never shown again, never written to a log,
   and go only to Alpaca. A key for paper trading is enough. Do not use one of an account with real money.
 - Prices are asked for when somebody looks or trades, once a minute while the Paper trading tab is open, and once after the market closes on a weekday. Everyone together can ask 100 times a minute.
+  The line of past prices asks the same service, with the same key, for the last three months of one stock: the one in the form, or else the first one held or watched.
+
+## Lists and reminders
+
+- What stands on a list is kept in the database on this PC until it is taken off. Undo works for ten minutes and is in memory only. Each person has their own lists, and where others read along only what was put there from that room is told or changed.
+- The last 50 reminders that were told are kept as well, until the reminder is deleted. What a brain answered to a scheduled request is not.
 - Trades, polls and bets are on this PC only. Everyone who can write in a room with Atlas can see who is ahead. A poll is wiped when it ends, and what a person had is wiped when you remove them.
 - Buying, selling, voting and betting do not ask for your PIN, as nothing in them is worth anything. Saving a key and starting an account over do.
 - A stock that is split (two new shares for one old) is not adjusted, so a holding can look as if it lost half its worth.
@@ -442,7 +460,7 @@ unless you let Atlas work freely in that folder; then this fence is the one that
 Who runs careful:
 
 - "Brains" (the usual setting): commands from the Run a command tool and programs started by your own tools are
-  careful. Commands you type yourself in the Commands panel run with full rights.
+  careful. Commands you type yourself in the command window run with full rights.
 - "All": every command is careful, also the ones you type.
 - "Off": nothing is careful.
 - For one workspace you can choose full rights, on the Workspace screen. Do that only for a workspace whose
@@ -469,7 +487,7 @@ What each kind of computer does:
 What Atlas changes on your computer for this, and how to undo it:
 
 - Windows marks each workspace folder the first time a careful command runs there, so that low-level programs may
-  change it. A big folder can take a while; the Commands panel says so. Windows itself passes the mark on to what is
+  change it. A big folder can take a while; the command window says so. Windows itself passes the mark on to what is
   inside, and does not follow links out of the folder. The mark stays while the workspace is in
   Atlas, because Atlas's own version history actions there then also run with reduced rights and need it. It is
   taken off when you remove the workspace or set it to look only.
@@ -479,7 +497,7 @@ What Atlas changes on your computer for this, and how to undo it:
   caches of npm, pip, Go, NuGet and Yarn.
 - Atlas never marks a whole drive, your whole user folder or a folder that holds it, system and program folders,
   the folder of programs that start with Windows, Atlas's own data, or Atlas itself. A workspace like that runs its
-  commands with full rights, and the Commands panel says why.
+  commands with full rights, and the command window says why.
 
 Limits to know about:
 
@@ -493,7 +511,7 @@ Limits to know about:
   A file with no list of permissions at all, which is rare, stays open to every program of yours, careful commands included.
 
 - If careful commands are not possible on your computer (for example bubblewrap is not installed), commands run
-  with full rights as before, and the Commands panel says why. If careful running was set up and then fails, the
+  with full rights as before, and the command window says why. If careful running was set up and then fails, the
   command is not run at all; it is never quietly run with full rights instead.
 - On Windows a low-level command can still read most of your files and send what it read over the network. Your
   approval of each command is the main protection against that. When the command is for a model on another PC,
@@ -666,7 +684,8 @@ Limits to know about:
 ## Design rules contributors must keep
 
 1. Nothing listens anywhere but 127.0.0.1 unless the owner has chosen otherwise: the door for people, a PC they linked, or ten minutes after pressing "Link another PC".
-2. No message content in logs, the database (beyond the saved place of unfinished work), or usage records. Proof keeps its
+2. No message content in logs, the database (beyond the saved place of unfinished work), or usage records. The owner's own conversations stand only in
+   `spaces/conversations`, and only while the owner wants them kept. Proof keeps its
    content only in its own folder, `proofs`, and removes all of it with the proof.
    `logs/ai.log` follows this too: it says how each request to a model went (sizes, times, why it stopped, which tools were
    used and why one did not work), never what was asked, answered or read, and no file names. Deleting the records of activity empties it.

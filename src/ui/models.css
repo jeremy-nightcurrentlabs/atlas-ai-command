@@ -91,6 +91,11 @@ a.model-why { color: var(--brass); }
 .variant-sub { margin-top: 4px; font-size: 14px; }
 .variant .model-action { margin: 0; padding: 0; }
 .variant .grow { min-width: 200px; }
+.models-tools .models-sort { flex: 0 1 180px; min-width: 150px; }
+.models-hits { display: grid; justify-items: center; gap: 10px; }
+.models-hits p { margin: 0; }
+.dl-pace { color: var(--text-3); }
+.dl-words:has(.dl-pace) { flex-wrap: wrap; gap: 0 12px; }
 .models-more { display: grid; justify-items: center; gap: 8px; margin-top: 14px; }
 .models-more:empty { display: none; }
 .models-hidden { margin: 0; color: var(--text-2); font-size: 15px; }

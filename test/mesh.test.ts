@@ -234,7 +234,7 @@ test('two PCs that count on the same free place: the place is promised once, the
     assert.equal(one.ok, true); assert.equal(two.ok, false); assert.ok(two.waitMs > 200);
     b.core.mesh.arrived(who[1], one.hold); assert.equal(b.core.mesh.offer(who[1], q).ok, false, 'only the one it was promised to can use it');
     b.core.mesh.arrived(who[0], one.hold); assert.equal(b.core.mesh.offer(who[1], q).ok, true);
-    assert.throws(() => b.core.mesh.offer(who[0], { ...q, brainId: 'nothing' }), /does not exist/); assert.throws(() => b.core.mesh.offer('owner', q), /Only a PC/);
+    assert.throws(() => b.core.mesh.offer(who[0], { ...q, brainId: 'nothing' }), /does not exist/); assert.throws(() => b.core.mesh.offer('owner', q), /Only a linked PC/);
     for (let i = 0; i < 9; i++) b.core.mesh.offer(who[0], { ...q, maxWaitMs: 1e9 });
     assert.ok(b.core.mesh.waitMs(0) <= 4 * 60_000, 'asking alone cannot fill the queue');
   } finally { await closeAll(a, b, c); }

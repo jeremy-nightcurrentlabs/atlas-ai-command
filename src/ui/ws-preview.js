@@ -25,13 +25,16 @@ export function startPreviews(live) {
   });
 }
 
-/** One preview. It runs while its element is on screen: hidden, it stops, so a game makes no sound out of sight. */
-export function makePreview({ base, path, name }) {
+/**
+ * One preview. It runs while its element is on screen: hidden, it stops, so a game makes no sound out of sight.
+ * alone: a finished page that stands in no workspace (Atlas Proof), so there is nothing to change in it by pointing.
+ */
+export function makePreview({ base, path, name, alone = false }) {
   const top = h('div'), stage = h('div', { class: 'ws-live-stage' });
   const again = h('button', { type: 'button', class: 'btn small', 'data-key': 'ws-live-reload', title: 'Start the page again', onclick: async () => { if (await keep()) show(first, true); } }, icon('refresh', 15), h('span', { text: 'Reload' }));
-  const say = h('span', { class: 'grow', role: 'status', text: 'Live: refreshes by itself. No internet, and what the page saves is lost at each refresh.' });
+  const say = h('span', { class: 'grow', role: 'status', text: alone ? 'Closed in: no internet, and nothing the page saves is kept.' : 'This updates by itself. The page has no internet here.' });
   const point = pointTools({ name, path, say });      // pointing at a thing on the page, and the faults the page ran into (ws-point.js)
-  const note = h('p', { class: 'ws-preview-note' }, icon('eye', 16), say, point.button, again);
+  const note = h('p', { class: 'ws-preview-note ws-live-note' }, icon('eye', 16), say, alone ? null : point.button, again);
   const el = h('div', { class: 'ws-live' }, top, note, point.bar, stage);
   let mine = null, root = '', first = '', on = false, turn = 0, timer = 0;
 

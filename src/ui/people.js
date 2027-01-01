@@ -1,7 +1,7 @@
 // People: who may use this rig besides the owner, what they may do, and how they reach it.
 // Everything here asks the core and shows its answers. Changes go through api(), so the PIN
 // prompt appears by itself when one is set.
-import { h, swap, api, act, toast, confirmBox, modal, ago, when, plural } from './util.js';
+import { h, swap, api, act, toast, confirmBox, modal, ago, when, plural, loadFailed } from './util.js';
 import { icon } from './icons.js';
 import { option } from './safety.js';
 import * as phone from './phone.js';
@@ -81,7 +81,7 @@ export function init(el, l) {
   live.on('look', () => { if (view) render(); });
 }
 
-export function show() { load(); }
+export function show() { if (!view) render(); load(); }
 function later() { if (root.hidden) return; clearTimeout(timer); timer = setTimeout(load, 300); }
 
 async function load() {
@@ -96,7 +96,7 @@ async function load() {
 function render() {
   const parts = [els.list, els.reach, els.phone, els.groups];
   const ready = !!view && !!door;
-  swap(els.note, error ? h('p', { class: 'note bad', text: error }) : ready ? null : h('p', { class: 'working', text: 'Reading who may use Atlas...' }));
+  swap(els.note, error ? loadFailed(error, load) : ready ? null : h('p', { class: 'working', text: 'Reading who may use Atlas...' }));
   els.open.hidden = !ready; els.invite.hidden = !ready || !inviting;
   for (const p of parts) p.hidden = !ready;
   if (!ready) return;
@@ -137,19 +137,27 @@ function renderTake() {
 
 
 async function setDoor(body, btn, words) {
+  const closed = !door.open;
   await act(btn, async () => {
     door = { ...door, ...(await api('/api/door', { method: 'POST', body })) };
     pickAddress = false; doorDraft.port = null; doorDraft.address = '';
     toast(words);
     await load();
+    // An invitation was waiting for the link: show it, now that there is one.
+    if (closed && door.open && fresh) { els.invite.scrollIntoView({ block: 'nearest' }); els.invite.querySelector('[data-key="inv-copy-link"]')?.focus({ preventScroll: true }); }
   });
+}
+/** From an invitation without a link to the question that opens the door. */
+function toDoor() {
+  els.door.scrollIntoView({ block: 'start' });
+  els.door.querySelector('[data-key="door-tailscale"]')?.focus({ preventScroll: true });
 }
 
 function doorSentence() {
   if (door.mode === 'off' && door.pcs?.length) return 'Only the PCs you linked can reach Atlas now. Nobody can open it in a browser from outside.';
   if (door.mode === 'off') return 'Nobody outside this computer can reach Atlas now.';
   if (door.open) return door.mode === 'tailscale' ? 'People you invite reach this computer through Tailscale.' : 'People you invite reach this computer over the private network you chose.';
-  return 'The door is not open yet. See why below.';
+  return 'Nobody can connect yet. See why below.';
 }
 
 // ---- people in a browser on a home network: not encrypted until the owner turns it on
@@ -188,13 +196,13 @@ function renderDoor() {
   const mode = door.mode;
   const others = (door.addresses || []).filter(a => a.kind !== 'tailscale');
   const choose = async (to, btn) => {
-    if (to === 'off') return setDoor({ mode: 'off' }, btn, door.pcs?.length ? 'Saved: the door for people is closed. PCs you linked still work.' : 'Saved: the door is closed. Nobody outside this computer can reach Atlas.');
+    if (to === 'off') return setDoor({ mode: 'off' }, btn, door.pcs?.length ? 'Saved: people can no longer connect. PCs you linked still work.' : 'Saved: nobody else can connect to this PC.');
     if (to === 'address') { pickAddress = true; renderDoor(); els.door.querySelector('.people-addresses input')?.focus(); return; }
-    if (mode === 'off' && !(await confirmBox('Open a door for the people you invite?', ['Atlas will answer on this computer\'s Tailscale address, for invited people only. They can ask questions, make pictures and download files a model writes for them. They cannot see or change files on this PC.', 'You can close the door again at any time.'], 'Yes, open it through Tailscale', false))) return;
-    return setDoor({ mode: 'tailscale' }, btn, 'Saved: the door opens through Tailscale.');
+    if (mode === 'off' && !(await confirmBox('Let the people you invite connect to this PC?', ['Atlas will answer on this computer\'s Tailscale address, for invited people only. They can ask questions, make pictures and download files a model writes for them. They cannot see or change files on this PC.', 'You can turn this off again at any time.'], 'Yes, through Tailscale', false))) return;
+    return setDoor({ mode: 'tailscale' }, btn, 'Saved: people can connect through Tailscale.');
   };
 
-  // The address list, when "Another private network" is being chosen or is the choice.
+  // The address list, when "Only at home, or through your own VPN" is being chosen or is the choice.
   let addressPart = null;
   if (pickAddress || mode === 'address') {
     let chosen = others.some(a => a.address === doorDraft.address) ? doorDraft.address : mode === 'address' && door.address ? door.address : (others[0]?.address || '');
@@ -206,15 +214,15 @@ function renderDoor() {
           h('span', {}, h('span', { class: 'strong mono', text: a.address }), h('span', { class: 'row-sub', text: a.words })));
       }))
       : h('p', { class: 'note warn' }, icon('warn', 18), h('span', { text: 'This computer has no other private network address right now. Connect to your home network or your VPN first.' }));
-    const go = h('button', { type: 'button', class: 'btn', 'data-key': 'door-address-go', disabled: !others.length }, h('span', { text: mode === 'address' ? 'Use this address' : 'Open the door on this address' }));
+    const go = h('button', { type: 'button', class: 'btn', 'data-key': 'door-address-go', disabled: !others.length }, h('span', { text: mode === 'address' ? 'Use this address' : 'Let people connect at this address' }));
     go.addEventListener('click', async () => {
       const a = others.find(x => x.address === chosen);
       if (!a) return;
       const plain = a.kind === 'home';
-      if (!(await confirmBox('Open the door on this network?', [plain
+      if (!(await confirmBox('Let people connect on this network?', [plain
         ? 'This is a home network. PCs you link are always encrypted by Atlas itself. When you invite a person, Atlas offers to encrypt their browser too.'
-        : 'Atlas will answer on this address, for invited people only. Your VPN encrypts the connection.', 'You can close the door again at any time.'], 'Yes, open it here', false))) return;
-      setDoor({ mode: 'address', address: a.address }, go, 'Saved: the door opens on the address you chose.');
+        : 'Atlas will answer on this address, for invited people only. Your VPN encrypts the connection.', 'You can turn this off again at any time.'], 'Yes, on this network', false))) return;
+      setDoor({ mode: 'address', address: a.address }, go, 'Saved: people can connect at the address you chose.');
     });
     addressPart = h('div', { class: 'people-address-part' },
       h('p', { class: 'strong', text: 'Which address can the people you share with reach?' }), list,
@@ -225,12 +233,12 @@ function renderDoor() {
   let now = null;
   if (mode !== 'off' && door.open) {
     now = h('div', { class: 'people-open' },
-      h('div', { class: 'row wrap' }, h('span', { class: 'pill go' }, icon('check', 14), 'The door is open'), h('span', { class: 'row-sub', text: 'This is the link to send to the people you invite.' })),
+      h('div', { class: 'row wrap' }, h('span', { class: 'pill go' }, icon('check', 14), 'Others can connect'), h('span', { class: 'row-sub', text: 'This is the link to send to the people you invite.' })),
       h('div', { class: 'people-link' }, h('span', { class: 'mono', id: 'door-link', text: door.webLink }), copyBtn(door.webLink, 'The link', 'door-copy')),
       // Linked PCs are always encrypted. The warning is for people in a browser, so it is here only once somebody uses one.
       !door.encrypted ? (door.guests ? plainWarning('door') : null) : door.plainNetwork ? encryptedNote() : null);
   } else if (mode !== 'off') {
-    now = h('p', { class: 'note warn', role: 'status' }, icon('warn', 18), h('span', {}, h('strong', { text: 'The door is not open. ' }), door.problem || 'Atlas keeps trying, and opens it as soon as it can.'));
+    now = h('p', { class: 'note warn', role: 'status' }, icon('warn', 18), h('span', {}, h('strong', { text: 'Nobody can connect yet. ' }), door.problem || 'Atlas keeps trying.'));
   }
 
   // The port, for people who know what one is.
@@ -241,20 +249,20 @@ function renderDoor() {
   savePort.addEventListener('click', () => {
     const n = Number(port.value);
     if (!Number.isInteger(n) || n < 1024 || n > 65535) { toast('The port is a whole number from 1024 to 65535.', true); return; }
-    setDoor({ port: n }, savePort, `Saved: the door uses port ${n}.`);
+    setDoor({ port: n }, savePort, `Saved: people connect through port ${n}.`);
   });
 
   swap(els.door,
     h('h2', { class: 'question', id: 'q-door', text: 'How do people reach this computer?' }),
     h('p', { class: 'question-sub', text: doorSentence() + ' Your own screens always stay on this PC only.' }),
     h('div', { class: 'options', role: 'radiogroup', 'aria-labelledby': 'q-door' },
-      option(!pickAddress && mode === 'off', 'They cannot', door.pcs?.length ? 'The door for people is closed. PCs you linked still work.' : 'The door is closed. Atlas is for you alone.', 'Safest', 'door-off', btn => choose('off', btn)),
-      option(!pickAddress && mode === 'tailscale', 'Through Tailscale', door.tailscale ? 'Private and encrypted between your devices and the people you share with.' : 'Private and encrypted. Tailscale is not running on this PC yet: the steps below say how.', 'Recommended', 'door-tailscale', btn => choose('tailscale', btn)),
-      option(pickAddress || mode === 'address', 'Another private network', 'Your own VPN, or your home network. You pick the address.', '', 'door-address', btn => choose('address', btn))),
+      option(!pickAddress && mode === 'off', 'They cannot', door.pcs?.length ? 'People cannot connect. PCs you linked still work.' : 'Nobody else can connect to this PC yet.', 'Safest', 'door-off', btn => choose('off', btn)),
+      option(!pickAddress && mode === 'tailscale', 'From anywhere, with the free app Tailscale', door.tailscale ? 'Private and encrypted between your devices and the people you share with.' : 'Private and encrypted. Tailscale is not running on this PC yet: the steps below say how.', 'Recommended', 'door-tailscale', btn => choose('tailscale', btn)),
+      option(pickAddress || mode === 'address', 'Only at home, or through your own VPN', 'You pick the address.', '', 'door-address', btn => choose('address', btn))),
     addressPart, now,
     h('div', { class: 'people-help' },
       steps('How to set up Tailscale', door.help?.tailscale, 'help-tailscale', detailed() && mode === 'tailscale' && !door.open),
-      steps('Using another private network instead', door.help?.other, 'help-other', false)),
+      steps('How to connect at home or through a VPN', door.help?.other, 'help-other', false)),
     h('div', { class: 'field inline detail-only people-port' }, h('label', { for: 'door-port', text: 'Port' }), port, savePort,
       h('span', { class: 'hint', text: 'The number after the colon in the link. Change it only if another program uses it.' })));
 }
@@ -280,12 +288,33 @@ function chooseGroup(p) {
   }, { calm: true });
 }
 
+function rename(p) {
+  return modal(done => {
+    const input = h('input', { type: 'text', id: 'pn-name', 'data-key': 'pn-name', value: p.name, maxlength: 60, autocomplete: 'off', spellcheck: 'false' });
+    const err = h('p', { class: 'pin-error', role: 'alert', hidden: true }), go = h('button', { type: 'submit', class: 'btn primary', text: 'Save the name' });
+    const form = h('form', {}, h('h2', { id: 'dialog-title', text: `Rename ${p.name}` }), h('div', { class: 'field' }, h('label', { for: 'pn-name', text: 'Name' }), input), err,
+      h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(false), text: 'Cancel' }), go));
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const name = input.value.trim();
+      if (!name) { err.textContent = 'Type a name first.'; err.hidden = false; input.focus(); return; }
+      if (name === p.name) { done(false); return; }
+      go.disabled = true; done.busy(true);
+      try { await api(`/api/people/${p.id}`, { method: 'PATCH', body: { name } }); done(true); return; }
+      catch (x) { err.textContent = x.message; err.hidden = false; done.busy(false, x.cancelled ? '' : x.message); }
+      go.disabled = false;
+    });
+    queueMicrotask(() => input.select());
+    return form;
+  }, { calm: true });
+}
+
 function linkChat(p) {
   return modal(done => {
     const input = h('input', { type: 'text', id: 'pl-handle', 'data-key': 'pl-handle', placeholder: window.atlasLook?.view() === 'detailed' ? '@name:example.org' : '', autocomplete: 'off', spellcheck: 'false' });
     const err = h('p', { class: 'pin-error', role: 'alert', hidden: true });
-    const go = h('button', { type: 'submit', class: 'btn primary', text: 'Link this name' });
-    const form = h('form', {}, h('h2', { id: 'dialog-title', text: p.role === 'owner' ? 'Link your own chat name' : `Link a chat name to ${p.name}` }),
+    const go = h('button', { type: 'submit', class: 'btn primary', text: 'Connect' });
+    const form = h('form', {}, h('h2', { id: 'dialog-title', text: p.role === 'owner' ? 'Connect your chat account' : `Connect the chat account of ${p.name}` }),
       h('p', { text: 'When a message comes from this name in a Matrix chat, Atlas knows who is writing and what they may use.' }),
       h('div', { class: 'field' }, h('label', { for: 'pl-handle', text: 'Their Matrix name' }), input,
         h('span', { class: 'hint simple-only', text: 'This is the name their chat app shows for them. Copy it from the app and paste it here. With it, Atlas knows the messages are theirs.' }),
@@ -294,7 +323,7 @@ function linkChat(p) {
     form.addEventListener('submit', async e => {
       e.preventDefault();
       const handle = input.value.trim();
-      if (!handle) { err.textContent = 'Type the chat name first.'; err.hidden = false; return; }
+      if (!handle) { err.textContent = 'Type the Matrix name first.'; err.hidden = false; return; }
       go.disabled = true; done.busy(true);
       try { await api(`/api/people/${p.id}/link`, { method: 'POST', body: { kind: 'matrix', handle } }); done(true); return; }
       catch (x) { err.textContent = x.message; err.hidden = false; done.busy(false, x.cancelled ? '' : x.message); }
@@ -317,13 +346,13 @@ function personRow(p) {
   const pause = owner ? null : p.paused
     ? b('p-resume', 'open', 'Resume', btn => act(btn, async () => { await api(`/api/people/${p.id}`, { method: 'PATCH', body: { paused: false } }); toast(`${p.name} can use Atlas again.`); await load(); }), 'ghost')
     : b('p-pause', 'paused', 'Pause', btn => act(btn, async () => { await api(`/api/people/${p.id}`, { method: 'PATCH', body: { paused: true } }); toast(`${p.name} is paused. They are told the owner has paused their use.`); await load(); }), 'ghost');
-  const acts = [];
+  const acts = [b('p-rename', 'pencil', 'Rename', async () => done(await rename(p), 'Saved.'))];
   if (!owner) acts.push(b('p-group', 'people', 'Change group', async () => done(await chooseGroup(p), `${p.name} was moved.`)));
-  if (!owner && detailed()) acts.push(b('p-pc', 'server', p.pc ? 'This is a person, not a PC' : 'This is a PC in a pool', btn => act(btn, async () => {
+  if (!owner && detailed()) acts.push(b('p-pc', 'server', p.pc ? 'This is a person, not a PC' : 'This is another PC', btn => act(btn, async () => {
     await api(`/api/people/${p.id}`, { method: 'PATCH', body: { pc: !p.pc }, pinFor: p.pc ? `mark ${p.name} as a person` : `mark ${p.name} as a PC` });
     toast(p.pc ? `Saved: ${p.name} counts as a person.` : `Saved: ${p.name} counts as another PC. What it sends here is never passed on to a third PC.`); await load();
   })));
-  if (!p.pc) acts.push(b('p-link', 'try', 'Link a chat name', async () => done(await linkChat(p), 'The chat name is linked.')));
+  if (!p.pc) acts.push(b('p-link', 'try', owner ? 'Connect your chat account' : 'Connect their chat account', async () => done(await linkChat(p), 'The chat account is connected.')));
   if (!owner) {
     acts.push(b('p-signout', 'lock', 'Sign out everywhere', async btn => {
       if (!(await confirmBox(`Sign ${p.name} out everywhere?`, `Every phone and computer ${p.name} signed in on will stop working with Atlas. They stay on your list, and you can send them a new invitation.`, 'Sign them out'))) return;
@@ -335,17 +364,17 @@ function personRow(p) {
     }, 'quiet-danger'));
   }
   const handles = (p.handles || []).map(x => h('span', { class: 'people-handle' }, h('span', { class: 'mono', text: x.handle }),
-    h('button', { type: 'button', class: 'linkish', 'data-key': `p-unlink-${p.id}`, 'aria-label': `Unlink ${x.handle}`, onclick: async e => {
-      if (!(await confirmBox('Unlink this chat name?', `Messages from ${x.handle} will no longer count as ${owner ? 'you' : p.name}.`, 'Unlink it'))) return;
-      act(e.currentTarget, async () => { await api(`/api/people/${p.id}/unlink`, { method: 'POST', body: { kind: x.kind, handle: x.handle } }); toast('The chat name is unlinked.'); await load(); });
-    } }, 'Unlink')));
+    h('button', { type: 'button', class: 'linkish', 'data-key': `p-unlink-${p.id}`, 'aria-label': `Disconnect ${x.handle}`, onclick: async e => {
+      if (!(await confirmBox('Disconnect this chat account?', `Messages from ${x.handle} will no longer count as ${owner ? 'you' : p.name}.`, 'Disconnect it'))) return;
+      act(e.currentTarget, async () => { await api(`/api/people/${p.id}/unlink`, { method: 'POST', body: { kind: x.kind, handle: x.handle } }); toast('The chat account is disconnected.'); await load(); });
+    } }, 'Disconnect')));
   const facts = owner
     ? [['Used today', plural(p.today, 'request')]]
     : [['Group', groupName(p.groupId)], ['Used today', plural(p.today, 'request')], ['Last seen', p.lastSeen ? ago(p.lastSeen) : 'Not yet'], ['Signed in on', p.keys ? plural(p.keys, 'device') : 'No device']];
   const [set, fold] = rowFold(opened, p.id, 'p-set-' + p.id, p.name, renderList, () => [
-    h('p', { class: 'row-sub', text: p.pc ? `${p.name} is another PC in a pool. It sends requests here for its owner.` : owner ? 'Link a chat name: so Atlas knows it is you when you write to it from a chat app.' : `Link a chat name: so ${p.name} can write to Atlas from a chat app. Set chat up first on the Chat tab.` }),
-    handles.length ? h('div', { class: 'person-handles detail-only' }, h('span', { class: 'row-sub', text: 'Chat names:' }), handles) : null,
-    handles.length ? h('p', { class: 'row-sub simple-only', text: `${plural(handles.length, 'chat name')} linked. Open Detailed view to see or unlink.` }) : null,
+    h('p', { class: 'row-sub', text: p.pc ? `${p.name} is a linked PC. It sends requests here for its owner.` : owner ? 'Connect your chat account, so that Atlas knows it is you when you write to it from a chat app.' : `Connect their chat account, so that ${p.name} can write to Atlas from a chat app. Set it up first under "Chat apps".` }),
+    handles.length ? h('div', { class: 'person-handles detail-only' }, h('span', { class: 'row-sub', text: 'Chat accounts:' }), handles) : null,
+    handles.length ? h('p', { class: 'row-sub simple-only', text: `${plural(handles.length, 'chat account')} connected. The Detailed view shows them.` }) : null,
     h('div', { class: 'row wrap person-acts' }, acts)]);
   return h('li', { class: `who${p.paused ? ' is-paused' : ''}` },
     h('div', { class: 'who-head' },
@@ -369,10 +398,10 @@ function renderList() {
 }
 
 function inviteRow(i) {
-  const cancel = h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'inv-cancel-' + i.id, 'aria-label': `Cancel the invitation for ${i.name}` }, h('span', { text: 'Cancel' }));
+  const cancel = h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'inv-cancel-' + i.id, 'aria-label': `Take the invitation for ${i.name} back` }, h('span', { text: 'Take back' }));
   cancel.addEventListener('click', async () => {
-    if (!(await confirmBox(`Cancel the invitation for ${i.name}?`, 'Its code stops working at once.', 'Cancel the invitation'))) return;
-    act(cancel, async () => { await api(`/api/people/invites/${i.id}`, { method: 'DELETE' }); toast('The invitation is cancelled.'); if (fresh && fresh.name === i.name) fresh = null; await load(); });
+    if (!(await confirmBox(`Take the invitation for ${i.name} back?`, 'Its code stops working at once.', 'Take the invitation back', true, 'Keep it'))) return;
+    act(cancel, async () => { await api(`/api/people/invites/${i.id}`, { method: 'DELETE' }); toast('The invitation was taken back.'); if (fresh && fresh.name === i.name) fresh = null; await load(); });
   });
   return h('li', { class: 'who' }, h('div', { class: 'who-head' }, h('span', { class: 'person-ico', 'aria-hidden': 'true' }, icon('clock', 17)),
     h('div', { class: 'who-words' }, h('div', { class: 'who-name' }, h('strong', { class: 'person-name', text: i.name }), i.pc ? pcTag() : null), h('div', { class: 'row-sub', text: `${groupName(i.groupId)}. Works until ${when(i.expiresAt)}.` })),
@@ -400,7 +429,7 @@ function renderInvite() {
     h('div', { class: 'people-two' },
       h('div', { class: 'field' }, h('label', { for: 'inv-group', text: 'Their group' }), group),
       h('div', { class: 'field' }, h('label', { for: 'inv-days', text: 'Works for how many days?' }), h('div', { class: 'row' }, days, h('span', { text: 'days (1 to 30)' })))),
-    h('label', { class: 'check-line', for: 'inv-pc' }, pc, h('span', {}, 'This invitation is for another PC (a pool)',
+    h('label', { class: 'check-line', for: 'inv-pc' }, pc, h('span', {}, 'This invitation is for another PC',
       h('span', { class: 'check-sub' }, 'You need this only for a PC that Atlas cannot find. The easy way, without a code, is ', h('a', { href: '#/people/pool', text: 'Link two PCs' }), '.'))),
     bothLine,
     inviteError ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: inviteError })) : null,
@@ -426,11 +455,12 @@ function renderInvite() {
     const link = fresh.pc ? door.link : door.webLink;      // another PC takes the link that starts with http, and encrypts by itself
     made = h('div', { class: 'people-fresh', role: 'status' },
       h('p', { class: 'people-fresh-title' }, icon('check', 18), h('span', { text: `The invitation for ${fresh.name} is ready` })),
-      h('p', { class: 'strong', text: fresh.pc ? 'Give the owner of that PC the link and this code. They type both on their Pool tab. The code works once.' : 'Send them the link and this code. The code works once.' }),
+      h('p', { class: 'strong', text: fresh.pc ? 'Give the owner of that PC the link and this code. They type both under "Share with other PCs". The code works once.' : 'Send them the link and this code. The code works once.' }),
       h('div', { class: 'people-code-row' }, h('span', { class: 'people-code mono', tabindex: '-1', id: 'inv-code', text: fresh.code }), copyBtn(fresh.code, 'The code', 'inv-copy-code')),
       door.open
         ? h('div', { class: 'people-link' }, h('span', { class: 'mono', text: link }), copyBtn(link, 'The link', 'inv-copy-link'))
-        : h('p', { class: 'note warn' }, icon('warn', 18), h('span', { text: 'There is no link yet, because the door is closed. Open it below, under "How do people reach this computer?", then send them the link shown there.' })),
+        : h('p', { class: 'note warn' }, icon('warn', 18), h('div', {}, h('span', { text: 'There is no link yet, because nobody outside this PC can reach Atlas. Choose how people reach it, and the link appears here.' }),
+          h('div', {}, h('button', { type: 'button', class: 'btn small', 'data-key': 'inv-door', onclick: toDoor, text: 'Choose how people reach it' })))),
       fresh.pc || !door.open ? null : !door.encrypted ? plainWarning('inv') : door.plainNetwork ? h('p', { class: 'row-sub', text: 'Tell them: ' + FIRST_TIME }) : null,
       h('p', { class: 'row-sub', text: `Atlas does not keep the code, so it cannot be shown again. It works until ${when(fresh.expiresAt)}. If it gets lost, cancel the invitation and make a new one.` }),
       h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', 'data-key': 'inv-done', onclick: () => { fresh = null; showInvite(false); } }, h('span', { text: 'I have sent it' }))));

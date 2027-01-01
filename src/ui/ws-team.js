@@ -1,4 +1,4 @@
-// "Who does what" in Ask Atlas: which model plans, builds, checks and helps with hard questions in this project, and
+// "Which model does what" in Ask Atlas: which model plans, builds, checks and helps with hard questions in this project, and
 // whether an online model may be used for it. The core keeps the choices for each workspace (src/core/parts/team.ts) and asks
 // before anything goes out. A core without them answers 404, and then nothing of this is shown.
 import { h, swap, api, modal, toast } from './util.js';
@@ -133,7 +133,7 @@ export function teamDesk(o) {
         draw();
         queueMicrotask(() => permit.closest('dialog')?.classList.add('ws-team-box'));
         return [
-          h('h2', { id: 'dialog-title', text: 'Who does what' }),
+          h('h2', { id: 'dialog-title', text: 'Which model does what' }),
           h('p', { text: `For the project "${name}". One model can do everything, so leave a part as it is when you are not sure.` }),
           h(
             'div',
@@ -203,7 +203,7 @@ export function teamDesk(o) {
           class: 'linkish ws-team-link',
           'data-key': 'ws-team',
           onclick: () => open(id, name),
-          text: 'Who does what',
+          text: 'Which model does what',
         }),
         given.size
           ? h(

@@ -36,6 +36,7 @@ dialog.confirm p.ps-said { min-height: 20px; margin: 0; color: var(--go); font-s
 .set-group { padding-top: 26px; }
 @container (min-width: 1144px) { .set-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; align-items: start; } }
 @container (min-width: 1728px) { .set-cols { grid-template-columns: repeat(3, minmax(0, 1fr)); } .set-side { display: contents; } }
+.set-finding .set-cols { display: block; }
 .set-find { position: relative; margin-bottom: 8px; }
 .set-find .ico { position: absolute; inset-block-start: 50%; inset-inline-start: 13px; translate: 0 -50%; color: var(--text-3); pointer-events: none; }
 .set-find input { width: 100%; padding-inline-start: 40px; }
@@ -60,6 +61,8 @@ dialog.confirm p.ps-said { min-height: 20px; margin: 0; color: var(--go); font-s
 .set-group .ps-row p { margin: 3px 0 0; color: var(--text-2); font-size: 13.5px; }
 .set-group .ps-row .seg-buttons { width: auto; }
 .set-group .ps-row .seg-btn { flex: none; padding-inline: 12px; }
+.set-look { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; margin-top: 12px; }
+.set-look .lang-picker { min-width: 180px; }
 .set-page { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 14px; color: var(--text); text-decoration: none; }
 .set-page:hover { background: var(--surface-2); }
 .set-page strong { display: block; font-weight: 600; font-size: 15px; }

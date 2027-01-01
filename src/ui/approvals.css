@@ -85,9 +85,6 @@
 :root.asking main { padding-bottom: calc(var(--dock-h, 0px) + 40px); }
 /* The Workspace screen fits its columns into the window and does not scroll, so there it stays as it is. */
 :root.asking:not(.le1000) main:has(> #screen-workspace:not([hidden])) { padding-bottom: 0; }
-/* Reminders that have come due stand in the same corner: they move over while a question is there. */
-:root.asking .notices { inset-inline: 18px auto; }
-:root.asking:has(.approval-dock.other) .notices { inset-inline: auto 18px; }
 
 /* the box for linking two PCs shares these two */
 .approval-kicker { font: 550 13.5px/1.2 var(--font-body); color: var(--text-2); }
@@ -136,15 +133,19 @@ fieldset.share-what { grid-template-columns: minmax(0, 1fr); }
 .tools-used-line .tools-used-n { color: var(--text-3); font-variant-numeric: tabular-nums; }
 
 /* ---- messages that stay until dismissed ---- */
-.notices { position: fixed; inset-inline-end: 18px; bottom: 18px; inset-inline-start: auto; z-index: 55; display: grid; gap: 10px; justify-items: stretch; width: min(400px, calc(var(--vw) - 24px)); max-height: calc(var(--vh) - 36px); overflow: auto; }
+/* They stand above the screen and push it down a little, so they never lie over something to press. */
+.notices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 8px; align-items: start; max-height: calc(var(--vh) * .4); overflow: auto; scrollbar-width: thin; }
+.top-lines:has(> .notices:not(:empty)) { margin-bottom: 14px; }
 .notices:empty { display: none; }
-.notice-all { justify-self: end; background: var(--surface-3); }
-.notice-card { background: var(--surface-3); color: var(--text); border: 1px solid var(--line-2); border-radius: 14px; padding: 13px 15px 12px; box-shadow: var(--shadow); animation: rise .22s var(--ease); }
-.notice-head { display: flex; align-items: center; gap: 9px; font-size: 15px; margin-bottom: 4px; }
+:root:not(.le1000):has(.notice-card) .ws { height: max(520px, calc(var(--vh) - var(--bar-h) - 168px - var(--notice-h, 0px))); }
+.notice-all { grid-column: 1 / -1; justify-self: end; background: var(--surface-3); }
+.notice-card { background: var(--surface-3); color: var(--text); border: 1px solid var(--line-2); border-radius: 14px; padding: 9px 9px 9px 14px; padding-inline: 14px 9px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: center; box-shadow: var(--shadow); animation: rise .22s var(--ease); }
+.notice-card > :not(.row) { grid-column: 1; }
+.notice-head { display: flex; align-items: center; gap: 9px; font-size: 15px; }
 .notice-head .ico { color: var(--brass); flex: none; }
-.notice-card p { margin: 0 0 4px; font-size: 14.5px; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 30vh; overflow: auto; }
+.notice-card p { margin: 2px 0 0; font-size: 14.5px; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 30vh; overflow: auto; }
 .notice-card p + p { color: var(--text-2); }
-.notice-card .row { margin-top: 8px; }
+.notice-card .row { grid-column: 2; grid-row: 1 / span 9; }
 
 /* ---- tabs inside a menu item ---- */
 /* The parts of a screen stand in the menu, under its name. This strip takes their place when the menu is folded or at the bottom. */
@@ -164,9 +165,7 @@ fieldset.share-what { grid-template-columns: minmax(0, 1fr); }
   dialog .approval-buttons { grid-template-columns: minmax(0, 1fr); }
   .approval-dock, .approval-dock.other { inset-inline: 8px; width: auto; bottom: calc(114px + env(safe-area-inset-bottom)); max-height: calc(var(--vh) - var(--bar-h) - 130px); }
   &.asking main { padding-bottom: calc(var(--dock-h, 0px) + 136px); }
-  &.asking .notices { bottom: auto; top: calc(var(--bar-h) + 8px); }
   &.asking .toast { bottom: calc(var(--dock-h, 0px) + 122px + env(safe-area-inset-bottom)); }
-  .notices { inset-inline-end: 12px; bottom: calc(122px + env(safe-area-inset-bottom)); }
   /* every part stays in sight in a narrow window: in more rows when it must, none hidden off the edge */
   .subnav { width: auto; gap: 2px; margin: -4px 0 14px; }
   .subnav a { flex: 1 0 auto; justify-content: center; min-height: 44px; padding-inline: 8px; font-size: 14px; }

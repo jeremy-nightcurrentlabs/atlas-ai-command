@@ -1,6 +1,6 @@
 // Brains: how much each brain keeps in mind and how much room its answers get. Atlas sets both by itself; the owner can test a brain
 // on this PC or choose the sizes. The rules are in the core (core/parts/tuning.ts).
-import { h, api, act, toast, num, mem, stepBar } from './util.js';
+import { h, api, act, toast, num, mem, stepBar, wordsOf } from './util.js';
 import { icon } from './icons.js';
 
 const ANSWERS = [1024, 2048, 4096, 8192, 12_288, 16_384, 20_480, 32_768];
@@ -63,15 +63,15 @@ export function part(id0) {
   })) : null;
   const test = on ? h('button', { type: 'button', class: 'btn small', 'data-key': `tune-stop-${b.id}`, onclick: e => send(e.currentTarget, '/stop', {}) }, icon('stop', 15), h('span', { text: 'Stop the test' }))
     : b.tests ? h('button', { type: 'button', class: 'btn small', 'data-key': `tune-test-${b.id}`, disabled: !!data.running && !data.running.byItself, onclick: e => { choosing.delete(b.id); send(e.currentTarget, `/${id}/test`, {}); } }, icon('activity', 15), h('span', { text: 'Test on this PC' })) : null;
-  const line = b.ctx ? `Keeps up to ${num(b.ctx)} tokens in mind, about ${num(Math.round(b.ctx * 0.75 / 1000) * 1000)} words. Up to ${num(b.answer)} of them are kept free for its answer.` : 'Its server does not say how much it keeps in mind. Choose the size that is set there, so that Atlas never sends too much.';
+  const line = b.ctx ? [`Remembers about ${num(wordsOf(b.ctx))} words at a time.`, h('span', { class: 'detail-only', text: ` That is ${num(b.ctx)} tokens. Up to ${num(b.answer)} of them are kept free for its answer.` })] : 'Its server does not say how much it remembers at a time. Choose the size that is set there, so that Atlas never sends too much.';
   return h('div', { class: 'tune', 'data-key': `tune-${b.id}` },
     h('div', { class: 'grow' },
-      h('p', { text: line }), tested(b),
+      h('p', {}, line), tested(b),
       b.tools === false ? h('p', { class: 'row-sub', text: 'It did not use a tool when asked to, so it can answer but not work on files. For that, choose a model that can use tools.' }) : null,
       b.problem ? h('p', { class: 'note warn', role: 'status', text: b.problem }) : null,
       on ? h('div', { class: 'tune-run', role: 'status' }, h('p', { class: 'row-sub', text: 'Testing now. This can take some minutes, and this brain cannot answer meanwhile.' }), stepBar({ done: on.done, total: on.of })) : null,
       (own || !b.sets) && !on ? h('div', { class: 'tune-own' },
-        pick(`tune-size-${b.id}`, 'How much it keeps in mind', [...(b.ctx ? [] : ['none']), ...(b.sets ? [] : ['auto']), ...b.sizes], b.auto && !b.sets && b.ctx ? 'auto' : b.ctx ?? 'none', v => (v === 'none' ? 'Not known' : v === 'auto' ? 'What its server says' : `${num(v)} tokens`), (s, v) => { if (v === 'auto' || v > 0) send(s, `/${id}`, { size: v }, 'Saved.'); }),
+        pick(`tune-size-${b.id}`, 'How much it remembers at a time', [...(b.ctx ? [] : ['none']), ...(b.sets ? [] : ['auto']), ...b.sizes], b.auto && !b.sets && b.ctx ? 'auto' : b.ctx ?? 'none', v => (v === 'none' ? 'Not known' : v === 'auto' ? 'What its server says' : `${num(v)} tokens`), (s, v) => { if (v === 'auto' || v > 0) send(s, `/${id}`, { size: v }, 'Saved.'); }),
         pick(`tune-answer-${b.id}`, 'Room for each answer', ['auto', ...new Set([...ANSWERS.filter(n => !b.ctx || n <= b.ctx / 2), ...(b.answerOwn && b.answer ? [b.answer] : [])])], b.answerOwn ? b.answer : 'auto', v => (v === 'auto' ? 'Automatic' : `${num(v)} tokens`), (s, v) => send(s, `/${id}`, { answer: v }, 'Saved.'))) : null),
     h('div', { class: 'tune-do' }, mode, test));
 }
@@ -89,6 +89,6 @@ export function itself() {
   if (!data) return null;
   const box = h('input', { type: 'checkbox', id: 'tune-itself', checked: data.byItself, 'data-key': 'tune-itself' });
   box.addEventListener('change', async () => { if (await send(box, '', { byItself: box.checked }, 'Saved.') === undefined) render(); });
-  return h('label', { class: 'tune-itself', for: 'tune-itself' }, box, h('span', { text: 'Test each new brain once by itself, when nobody is using it' }));
+  return h('label', { class: 'tune-itself', for: 'tune-itself' }, box, h('span', { text: 'Check the speed of each new model automatically when this PC is free' }));
 }
 export const itselfStamp = () => String(data?.byItself);

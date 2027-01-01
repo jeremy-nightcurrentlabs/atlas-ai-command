@@ -5,6 +5,7 @@ import { h, swap, api, act, modal, confirmBox, toast, conn, plural, dur, ago, wh
 import { icon, mark } from './icons.js';
 import { seal } from './safety.js';
 import { remember } from './guards.js';
+import { makePreview } from './ws-preview.js';
 
 const EXAMPLES = [
   ['A small game', 'A game where I steer a basket with the arrow keys and catch falling apples. Show the score. Three missed apples and the game is over, with a button to play again.'],
@@ -41,6 +42,7 @@ export function init(el, l) {
   els.steps = h('ol', { class: 'proof-steps', 'aria-label': 'Where this proof stands' });
   els.main = h('div', { class: 'proof-main' });
   els.list = h('aside', { class: 'panel proof-list', 'aria-label': 'Your proofs' });
+  els.find = h('input', { type: 'search', class: 'proof-find', id: 'proof-find', placeholder: 'Search', 'aria-label': 'Search your proofs by name', autocomplete: 'off', hidden: true, oninput: () => renderList() });
   els.fresh = h('button', { type: 'button', class: 'btn proof-new', 'data-key': 'proof-new', onclick: () => go('') }, say('plus', 'Ask for something new'));
   // In a narrow window the list and the work take turns: this is the way back to the list.
   els.back = h('button', { type: 'button', class: 'btn ghost proof-back', 'data-key': 'proof-back', onclick: () => { go('', false); els.list.scrollIntoView({ block: 'start' }); const t = els.list.querySelector('h2'); t.tabIndex = -1; t.focus({ preventScroll: true }); } }, say('left', 'Your proofs'));
@@ -51,7 +53,7 @@ export function init(el, l) {
   buildAsk();
   els.body = h('div', { class: 'proof-body' }, els.list, h('div', { class: 'proof-front' }, els.steps, els.main));
   root.append(
-    h('div', { class: 'page-head' }, h('h1', { text: 'Proof' }), h('div', { class: 'head-acts' }, els.back, els.fresh), h('p', { class: 'lead', text: 'Say what you want made. Atlas keeps trying until one passes an exam that was sealed before the work began.' })),
+    h('div', { class: 'page-head' }, h('h1', { text: 'Proof' }), h('div', { class: 'head-acts' }, els.back, els.fresh), h('p', { class: 'lead', text: 'Say what you want made. Atlas keeps trying until one passes a test that was fixed before the work began.' })),
     els.said, els.trouble,
     els.body);
   live.on('proof', e => { if (!root.hidden) soon(e?.id); });
@@ -152,20 +154,22 @@ function renderSteps() {
     h('span', { class: 'proof-dot', 'aria-hidden': 'true' }, i < at ? icon('check', 13) : String(i + 1)), h('span', { text: w }), i < at ? h('span', { class: 'sr-only', text: ', done' }) : null)));
 }
 
+const FEW = 6;
 function renderList() {
-  const rows = home?.proofs;
-  const key = JSON.stringify([open, !!checked, rows, Math.floor(Date.now() / 60_000)]);
+  const every = home?.proofs, rows = every?.filter(p => `${p.title || ''} ${p.ask || ''}`.toLowerCase().includes(els.find.value.trim().toLowerCase()));
+  els.find.hidden = !every || (every.length < FEW && !els.find.value);
+  const key = JSON.stringify([open, !!checked, every, els.find.value, Math.floor(Date.now() / 60_000)]);
   if (key === drawnList) return;
   drawnList = key;
   const at = els.list.querySelector('.proof-rows')?.scrollTop || 0;
   swap(els.list,
-    h('div', { class: 'panel-head' }, h('h2', { text: 'Your proofs' }), rows?.length ? h('span', { class: 'count', text: String(rows.length) }) : null),
+    h('div', { class: 'panel-head' }, h('h2', { text: 'Your proofs' }), every?.length ? h('span', { class: 'count', text: String(every.length) }) : null), els.find,
     !rows ? null : rows.length ? h('ul', { class: 'proof-rows' }, rows.map(p => {
       const [tone, word] = stand(p);
       return h('li', {}, h('button', { type: 'button', class: `proof-row${p.id === open ? ' on' : ''}`, 'aria-current': p.id === open ? 'true' : null, 'data-key': 'proof-row-' + p.id, onclick: () => go(p.id) },
         h('span', { class: 'proof-row-name', text: p.title || 'Untitled' }), h('span', { class: 'proof-row-line' }, h('span', { class: `pill ${tone}`, text: word }),
           h('span', { class: 'proof-row-sub', text: `${ago(p.createdAt)}${p.tries ? `, ${plural(p.tries, 'try', 'tries')}` : ''}` }))));
-    })) : h('p', { class: 'empty', text: 'Nothing yet. What you ask for is listed here.' }));
+    })) : h('p', { class: 'empty', text: every.length ? 'No proof has these words in its name.' : 'Nothing yet. What you ask for is listed here.' }));
   const box = els.list.querySelector('.proof-rows'); if (box) box.scrollTop = at;
 }
 
@@ -202,7 +206,7 @@ function toHeading() { const t = els.main.querySelector('h2'); if (t) { lost = f
 
 function buildAsk() {
   els.ask = h('textarea', { id: 'proof-ask', rows: 5, maxlength: 4000, 'data-key': 'proof-ask', placeholder: 'For example: a page where I type two dates and it tells me how many days are between them', oninput: () => updateAsk() });
-  els.askGo = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'proof-go' }, say('send', 'Work out the plan'));
+  els.askGo = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'proof-go' }, say('send', 'Next: see the plan'));
   els.room = h('div', { class: 'proof-room' });
   els.file = h('input', { type: 'file', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true', accept: '.atlasproof,.json', onchange: () => { const f = els.file.files[0]; els.file.value = ''; if (f) checkFile(f); } });
   els.fileGo = h('button', { type: 'button', class: 'btn', 'data-key': 'proof-file', onclick: () => els.file.click() }, say('upload', 'Choose the proof file'));
@@ -219,7 +223,7 @@ function buildAsk() {
   els.ask.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ask(); } });
   els.askPanel = h('div', { class: 'stack' }, h('div', { class: 'panel proof-ask' }, form),
     h('div', { class: 'panel proof-check' }, h('div', { class: 'grow' }, h('h2', { text: 'Somebody sent you a proof file?' }),
-      h('p', { text: 'Atlas looks whether it was changed and runs every check again on this PC. The work inside runs only in the sealed test room.' })), els.file, els.fileGo));
+      h('p', { text: 'Atlas looks whether it was changed and runs every check again on this PC. The work inside runs only in the closed test room.' })), els.file, els.fileGo));
 }
 
 async function example(words) {
@@ -282,15 +286,21 @@ function readLong(keep) {
 function agreeView() {
   const id = open, plan = view.plan || { title: view.title, kind: 'page', done: [], names: [] };
   if (draft?.id !== id) draft = { id, done: list(plan.done).map(String), worker: '', examiner: '' };
-  const d = draft, rows = h('ol', { class: 'proof-done' });
+  const d = draft, rows = h('ol', { class: 'proof-done' }), undo = h('p', { class: 'proof-undo', role: 'status', hidden: true });
   const add = h('button', { type: 'button', class: 'btn small', 'data-key': 'proof-add', onclick: () => { d.done.push(''); lines(d.done.length - 1); } }, say('plus', 'Add something'));
   const lines = focus => {
     swap(rows, d.done.map((t, i) => h('li', {},
       h('textarea', { rows: 1, maxlength: 400, value: t, 'data-key': 'proof-done-' + i, 'aria-label': `Done means, number ${i + 1}`, oninput: e => { d.done[i] = e.target.value; },
         onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); if (d.done.length < 12 && d.done[i].trim()) { d.done.splice(i + 1, 0, ''); lines(i + 1); } } } }),
-      h('button', { type: 'button', class: 'btn small quiet-danger', 'aria-label': `Remove number ${i + 1}`, onclick: () => { d.done.splice(i, 1); lines(Math.min(i, d.done.length - 1)); } }, say('remove', 'Remove')))));
-    add.disabled = d.done.length >= 12;
+      h('button', { type: 'button', class: 'btn small quiet-danger', 'aria-label': `Remove number ${i + 1}`, onclick: () => { const [was] = d.done.splice(i, 1); lines(Math.min(i, d.done.length - 1)); putBack(i, was); } }, say('remove', 'Remove')))));
+    add.disabled = d.done.length >= 12; undo.hidden = true;
     if (focus !== undefined) (rows.querySelectorAll('textarea')[focus] || add).focus();
+  };
+  /** A line that was removed can be put back, until the list is changed in another way. An empty one is no loss. */
+  const putBack = (i, was) => {
+    if (!was.trim()) return;
+    undo.hidden = false;
+    swap(undo, h('span', { text: `Removed: ${was}` }), h('button', { type: 'button', class: 'btn small', 'data-key': 'proof-undo', onclick: () => { d.done.splice(i, 0, was); lines(i); } }, say('history', 'Undo')));
   };
   lines();
 
@@ -333,14 +343,14 @@ function agreeView() {
     titleRow(), asked(),
     h('h3', { text: 'Done means' }),
     h('p', { class: 'hint', text: 'The exam is written from this list. Change the words, add what is missing, remove what you do not want.' }),
-    rows, h('div', {}, add),
+    rows, undo, h('div', {}, add),
     names.length ? h('div', { class: 'detail-only proof-names' }, h('h3', { text: 'The agreed parts' }), h('p', { class: 'hint', text: 'The names the work and the exam both use, so the test room can find each part.' }),
       h('ul', {}, names.map(n => h('li', {}, h('span', { class: 'fig strong', text: n.name }), h('span', { class: 'muted', text: `${PART[n.is] || n.is}: ${n.means}` }))))) : null,
     h('div', { class: 'proof-who' },
       h('div', { class: 'field' }, h('label', { for: 'proof-worker', text: 'Who does the work' }), worker),
       h('div', { class: 'field' }, h('label', { for: 'proof-examiner', text: 'Who writes the secret exam' }), examiner)),
     warn, howLong(d, 'proof-long'),
-    h('div', { class: 'row end proof-go' }, h('span', { class: 'hint grow', text: 'After this the exam is written and sealed. Your own chats still go first.' }), go1));
+    h('div', { class: 'row end proof-go' }, h('span', { class: 'hint grow', text: 'After this the exam is written and locked. Your own chats still go first.' }), go1));
   form.addEventListener('submit', async e => {
     e.preventDefault();
     if (go1.disabled) return;
@@ -434,8 +444,8 @@ function workingView(sw) {
   const openChecks = list(v.checks?.open), n = v.checks?.secretCount;
   return h('div', { class: 'stack' }, now, h('div', { class: 'panel proof-sealed' },
     h('div', { class: 'proof-seal-top' }, h('span', { class: `proof-lock${sealed ? '' : ' not'}`, 'aria-hidden': 'true' }, icon(sealed ? 'lock' : 'pencil', 22)),
-      h('div', { class: 'grow' }, h('h3', { text: sealed ? 'The exam is sealed' : 'The exam is being written' }),
-        h('p', { class: 'muted', text: sealed ? `${n ? `${plural(n, 'check')} ${n === 1 ? 'stays' : 'stay'} secret until the end. ` : ''}Sealed ${low(v.examSealedAt)}, before the first try. A change would change the fingerprint.` : 'It is sealed before the first try, so nobody can change it afterwards.' })),
+      h('div', { class: 'grow' }, h('h3', { text: sealed ? 'The exam is locked' : 'The exam is being written' }),
+        h('p', { class: 'muted', text: sealed ? `${n ? `${plural(n, 'check')} ${n === 1 ? 'stays' : 'stay'} secret until the end. ` : ''}Locked ${low(v.examSealedAt)}, before the first try. A change would change the fingerprint.` : 'It is locked before the first try, so nobody can change it afterwards.' })),
       sealed ? h('div', { class: 'proof-fp' }, h('span', { class: 'proof-label', text: 'Fingerprint' }), print(v.examPrint)) : null),
     openChecks.length ? [h('p', { class: 'proof-label', text: 'Checks the worker is shown' }), h('ul', { class: 'proof-plain' }, openChecks.map(c => h('li', { text: c.says })))] : null,
     v.worker || v.examiner ? h('p', { class: 'muted small', text: [v.worker ? `The work: ${by(v.worker)}` : '', v.examiner ? `The exam: ${by(v.examiner)}` : ''].filter(Boolean).join('. ') + '.' }) : null));
@@ -472,12 +482,12 @@ function cardView(card, r, { picture = null, theirs = false, mine = true, measur
         checks.map(m => tick(m, sayOf(card, m.id), m.ok ? '' : m.why)), basics.map(m => tick(m, BASICS[m.id] || m.id, m.ok ? '' : m.why)))),
       h('section', { class: 'proof-unchecked' }, h('h3', { text: 'What was not checked' }), h('ul', {}, list(card.notChecked).map(t => h('li', {}, icon('eye', 16), h('span', { text: t })))),
         h('p', { class: 'proof-strength', text: strengthWords(card.strength, measuring) }))),
-    dropped.length ? h('section', { class: 'proof-dropped' }, h('h3', { text: 'Taken out by the owner, after the exam was sealed' }), h('ul', { class: 'proof-plain' }, dropped.map(d => h('li', { text: d.says })))) : null,
+    dropped.length ? h('section', { class: 'proof-dropped' }, h('h3', { text: 'Taken out by the owner, after the exam was locked' }), h('ul', { class: 'proof-plain' }, dropped.map(d => h('li', { text: d.says })))) : null,
     list(card.plan?.done).length ? h('section', { class: 'proof-dropped' }, h('h3', { text: 'The agreed list' }), h('ol', { class: 'proof-plain' }, card.plan.done.map(t => h('li', { text: t })))) : null,
     h('dl', { class: 'proof-facts' },
       row('The work', by(card.worker, !mine)), row('The exam', by(card.examiner, !mine)),
       row('Tries', `Try ${card.wonAt} of ${card.tries}`), row('Secret checks', `${checks.filter(m => secret.has(m.id)).length} of ${checks.length} in the exam`),
-      row('Exam sealed', [`${when(card.examSealedAt)} `, print(card.examPrint)]), row('The file', print(card.workPrint))),
+      row('Exam locked', [`${when(card.examSealedAt)} `, print(card.examPrint)]), row('The file', print(card.workPrint))),
     remember('proof-prints-' + card.id, h('details', { class: 'tech' }, h('summary', { 'data-key': 'proof-prints', text: 'Full fingerprints and signature' }),
       h('dl', { class: 'proof-fulls' }, full('The exam', card.examPrint), full('The file', card.workPrint), full('The Atlas that signed', card.key), full('Its signature', card.sig), full('Test room', r?.room)),
       h('p', { class: 'hint', text: 'The signature says which Atlas made this card. It does not say that the PCs or models behind it were honest.' }))), more);
@@ -486,6 +496,17 @@ function cardView(card, r, { picture = null, theirs = false, mine = true, measur
 const kindName = () => (view.plan?.kind === 'functions' ? 'js' : 'html');
 const fileName = () => `${(view.title || 'proof').normalize('NFKD').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).toLowerCase() || 'proof'}.${kindName()}`;
 const download = (path, words, key, cls = 'btn') => h('a', { class: cls, href: url(open, path), download: '', 'data-key': key }, say('download', words));
+/** "Open" for a page: it runs right here, closed in like a page in the Workspace, and never as an ordinary page. Gives the button and its place. */
+function opener(cls = 'btn') {
+  const id = open, place = h('div', { class: 'proof-live', hidden: true }), btn = h('button', { type: 'button', class: cls, 'data-key': 'proof-open', 'aria-expanded': 'false' });
+  const set = on => {
+    swap(btn, say(on ? 'cross' : 'eye', on ? 'Close the page' : 'Open it')); btn.setAttribute('aria-expanded', String(on)); place.hidden = !on;
+    swap(place, on ? makePreview({ base: url(id), path: 'index.html', name: view?.title || 'the page', alone: true }).el : null);
+    if (on) place.scrollIntoView({ block: 'nearest' });
+  };
+  btn.addEventListener('click', () => set(place.hidden)); set(false);
+  return [btn, place];
+}
 /** The picture the test room took. When there is none, nothing is shown in its place. */
 function shot() {
   const img = h('img', { src: `${url(open, '/picture')}?t=${view.card?.wonAt || view.best?.n || 0}`, alt: 'The work, as it looked in the test room', onerror: () => fig.remove() });
@@ -497,10 +518,11 @@ function doneView() {
   const v = view, card = v.card;
   if (!card) return h('div', { class: 'panel' }, titleRow(), h('p', { class: 'note bad' }, icon('warn', 17), h('span', { text: 'This one passed, but its card cannot be read.' })));
   const picture = card.plan?.kind === 'functions' ? null : shot();
+  const [openIt, place] = card.plan?.kind === 'functions' ? [] : opener('btn primary');
   return cardView(card, card.results, { picture, measuring: v.measuring === true, more: everyTry(v),
     acts: h('div', { class: 'proof-take' },
-      h('div', { class: 'row wrap' }, download('/work', 'Download the file', 'proof-work', 'btn primary'), saveButton(), download('/file', 'Download the proof file', 'proof-out'), h('span', { class: 'grow' }), titleRow().lastChild),
-      h('p', { class: 'hint', text: `${card.plan?.kind === 'functions' ? 'The file is one JavaScript file.' : 'The file is one page. Open it with your browser.'}${v.size >= 1024 ? ` ${bytes(v.size)}.` : ''} The proof file holds the work, the exam and the card, so somebody else can run the checks again on their own Atlas.` })) });
+      h('div', { class: 'row wrap' }, openIt, download('/work', 'Download the file', 'proof-work', openIt ? 'btn' : 'btn primary'), saveButton(), download('/file', 'Download the proof file', 'proof-out'), h('span', { class: 'grow' }), titleRow().lastChild), place,
+      h('p', { class: 'hint', text: `${card.plan?.kind === 'functions' ? 'The file is one JavaScript file.' : 'Open runs it here, closed in. The file is one page for your browser.'}${v.size >= 1024 ? ` ${bytes(v.size)}.` : ''} The proof file holds the work, the exam and the card, so somebody else can run the checks again on their own Atlas.` })) });
 }
 
 function saveButton() {
@@ -515,7 +537,7 @@ function saveButton() {
 }
 function saveBox(id, name, spaces) {
   return modal(done => {
-    if (!spaces.length) return [h('h2', { id: 'dialog-title', text: 'Save to a workspace' }), h('p', { text: 'There is no workspace yet that Atlas may change. Add a folder on the Workspace screen and choose "Look and change". Or download the file instead.' }),
+    if (!spaces.length) return [h('h2', { id: 'dialog-title', text: 'Save to a workspace' }), h('p', { text: 'There is no workspace yet that Atlas may change. Add a folder on the Workspace screen and choose "Atlas may edit here". Or download the file instead.' }),
       h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(null), text: 'Close' }), h('a', { class: 'btn primary', href: '#/workspace', text: 'Go to Workspace' }))];
     const where = h('select', { id: 'proof-ws' }, spaces.map(w => h('option', { value: w.id, text: w.name })));
     const path = h('input', { id: 'proof-path', type: 'text', value: name, maxlength: 300, spellcheck: 'false' });
@@ -552,14 +574,16 @@ function almostView() {
   again.disabled = busy;
   const id = open, more = howLong(keep, 'proof-more');
   const hint = v.plan?.kind === 'functions' ? 'It did not pass, so expect something to be wrong with it.' : 'It did not pass, so expect something to be wrong with it. Open the file with your browser.';
+  const [openIt, place] = v.size && v.plan?.kind !== 'functions' ? opener(no.length ? 'btn primary' : 'btn') : [];
   return h('div', { class: 'stack' },
     h('div', { class: 'panel proof-almost' }, titleRow(),
       h('div', { class: `note ${failed ? 'bad' : v.state === 'almost' ? 'warn' : ''} proof-plainly` }, icon(failed ? 'cross' : v.state === 'stopped' ? 'held' : 'warn', 20), h('span', {}, h('strong', { text: head + '. ' }), text)),
       !failed && v.trouble ? h('p', { class: 'proof-words', text: v.trouble }) : null,
       busy ? h('p', { class: 'proof-doing' }, h('span', { class: 'working', text: v.doing.what })) : null,
       tried ? h('div', { class: 'proof-bestrow' }, v.best && v.plan?.kind !== 'functions' ? shot() : null,
-        h('div', { class: 'grow stack' }, bestLine(v, 'The best try'), marks(v, false), v.size && !no.length ? h('div', { class: 'row wrap' }, download('/work', 'Download the best try', 'proof-work'), h('span', { class: 'hint', text: hint })) : null)) : null,
-      no.length ? deciding(v, no, busy, () => { const t = more.querySelector('input:checked'); more.scrollIntoView({ block: 'center' }); t.focus({ preventScroll: true }); }) : null,
+        h('div', { class: 'grow stack' }, bestLine(v, 'The best try'), marks(v, false), v.size && !no.length ? h('div', { class: 'row wrap' }, openIt, download('/work', 'Download the best try', 'proof-work'), h('span', { class: 'hint', text: hint })) : null)) : null,
+      no.length ? null : place,
+      no.length ? deciding(v, no, busy, () => { const t = more.querySelector('input:checked'); more.scrollIntoView({ block: 'center' }); t.focus({ preventScroll: true }); }, openIt, place) : null,
       asked(), everyTry(v),
       failed ? h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn primary', 'data-key': 'proof-anew', onclick: () => { const t = v.ask || ''; go(''); if (!els.ask.value.trim()) els.ask.value = t; updateAsk(); } }, say('refresh', 'Ask again'))) : null),
     checks.length && !failed ? h('div', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', { text: 'The exam' }), h('span', { class: 'proof-fp row' }, h('span', { class: 'proof-label', text: 'Fingerprint' }), print(v.examPrint))),
@@ -573,7 +597,7 @@ function almostView() {
       })),
       list(v.dropped).length ? [h('p', { class: 'proof-label', text: 'You took out' }), h('ul', { class: 'proof-plain' }, v.dropped.map(d => h('li', { text: d.says })))] : null) : null,
     failed ? null : h('form', { class: 'panel', onsubmit: e => { e.preventDefault(); if (!again.disabled) press(again, async () => { const v = await api(url(id, '/again'), { method: 'POST', body: readLong(keep), pinFor: 'keep trying' }); took(v); loadHome(); return v; }); } },
-      more, h('div', { class: 'row end proof-go' }, h('span', { class: 'hint grow', text: v.examPrint ? 'The exam stays the same, with the same fingerprint.' : !v.plan || !v.worker ? 'You still see the list and agree before anything is made.' : 'The exam is written and sealed first.' }), again)));
+      more, h('div', { class: 'row end proof-go' }, h('span', { class: 'hint grow', text: v.examPrint ? 'The exam stays the same, with the same fingerprint.' : !v.plan || !v.worker ? 'You still see the list and agree before anything is made.' : 'The exam is written and locked first.' }), again)));
 }
 const keeps = {};
 
@@ -584,14 +608,14 @@ function between(v, checks) {
   return no.length > 2 ? [] : no;
 }
 /** Only the owner can say whether the work or the check is wrong. Read, try, decide: in that order, with everything needed at hand. */
-function deciding(v, no, busy, more) {
+function deciding(v, no, busy, more, openIt, place) {
   const id = open, two = no.length > 1, page = v.plan?.kind !== 'functions';
   const right = h('button', { type: 'button', class: 'btn', disabled: busy, 'data-key': 'proof-right', onclick: () => drop(id, no.map(x => x.c), right) }, say('check', `The work is right: take the ${two ? 'checks' : 'check'} out`));
   const step = (title, ...rest) => h('li', {}, h('h3', { text: title }), rest);
   return h('ol', { class: 'proof-decide' },
     step(`Read the ${two ? 'two checks' : 'check'} it did not pass`, h('ul', { class: 'proof-plain' }, no.map(x => h('li', {}, h('span', { class: 'strong', text: x.c.says }), x.why ? h('span', { class: 'hint', text: `What happened: ${x.why}` }) : null)))),
-    step(page ? 'Try the work yourself' : 'Compare it with what you wanted', h('div', { class: 'row wrap' }, download('/work', 'Download the best try', 'proof-work', 'btn primary')),
-      h('p', { class: 'hint', text: page ? 'You get one file, named after this proof. Look in your Downloads folder, or where you chose to put it, and double-click it: it opens in your browser, outside Atlas. Then do what the check says. Nobody has looked through its code, so type nothing private in it.'
+    step(page ? 'Try the work yourself' : 'Compare it with what you wanted', h('div', { class: 'row wrap' }, openIt, download('/work', 'Download the best try', 'proof-work', openIt ? 'btn' : 'btn primary')), place,
+      h('p', { class: 'hint', text: page ? 'Open runs it right here. Or download it: you get one file, named after this proof. Look in your Downloads folder, or where you chose to put it, and double-click it: it opens in your browser, outside Atlas. Then do what the check says. Nobody has looked through its code, so type nothing private in it.'
         : 'The file holds functions for another program, so it does nothing when you open it. Without a program to try them in, go by what happened above: is that the answer you wanted?' })),
     step('Say which one is right', h('div', { class: 'row wrap' }, right, h('button', { type: 'button', class: 'btn', disabled: busy, 'data-key': 'proof-wrong', onclick: more }, say('refresh', 'The work is wrong: keep trying'))),
       h('p', { class: 'hint', text: `${two ? 'If only one of the two checks is wrong, take out just that one in the list below. ' : ''}The next tries are not told which check failed, so it can end here again.` })));
@@ -599,7 +623,7 @@ function deciding(v, no, busy, more) {
 
 async function drop(id, l, btn) {
   const it = l.length > 1 ? 'them' : 'it';
-  if (!(await confirmBox(l.length > 1 ? 'Take these checks out?' : 'Take this check out?', [...l.map(c => c.says), `Atlas marks the best tries again without ${it}. If one passes then, its card says that you took ${it} out after the exam was sealed.`], `Take ${it} out`, false))) return;
+  if (!(await confirmBox(l.length > 1 ? 'Take these checks out?' : 'Take this check out?', [...l.map(c => c.says), `Atlas marks the best tries again without ${it}. If one passes then, its card says that you took ${it} out after the exam was locked.`], `Take ${it} out`, false))) return;
   const v = await press(btn, async () => { const v = await api(url(id, '/drop'), { method: 'POST', body: { checks: l.map(c => c.id) }, pinFor: `take out ${l.length > 1 ? 'two checks' : 'a check'}` }); took(v); loadHome(); return v; });
   if (v?.state === 'almost' || v?.state === 'stopped') toast('Taken out. Still no try passes everything.');
 }
@@ -638,7 +662,7 @@ function fileView() {
     h('div', { class: `note ${verdict[0]} proof-plainly` }, icon(verdict[1], 20), h('span', {}, h('strong', { text: verdict[2] + ' ' }), verdict[3])),
     h('ul', { class: 'proof-ticks proof-sound' },
       line(out.signed, out.mine ? 'Signed by this Atlas' : 'The signature fits the card. It was made by another Atlas', 'The signature does not fit the card'),
-      line(out.sameWork, 'The work is the one that was signed', 'The work is not the one that was signed'), line(out.sameExam, 'The exam is the one that was sealed', 'The exam is not the one that was sealed')),
+      line(out.sameWork, 'The work is the one that was signed', 'The work is not the one that was signed'), line(out.sameExam, 'The exam is the one that was locked', 'The exam is not the one that was locked')),
     h('p', { class: 'hint', text: `${sound ? `A signature says which Atlas made the card. It does not say who that is, or that they were honest. ${r ? 'What counts is that the checks were run again here. ' : ''}` : 'Ask whoever sent it for the file as Atlas made it. '}The work was not opened outside the test room.` })),
   // A card that was changed is never shown as one.
   sound ? cardView(out.card, r, { picture: pic, theirs: true, mine: out.mine === true }) : null);

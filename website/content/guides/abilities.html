@@ -71,15 +71,18 @@
 <div class="note warn"><strong>The key opens your whole home</strong><p>Atlas keeps it in a file on this PC that is not encrypted, and sends it only to the address you typed. <b class="ui">Disconnect</b> makes Atlas forget it. To make the key useless everywhere, delete it in the Home Assistant app too.</p></div>
 
 <h2 id="voice">Talk to it, and hear the answers</h2>
-<p>Atlas can write down what you say into the microphone and read its answers aloud. A model on this PC does the listening.</p>
+<p>Talk with Atlas as you would with a person: it listens, answers aloud and listens again. The listening and the speaking happen on this PC. {{since:0.1.0-beta.11}} {{state:partly}}</p>
 <ol class="steps">
-<li><p>Press the microphone beside the message box on <b class="ui">Home</b>, on <b class="ui">Try it</b> or in the <b class="ui">Workspace</b>. The first time, Atlas asks for two downloads, once: about 490 MB for listening and about 350 MB for the voices. Both work on the processor, so the model you work with stays on the graphics card.</p></li>
+<li><p>Press the microphone beside the message box on <b class="ui">Home</b>, on <b class="ui">Try it</b> or in the <b class="ui">Workspace</b>. It says <b class="ui">Live conversation</b>. The first time, Atlas asks for two downloads, once: about 490 MB for listening and about 350 MB for the voices. Press <b class="ui">Download both</b>. They work on the processor, so the model you work with stays on the graphics card.</p></li>
 <li><p>Just talk. Atlas answers aloud when you pause, and is quiet when you talk over it. There is no button to press in between. The line with the microphone shows how loud you are. If its bar does not move, press <b class="ui">Change</b> and choose the microphone whose bar moves.</p></li>
 <li><p>Press <b class="ui">Change</b> beside the name of the voice to choose another one. There are 54, and <b class="ui">Listen</b> plays each of them first. They are open source and free to use for anything. They speak English, and other languages are read by a voice of your computer.</p></li>
 </ol>
+{{shot:home-live|The Home screen during a live conversation: Atlas is listening, with a line for the microphone and a line for the voice|The screen shows the whole time that the microphone is open.}}
+{{shot:live-voices|The list of voices, each with its name, where the accent is from and a button to hear it|Hear a voice before you choose it.}}
 <p>You can say or spell a web address. When Atlas is not sure which one you mean, it shows what it understood before it opens anything. Press the right one, type it, or say it again.</p>
 <p>In the Workspace, Atlas says in a sentence what it will do and begins. What you say meanwhile is added to the work, and <em>stop</em> ends it. The conversation ends when you press <b class="ui">End</b>, leave the screen, or say nothing for ten minutes.</p>
 <p>Under <b class="ui">Voice</b> on Abilities you choose the microphone and the voice too, and how long Atlas waits when you pause. Tick <b class="ui">Read answers aloud</b> to hear answers to what you type. Tick <b class="ui">The microphone only writes down what I say</b> if you want to check your words and send them yourself.</p>
+<p>The microphone stays open during the whole conversation and sends what it hears when somebody pauses, also what others in the room say. Press <b class="ui">Mute microphone</b> for a while, or <b class="ui">End</b>. If that worries you, set a <a href="/guides/safeguards.html">PIN</a>: then reminders, routines and other changes ask for it.</p>
 <p>The sound is not saved and is sent nowhere. The voices work on your PC too. If you chose a model on the internet for Home, the words you say go to it, but not the sound. A spoken yes never answers a question from Atlas and never starts a plan: use the buttons.</p>
 
 <h2 id="wrong">If something goes wrong</h2>

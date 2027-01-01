@@ -64,6 +64,11 @@ details.tech.proof-asked { border-top: 0; margin: 0; }
 .proof-done li { counter-increment: done; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; align-items: start; }
 .proof-done li::before { content: counter(done); font: 450 13.5px/var(--ctl-h) var(--font-body); font-variant-numeric: tabular-nums; color: var(--text-3); text-align: end; padding-inline-end: 4px; }
 .proof-done textarea { field-sizing: content; min-height: var(--ctl-h); resize: none; line-height: 1.45; padding: 7px 12px; }
+/* One line, so that the list does not jump far. */
+.proof-undo { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; padding-inline-start: 32px; color: var(--text-2); font-size: 14px; }
+.proof-undo[hidden] { display: none; }
+.proof-undo span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proof-undo .btn { flex: none; }
 .proof-done .btn { min-height: var(--ctl-h); border-color: transparent; }
 .proof-agree > div > .btn[data-key="proof-add"] { margin-inline-start: 32px; }
 .proof-names { margin-top: 20px; }
@@ -218,3 +223,8 @@ form.panel > .proof-longs:first-child { margin-top: 0; }
   .proof-take .row .btn, .proof-decide .row .btn { width: 100%; }
 }
 .proof-title h2:focus { outline: none; }
+
+/* A finished page, run right here in the closed preview */
+.proof-live { margin-top: 12px; }
+.proof-live .ws-live { height: min(680px, calc(var(--vh) - 180px)); min-height: 360px; border: 1px solid var(--line-2); border-radius: 10px; overflow: hidden; }
+.proof-find { width: 100%; margin-bottom: 10px; }

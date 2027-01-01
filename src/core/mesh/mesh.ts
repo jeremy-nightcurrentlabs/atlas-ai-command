@@ -206,7 +206,7 @@ export class Mesh extends EventEmitter {
    */
   offer(who: string, b: any): { ok: boolean; hold?: string; waitMs: number; totalMs: number } {
     const p = this.d.people.get(who); const brain = this.d.brains.get(String(b?.brainId));
-    if (!p || !p.pc) throw new MeshError(403, 'Only a PC in a pool may ask this');
+    if (!p || !p.pc) throw new MeshError(403, 'Only a linked PC may ask this');
     if (!brain || !this.here(brain) || !this.d.people.mayUse(who, brain)) throw new MeshError(404, 'That brain does not exist');
     this.d.people.check(who, brain);
     const n = (v: unknown, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, 0, hi) : 0);

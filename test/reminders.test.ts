@@ -254,3 +254,37 @@ test('an answer made for a private room is not said there when somebody else cam
     x = await go(false); assert.equal(x.held, true); assert.match(said.at(-1)!, /only on the Atlas screens/); assert.ok(!/secret|w1/.test(said.at(-1)!)); assert.match(R.delivered().at(-1).answer, /w1 w2/, 'the screens have it');
   } finally { conv.stop(); await rig.close(); }
 });
+
+test('"Done" ends one time of a reminder that repeats, or all of it, and can be taken back exactly as it was', async () => {
+  const rig = await makeRig(); const call = api(rig), R = rig.core.parts.reminders;
+  try {
+    const c = clock(rig); c.t = new Date(2026, 0, 31, 8, 0).getTime();
+    const day = (ms: number) => { const d = new Date(ms); return `${d.getMonth() + 1}-${d.getDate()} ${d.getHours()}`; }, post = (r: any, end: string, b: unknown = {}, pin?: string) => call(`/api/reminders/${r.id}/${end}`, b, 'POST', pin);
+    const bins = R.create('owner', { text: 'Bins', when: '2026-01-31T09:00', repeat: 'monthly', times: 3 }), once = R.create('owner', { text: 'Dentist', inMinutes: 30 });
+    assert.equal((await post(bins, 'undo')).status, 409, 'nothing was done yet');
+    let r = (await post(bins, 'done')).body; assert.deepEqual([r.done, day(r.dueAt), r.times], [false, '2-28 9', 2]);
+    r = (await post(bins, 'undo')).body; assert.deepEqual([r.done, day(r.dueAt), r.times], [false, '1-31 9', 3]);
+    await post(bins, 'done'); r = (await post(bins, 'done')).body; assert.equal(day(r.dueAt), '3-31 9', 'the 31st is kept through a short month'); assert.equal(r.times, 1);
+    r = (await post(bins, 'done')).body; assert.equal(r.done, true, 'that was the last time'); r = (await post(bins, 'undo')).body; assert.deepEqual([r.done, r.times], [false, 1]);
+    r = (await post(bins, 'done', { all: true })).body; assert.equal(r.done, true); assert.equal((await post(bins, 'undo')).body.done, false);
+    assert.equal((await post(once, 'done')).body.done, true); assert.deepEqual(rig.core.parts.reminders.open('owner').map((x: any) => x.text), ['Bins']);
+    c.t += 11 * MIN; assert.equal((await post(once, 'undo')).status, 409, 'only for ten minutes');
+    await post(bins, 'done'); R.update(bins.id, { inMinutes: 5, repeat: 'none' }); assert.equal((await post(bins, 'undo')).status, 409, 'changed by hand since');
+    assert.equal((await post(bins, 'done', { all: 'yes' })).status, 400); assert.equal((await call('/api/reminders/000000000000/done', {})).status, 404);
+    const pin = await call('/api/safety/pin', { pin: '4071' });
+    assert.equal((await post(bins, 'done')).status, 423); assert.equal((await post(bins, 'done', {}, pin.body.ticket)).status, 200); assert.equal((await post(bins, 'undo')).status, 423);
+  } finally { await rig.close(); }
+});
+
+test('what was told lately is still there after Atlas was closed, without the answer of a brain, and goes with its reminder', async () => {
+  const dir = tmpDir('told'), rig = await makeRig({ dir }); let again: any;
+  try {
+    const c = clock(rig), R = rig.core.parts.reminders, a = R.create('owner', { text: 'Water the plants', inMinutes: 1 }), b = R.create('owner', { text: 'Bins out', inMinutes: 2, repeat: 'daily' });
+    R.create('owner', { text: '.stats', inMinutes: 3, kind: 'ask' }); c.t += 3 * MIN + 1000; R.tick(); await until(() => R.delivered().length === 3);
+    const answered = R.delivered().find((x: any) => x.kind === 'ask'); assert.ok(answered.answer); await rig.close();
+    again = await makeRig({ dir }); const view = (await api(again)('/api/reminders')).body.delivered; assert.deepEqual(view.map((x: any) => x.text).sort(), ['.stats', 'Bins out', 'Water the plants']); assert.ok(view.every((x: any) => x.answer === undefined)); assert.equal(view.find((x: any) => x.id === a.id).dueAt, a.dueAt);
+    assert.equal((await api(again)(`/api/reminders/${b.id}`, undefined, 'DELETE')).status, 200); assert.equal(again.core.parts.reminders.delivered().length, 2); assert.equal(again.core.store.get("SELECT COUNT(*) n FROM reminders_told WHERE text = 'Bins out'").n, 0);
+    const more = again.core.parts.reminders, t = clock(again, c.t); for (let i = 0; i < 60; i++) more.create('owner', { text: `Number ${i}`, inMinutes: 1 }); t.t += 2 * MIN; more.tick();
+    assert.equal(more.delivered().length, 50); assert.equal(again.core.store.get('SELECT COUNT(*) n FROM reminders_told').n, 50); await again.close(); again = await makeRig({ dir }); assert.equal(again.core.parts.reminders.delivered().at(-1).text, 'Number 59');
+  } finally { await again?.close(); }
+});

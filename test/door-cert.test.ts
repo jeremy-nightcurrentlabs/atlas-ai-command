@@ -140,7 +140,7 @@ test('without its certificate the door for people stays closed instead of openin
   try {
     fs.mkdirSync(path.join(rig.core.paths.root, 'door-cert.json'));      // a folder in its place: nothing can be saved there
     const now = await rig.core.door.set({ encrypt: true });
-    assert.equal(now.open, false); assert.match(now.problem, /stays closed/);
+    assert.equal(now.open, false); assert.match(now.problem, /cannot connect yet/);
     await assert.rejects(ask(s.link));
   } finally { await rig.close(); }
 });

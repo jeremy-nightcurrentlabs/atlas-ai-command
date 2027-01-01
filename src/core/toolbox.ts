@@ -31,7 +31,7 @@ const total = (l: ToolDef[]) => l.reduce((n, t) => n + cost(t), 0);
 
 /** The tools that fit, the most useful for this request first. Tools asked for by name always come first, then `first` in its order. */
 export function fitTools(all: ToolDef[], job: Want, ctx: number, first: string[] = []): ToolDef[] {
-  const order = job.workspaceId ? ['Files', 'Code map', 'Commands', 'Browser', 'Everyday', 'Helpers', 'Pictures', 'Your own tools', 'Reminders', 'Email', 'Web', 'Connectors', 'Browser control'] : ['Everyday', 'Email', 'Pictures', 'Reminders', 'Your own tools', 'Web', 'Files', 'Commands', 'Browser control', 'Connectors'];
+  const order = job.workspaceId ? ['Files', 'Code map', 'Commands', 'Browser', 'Everyday', 'Helpers', 'Pictures', 'Your own tools', 'Reminders', 'Lists', 'Email', 'Web', 'Connectors', 'Browser control'] : ['Everyday', 'Email', 'Pictures', 'Reminders', 'Lists', 'Your own tools', 'Web', 'Files', 'Commands', 'Browser control', 'Connectors'];
   const named = new Set(Array.isArray(job.useTools) ? job.useTools.map(s => s.toLowerCase()) : []);
   const early = new Map(first.map((n, i) => [n, i - first.length]));
   const rank = (t: ToolDef) => (named.has(t.name) ? -1e6 : early.get(t.name) ?? (order.indexOf(t.group) < 0 ? order.length - 1.5 : order.indexOf(t.group)));
@@ -49,6 +49,7 @@ const SIGNS: [string, RegExp][] = [
   ['Web', /https?:\/\/|\bwww\.|\b[\w-]+\.(?:com|org|net|edu|gov|info|tv|co|io|news|uk|de|fr|es|it|nl|ca|au|eu)\b|\b(?:web ?sites?|web ?pages?|home ?page|online|internet|headlines?|news|browse|look (?:it |this |that )?up|weather|forecast)\b/i],
   ['Email', /\b(?:e-?mails?|e-?mailed|inbox|mailbox(?:es)?|mails?|unread|repl(?:y|ies) to|write (?:back )?to|newsletters?|gmail|drafts?|archive|promised?|invoices?|bills?|(?:did|has) (?:\w+ ){1,3}(?:write|written|say|said|answer(?:ed)?|sent|send|want|promise)|write \w+ (?:that|an answer))\b|[\w.+-]+@[\w-]+\.\w/i],
   ['Reminders', /\b(?:remind(?:er|ers|s)?|alarms?|timers?|schedule[ds]?|every (?:day|week|month|morning|evening|hour)|don'?t (?:let me )?forget)\b/i],
+  ['Lists', /\b(?:(?:my|the|our|a new|to-?do|todo|shopping|grocery|packing) lists?|groceries|to-?dos?)\b/i],
   ['Pictures', /\b(?:pictures?|images?|photos?|draw(?:ing)?|paint(?:ing)?|illustrat\w+|logos?|wallpapers?|sketch)\b/i],
   ['Files', /\b(?:files?|folders?|workspaces?|documents?|director(?:y|ies))\b|\b[\w-]+\.(?:txt|md|js|ts|py|html|css|json|csv|pdf|docx?)\b/i],
   ['Code map', /\b(?:code ?base|source code|functions?|class(?:es)?|refactor|call(?:s|ed|ers)|where is .{1,40} (?:defined|used))\b/i],

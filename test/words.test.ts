@@ -7,7 +7,7 @@ import path from 'node:path';
 import { makeRig, ROOT } from './helpers.ts';
 import { freePort } from '../src/core/engines/supervisor.ts';
 import { bestLang, LANGS, translator } from '../src/ui/words.js';
-import { load, wrong } from '../tools/words.ts';
+import { load, pieces, wrong } from '../tools/words.ts';
 
 const CODES = LANGS.map(l => l.code).filter(c => c !== 'en');
 const own = (code: string) => translator(load(code), code);
@@ -71,4 +71,11 @@ test('the core hands out the words, and the door only those for guests', async (
     assert.equal(await get(from + 'words.js'), 200); assert.equal(await get(from + 'words-de.json'), 200);
     for (const p of ['app.js', 'util.js', 'words/de.json', '..%2Fapp.js', '..%2Fwords%2Fde.json']) assert.equal(await get(from + p), 404, p);
   } finally { await rig.close(); }
+});
+
+test('what a screen shows of files that mostly speak to a model is translated, and the rest of them is not', () => {
+  const all = pieces();
+  for (const t of ['Choose what to ask for', 'That conversation is not there any more.', 'Only a page can be opened here.', 'Send this email from {1} to {2}.', 'Alpaca could not be reached. Try again in a while.', 'Set a reminder: "{1}"']) assert.ok(all.has(t), t);
+  assert.ok(!all.has('Words in the subject.'), 'what a tool takes is for the model');
+  for (const t of all.keys()) assert.doesNotMatch(t, /^(?:FROM \w|window\.|mg-)|\b(?:find_email|read_email|send_email)\b/);
 });

@@ -2,6 +2,7 @@
 import { conn } from './util.js';
 import * as mesh from './mesh.js';
 import { startWords } from './words.js';
+import { textKeys } from './text-keys.js';
 
 const handlers = {};
 const live = {
@@ -30,6 +31,7 @@ function connect() {
 await startWords({ choice: window.atlasKeep.get('atlas-lang') || 'auto' });
 mesh.init(document.getElementById('screen-mesh'), live, { windowed: true });
 mesh.show();
+textKeys();
 connect();
 // The core sends its state at least every 5 seconds. Silence for longer means it is gone.
 setInterval(() => { if (live.connected && Date.now() - lastHeard > 12000) { setConnected(false); es.close(); connect(); } }, 3000);

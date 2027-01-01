@@ -1,29 +1,76 @@
 // Activity: the finished work, newest first, grouped by day. Counts and timings only.
-import { h, swap, api, act, num, dur, cap, kindWord, nameNode, TOKENS_HINT, plainBrain } from './util.js';
+import { h, swap, api, act, num, dur, cap, kindWord, nameNode, TOKENS_HINT, plainBrain, loadFailed, plural } from './util.js';
 import { locale } from './words.js';
 import { icon } from './icons.js';
 import { keptPath, onKept, openPicture } from './picture-keep.js';
 
-const PAGE = 25;           // rows shown at first, and added by each press of "Show more"
-let root, live, body, rows = null, error = '', timer = 0, shown = PAGE;
+const PAGE = 50;           // rows read at first, and by each press of "Show older"
+let root, live, body, rows = null, error = '', timer = 0, turn = 0;
+let info = { total: 0, days: {}, people: [] };      // how many there are in all and on each day, also of what is not read yet
+const filter = { find: '', result: '', user: '' }, els = {};
 
 export function init(el, l) {
   root = el; live = l;
   onKept(() => { if (rows) render(); });
   body = h('div', { class: 'panel flush' });
-  const refresh = h('button', { type: 'button', class: 'btn small', onclick: e => act(e.currentTarget, load) }, icon('refresh', 15), h('span', { text: 'Look again' }));
+  const refresh = h('button', { type: 'button', class: 'btn small', onclick: e => act(e.currentTarget, load) }, icon('refresh', 15), h('span', { text: 'Refresh' }));
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Activity' }),
-      h('p', { class: 'lead', text: 'What Atlas has done, newest first. Only counts and times are kept, never what was asked or answered.' }), refresh),
-    body);
+      h('p', { class: 'lead', text: 'What Atlas has done, newest first. Only counts and times stand here, never what was asked or answered.' }), refresh),
+    filters(), body);
   // A job just finished: refresh soon if this screen is showing.
   live.on('finished', () => { if (!root.hidden) { clearTimeout(timer); timer = setTimeout(load, 600); } });
 }
 
-export function show() { shown = PAGE; load(); }
+export function show() { if (!rows) render(); load(); }
 
-async function load() {
-  try { rows = await api('/api/activity?limit=200'); error = ''; } catch (e) { error = e.message; }
+/** The box to search in and the two choices. They stay the same while the list is drawn again. */
+function filters() {
+  els.find = h('input', { type: 'search', id: 'act-find', 'data-key': 'act-find', placeholder: 'Search', 'aria-label': 'Search the activity', autocomplete: 'off', spellcheck: 'false' });
+  els.find.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { filter.find = els.find.value.trim(); again(); }, 250); });
+  const choice = (to, word) => h('button', { type: 'button', class: `seg-btn${to ? '' : ' on'}`, 'aria-pressed': to ? 'false' : 'true', 'data-key': 'act-' + (to || 'all'), text: word, onclick: e => {
+    filter.result = to;
+    for (const b of els.result.children) { const on = b === e.currentTarget; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+    again();
+  } });
+  els.result = h('div', { class: 'seg-buttons', role: 'group', 'aria-label': 'Result' }, choice('', 'Everything'), choice('failed', 'Failed'));
+  els.who = h('select', { id: 'act-who', 'data-key': 'act-who', 'aria-label': 'Who', hidden: true, onchange: () => { filter.user = els.who.value; again(); } });
+  return h('div', { class: 'row wrap act-filters' }, els.find, els.result, els.who);
+}
+/** Starts again at the newest row that fits what was chosen. */
+function again() { rows = null; load(true); }
+function drawWho() {
+  const now = JSON.stringify(info.people);
+  els.who.hidden = info.people.length < 2 && !filter.user;
+  if (els.who.dataset.now === now) return;
+  els.who.dataset.now = now;
+  swap(els.who, h('option', { value: '', text: 'Everyone' }), info.people.map(p => h('option', { value: p.id, translate: 'no', text: p.name })));
+  els.who.value = filter.user;
+}
+
+const read = before => api(`/api/activity?${new URLSearchParams({ counts: '1', limit: PAGE, ...filter, ...(before ? { before } : {}) })}`);
+/** The newest rows with the older ones that were read before below them. Older ones that no longer join up, or were deleted, go. */
+export function joined(fresh, had, total) {
+  const last = fresh.at(-1), known = new Set(fresh.map(r => r.jobId));
+  if (!had?.length || !last || !had.some(r => known.has(r.jobId))) return fresh;
+  const all = [...fresh, ...had.filter(r => !known.has(r.jobId) && (r.at < last.at || (r.at === last.at && r.jobId < last.jobId)))];
+  return all.length > total ? fresh : all;
+}
+async function load(anew = false) {
+  const mine = ++turn;
+  if (anew) body.setAttribute('aria-busy', 'true');
+  try {
+    const out = await read();
+    if (mine !== turn) return;
+    rows = joined(out.rows, rows, out.total); info = out; error = '';
+  } catch (e) { if (mine !== turn) return; error = e.message; }
+  body.removeAttribute('aria-busy');
+  render();
+}
+async function older() {
+  const last = rows.at(-1), mine = ++turn, out = await read(`${last.at}:${last.jobId}`);
+  if (mine !== turn) return;
+  rows = [...rows, ...out.rows]; info = out;
   render();
 }
 
@@ -36,13 +83,15 @@ function dayOf(at) {
   if (d.toDateString() === today.toDateString()) return 'Today';
   const y = new Date(today); y.setDate(today.getDate() - 1);
   if (d.toDateString() === y.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
+  return d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }) });
 }
+const dayKey = at => { const d = new Date(Number(at)); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 function render() {
-  if (error) { swap(body, h('p', { class: 'note bad pad', text: error })); return; }
+  drawWho();
+  if (error) { swap(body, loadFailed(error, load, 'pad')); return; }
   if (!rows) { swap(body, h('p', { class: 'muted pad', text: 'Loading...' })); return; }
-  if (!rows.length) { swap(body, h('p', { class: 'empty pad', text: 'Nothing has been done yet.' })); return; }
+  if (!rows.length) { swap(body, h('p', { class: 'empty pad', role: 'status', text: filter.find || filter.result || filter.user ? 'Nothing found.' : 'Nothing has been done yet.' })); return; }
   const spaces = new Set(rows.map(r => r.space || 'dashboard'));
   const rigs = new Set(rows.map(r => r.rig).filter(Boolean));
   const showSpace = !(spaces.size === 1 && spaces.has('dashboard'));
@@ -54,7 +103,7 @@ function render() {
   // Columns: [heading, class, cell(r)]. "wide" columns fold away in a narrow window.
   const cols = [
     ['Time', 'nowrap when', r => timeOf(r.at)],
-    ['Result', 'result-cell', r => { const [w, tone, ico] = RESULT[r.result] || [r.result || '', 'grey', null]; return [h('span', { class: `result ${tone}` }, ico ? icon(ico, 12) : null, w), r.detail ? h('div', { class: 'small muted narrow-only', text: r.detail }) : null]; }],
+    ['Result', 'result-cell', r => { const [w, tone, ico] = RESULT[r.result] || [r.result || '', 'grey', null]; return [h('span', { class: `result ${tone}` }, ico ? icon(ico, 12) : null, w), r.detail ? h('div', { class: `small muted ${r.result === 'failed' ? 'why-failed' : 'narrow-only'}`, text: r.detail }) : null]; }],
     ['Who', '', r => r.who],
     showSpace ? ['Space', '', r => cap(r.space)] : null,
     ['Kind', '', r => {
@@ -74,23 +123,19 @@ function render() {
     ['Detail', 'detail wide detail-only', r => r.detail || ''],
   ].filter(Boolean);
 
-  // Rows under a heading for each day. Only the first rows are drawn until "Show more" is pressed.
-  const visible = rows.slice(0, shown);
-  const perDay = new Map();
-  for (const r of rows) perDay.set(dayOf(r.at), (perDay.get(dayOf(r.at)) || 0) + 1);
+  // Rows under a heading for each day, with how many there are of that day in all.
   const lines = [];
   let day = '';
-  for (const r of visible) {
+  for (const r of rows) {
     const d = dayOf(r.at);
     if (d !== day) {
       day = d;
-      lines.push(h('tr', { class: 'day-row' }, h('th', { colspan: cols.length, scope: 'colgroup' }, d, h('span', { class: 'day-count', text: `${perDay.get(d)} ${perDay.get(d) === 1 ? 'job' : 'jobs'}` }))));
+      lines.push(h('tr', { class: 'day-row' }, h('th', { colspan: cols.length, scope: 'colgroup' }, d, h('span', { class: 'day-count', text: plural(info.days[dayKey(r.at)] || 1, 'request') }))));
     }
     lines.push(h('tr', {}, cols.map(([, c, f]) => h('td', { class: c }, f(r)))));
   }
-  const left = rows.length - visible.length;
-  const more = h('button', { type: 'button', class: 'btn small', 'data-key': 'activity-more', text: `Show ${Math.min(PAGE, left)} more` });
-  more.addEventListener('click', () => { shown += PAGE; render(); });
+  const more = h('button', { type: 'button', class: 'btn small', 'data-key': 'activity-more', text: 'Show older' });
+  more.addEventListener('click', () => act(more, older));
 
   swap(body,
     h('p', { class: 'muted small pad-tight' }, showPlace ? '' : `Everything here ran ${[...places][0] || 'on this PC'}. `, h('span', { class: 'detail-only', text: TOKENS_HINT })),
@@ -98,6 +143,6 @@ function render() {
       h('thead', {}, h('tr', {}, cols.map(([t, c]) => h('th', { scope: 'col', class: c.replace('name-cell', '').replace('result-cell', '').replace('detail ', ''), text: t })))),
       h('tbody', {}, lines))),
     h('div', { class: 'more-row' },
-      h('span', { text: `Showing ${num(visible.length)} of ${num(rows.length)}` }),
-      left > 0 ? more : null));
+      h('span', { text: `Showing ${num(rows.length)} of ${num(info.total)}` }),
+      rows.length < info.total ? more : null));
 }

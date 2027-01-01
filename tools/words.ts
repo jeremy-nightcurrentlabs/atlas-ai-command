@@ -20,8 +20,8 @@ export type Dict = Record<string, Said>;
 
 // The core answers in English too: errors, reasons and settings. What it tells a model is not for people, so of the files that do
 // both only the titles are taken.
-const CORE = ['adapters', 'parts/adapters', 'amd', 'api', 'catalog', 'chromium', 'connector-signin', 'connectors', 'content', 'core', 'door', 'email', 'github', 'governor', 'gpu', 'guards', 'heat', 'jobs', 'link', 'own-tools', 'people', 'phones', 'pool', 'reminders', 'safety', 'sealed',
-  'split', 'startup', 'switch', 'tools/covers', 'tools/session', 'terminal', 'updates', 'workspace', 'brains/adapters', 'brains/chatgpt', 'brains/grok', 'brains/registry', 'brains/types', 'engines/fetch', 'engines/watch', 'parts/self-check', 'parts/together', 'parts/tuning', 'home/finds', 'home/page', 'home/when', 'mail/check', 'mesh/mesh', 'mesh/router',
+const CORE = ['adapters', 'parts/adapters', 'amd', 'api', 'asks', 'catalog', 'chromium', 'connector-signin', 'connectors', 'content', 'core', 'door', 'email', 'github', 'governor', 'gpu', 'guards', 'heat', 'jobs', 'link', 'own-tools', 'people', 'phones', 'pool', 'reminders', 'safety', 'sealed',
+  'split', 'startup', 'switch', 'talks', 'tools/covers', 'tools/session', 'terminal', 'updates', 'workspace', 'brains/adapters', 'brains/chatgpt', 'brains/grok', 'brains/registry', 'brains/types', 'engines/fetch', 'engines/watch', 'parts/channels', 'parts/proof', 'parts/self-check', 'parts/talks', 'parts/together', 'parts/tuning', 'home/finds', 'home/lists', 'home/page', 'home/when', 'mail/check', 'mesh/mesh', 'mesh/router',
   'mesh/scores', 'mesh/tasks', 'proof/card', 'proof/marker', 'proof/proof', 'proof/run', 'proof/strength', 'report', 'speech/speech', 'speech/talker'];
 // These tell people things on the screens, and also hold what a model is told or what Atlas writes in a chat. NOT_SHOWN takes that out.
 const MIXED = ['channels/apps', 'channels/discord', 'channels/telegram', 'answers', 'before-command', 'brains/online', 'brains/online-shared', 'flows', 'home/checkins', 'home/devices', 'home/memory', 'home/papers', 'home/pdf', 'home/routines', 'home/voice',
@@ -36,6 +36,20 @@ const NOT_SHOWN = new RegExp([String.raw`(?:^|\s)\.(?!\.)[a-z]+\b`, String.raw`^
   + 'a (?:message|group) could|listening failed|the line was|the rooms could|left a group|Discord named|Discord lets a bot)'].join('|'));
 /** Pieces of the same files that only stand in a chat, or are too general to be a text of their own ("{1} to {2}" would change what somebody wrote). */
 const NOT_THESE = new Set(JSON.parse(fs.readFileSync(at('tools/words-left-out.json'), 'utf8')) as string[]);
+/** These are mostly for a model or for a chat. Only what fits here stands on a screen: answers to a press, and what Atlas asks a yes for. */
+const PICKED: Record<string, RegExp> = {
+  'home/paper': /^(?:I need the stock symbol|That does not look like a key|Paper trading needs|That was a lot|Alpaca |I found no price|You have (?:started already|no \{|not started)|Give an amount|That (?:is too little|costs)|Up to )/,
+  'parts/code-map': /is no longer there$/,
+  'parts/email': /^(?:Save an email draft|Send (?:this email|a draft)|Mark as|Take the star|Move to|Sort: )/,
+  'parts/github': /^(?:Atlas may only read|This workspace is already connected|The project was made at|Make |Write a comment in|Merge pull request|Careful: |Send (?:the )?saved versions|Get the latest versions|Move "|Switch the branch|an address that is not set)|^It is set to look only/,
+  'parts/home': /^(?:Choose |Atlas is not in that room|That (?:is only for|is too long\.$|is not part of|conversation is|calendar)|Which (?:answer|conversation)|A ZIP code has|Type the name of a town|Paste the|Atlas needs a key|All points|I found no price|Give an amount|Search (?:with|the web)|Read the page|Look at the paper)/,
+  'parts/lists': /^(?:Change the list|put on it|take the tick|take off it)/,
+  'parts/preview': /^(?:Only web pages|This (?:file|preview)|A preview only)/,
+  'parts/reminders': /^(?:\{1\})?(?:This (?:was not|scheduled)|The brain finished|Set a reminder:|Schedule a request|Cancel the reminder|on weekdays$|once$|every weekday$|the brain had)/,
+  'tools/registry': /^(?:Choose (?:ask|once)|This tool always|That (?:is not on|is a lot|answer is not))/,
+};
+/** Code, names of styles, lists of words to listen for, and what only a model reads, in files that are for people otherwise. */
+const NEVER = /^(?:FROM \w+ |!?window\.|if \(|(?:sheet|mg-\w+) |say (?:me$|atlas )|Atlas picture\.png$|the core gave no|um uh |com org net |\(\{1\} went with this\. It is not kept, so)|\bfind_email\b/;
 const TITLES = ['own-tools', 'tools/registry', ...fs.readdirSync(at('src/core/parts')).map(f => 'parts/' + f.replace(/\.ts$/, ''))];
 
 // Attributes and settings that hold names for the program, not words for people.
@@ -137,7 +151,7 @@ function tidy(t: string): string {
 
 let classes: Set<string> | null = null;
 function forPeople(t: string, named: boolean, file: string): boolean {
-  const bare = t.replaceAll(/\{\d\}/g, ' ').trim();
+  const bare = t.replaceAll(/\{\d\}/g, ' ').trim(); if (NEVER.test(t)) return false;
   // Text with several lines is for a model or a file, apart from the messages of the desktop app.
   if (!/\p{L}{2}/u.test(bare) || t.length > 700 || t === 'use strict' || (t.includes('\n') && !file.startsWith('src/desktop'))) return false;
   if (/^(?:[/#<]|https?:|--|\.(?!\.\. )|\w+:\{|data:|atlas[. -]|npx |npm |curl |sudo )|[\w)]=(?:["{%\w/]|$)|=>|= \?|<\/?\w+|\\\w|\bVALUES\b|^(?:SELECT|INSERT|UPDATE|DELETE|ALTER|CREATE) |;$|\|\w+\||^\[\w+\]|default-src|\$\w+[ .:=]|^break case/.test(t)) return false;
@@ -168,8 +182,10 @@ export function pieces(): Map<string, string> {
   for (const f of fs.readdirSync(at('src/ui')).filter(x => x.endsWith('.js') && x !== 'words.js').sort()) add(read('src/ui/' + f));
   add(read('src/desktop/main.cjs'));
   add(read('src/desktop/edit-menu.cjs'));
+  add(read('src/desktop/window.cjs'));
   for (const f of CORE) add(read(`src/core/${f}.ts`));
   for (const f of MIXED) add(read(`src/core/${f}.ts`).filter(p => !NOT_SHOWN.test(p.text) && !NOT_THESE.has(p.text)));
+  for (const [f, shown] of Object.entries(PICKED)) add(read(`src/core/${f}.ts`).filter(p => shown.test(p.text)));
   for (const f of TITLES) add(read(`src/core/${f}.ts`, true));
   const seed = JSON.parse(fs.readFileSync(at('src/core/catalog/seed.json'), 'utf8')) as { entries: Record<string, unknown>[] };
   for (const e of seed.entries) for (const k of ['note', 'terms']) if (typeof e[k] === 'string') add([{ text: e[k], from: 'src/core/catalog/seed.json' }]);

@@ -33,7 +33,7 @@ works when they are away from home.
 2. Share this PC with each person: in the Tailscale admin page choose this machine, press
    **Share**, and send them the link. They install Tailscale on their device and accept.
    (People in your own Tailscale account, such as your own phone, can skip this.)
-3. In Atlas, open **People**, and under "How people reach this rig" choose **Through Tailscale**.
+3. In Atlas, open **People**, and under "How people reach this rig" choose **From anywhere, with the free app Tailscale**.
    Atlas finds the Tailscale address by itself and shows the link to give out.
 4. Make an invitation for each person. Send them the link and the code. They open the link in
    a browser with Tailscale switched on, type the code once, and they are in.
@@ -53,7 +53,7 @@ The app is new and not in the stores yet. What it needs and how it is built: [mo
 You can look after Atlas from your own phone. This is not an invitation: people you invite never get this page.
 
 1. On the PC, open Atlas and go to **People**. Under **Your own phone**, press **Use my home Wi-Fi**. The phone has to be on the
-   same network. To use it away from home too, choose **Through Tailscale** under "How people reach this rig" instead.
+   same network. To use it away from home too, choose **From anywhere, with the free app Tailscale** under "How people reach this rig" instead.
 2. Give the phone a name and press **Make a code for my phone**. If you set a PIN, Atlas asks for it. If Atlas says that the
    firewall of the PC keeps your phone out, press **Let Atlas through**.
 3. On the phone, type the link in the Atlas app and press **Connect**, then type the code. It works once, for ten minutes.
@@ -83,10 +83,10 @@ You can look after Atlas from your own phone. This is not an invitation: people 
 - Home networks hand out a new address now and then. The door then closes, and Atlas asks you to choose again. Your phone needs a new
   code after that. A fixed address for the PC, set in the router, prevents it.
 
-## Another private network or VPN
+## At home, or through your own VPN
 
 If you and the others already share a VPN (WireGuard, ZeroTier, a company VPN) or are all on
-the same home network, choose **Another private network** and pick the address the others can
+the same home network, choose **Only at home, or through your own VPN** and pick the address the others can
 reach. Atlas lists only the private addresses this PC really has.
 
 Things to know:
@@ -131,12 +131,12 @@ A pool is **off** until you turn it on. While it is off, Atlas contacts no other
 - Joining gives **your** PC the right to send requests **there**. For work to flow both ways,
   each owner invites the other. With three PCs, each of the three invites the other two.
 - Every PC stays in charge of itself. Its own queue decides what runs next, its owner's requests
-  come first, and its owner's switch (Open, Pause, Hold) and guest limits apply to your PC as to
+  come first, and its owner's switch (Running, Paused, Stopped) and guest limits apply to your PC as to
   any other guest.
 
 ### Linking two PCs, the easy way
 
-1. On one PC, press **Link another PC** (on the Dashboard, the Mesh screen, or People, then Pool). It can now be found for ten minutes.
+1. On one PC, press **Link another PC** (on the Dashboard, the Mesh screen, or People, then Share with other PCs). It can now be found for ten minutes.
 2. On the other PC, press the same button. It finds the first one and asks it.
 3. The first PC shows who is asking, and a number. Press **Accept** if both PCs show the same number.
 
@@ -159,14 +159,14 @@ Say the PCs are yours and Sam's.
 
 1. Both of you install Tailscale and share your PCs with each other, as described under
    "Recommended: Tailscale" above.
-2. Both of you open the door in Atlas: **Through Tailscale**. Each Atlas shows its link, which looks
+2. Both of you open the door in Atlas: **From anywhere, with the free app Tailscale**. Each Atlas shows its link, which looks
    like `http://100.64.0.2:47800/`.
 3. Sam makes an invitation for your PC and sends you his link and the code. A group of its own for
    PCs is a good idea: it lets Sam choose which brains PCs may use and how many requests a day.
-4. On your PC, turn the pool on, then add a PC: a name you choose ("Sam's PC"), Sam's link, and
+4. On your PC, turn "Share work with other PCs" on, then add a PC: a name you choose ("Sam's PC"), Sam's link, and
    the code. The code works once.
 5. Under "Where may Atlas send your work?" on the Safety screen (Your choices), choose **this PC and your home
-   network**. Tailscale addresses count as your private network. On "This PC only" the pool
+   network**. Tailscale addresses count as your private network. On "This PC only" sharing
    contacts nobody.
 6. You do the same for Sam: make an invitation, send him your link and the code, and he adds
    your PC.
@@ -176,7 +176,7 @@ on your graphics card.
 
 ### The mesh: Atlas chooses the model and the PC
 
-The PCs in your pool form a mesh. Each PC you are linked to keeps you up to date as things happen: which models it lends you,
+The PCs you linked form a mesh. Each PC you are linked to keeps you up to date as things happen: which models it lends you,
 how long its line is, and whether it is open. The **Mesh** screen shows it as a map with every queue, and
 **Open in its own window** keeps the map beside your other work.
 
@@ -202,7 +202,7 @@ speed, and for each request under way its kind, its state and the time left. The
 
 **What Automatic never does:** it never picks a brain on the internet by itself, never sends your tools or workspaces to another PC,
 never sends anything while your switch is not Open, and never sends work to a PC you switched off for that.
-Sending your requests to other PCs still has to be turned on in the Pool tab.
+Sending your requests to other PCs still has to be turned on on the "Share with other PCs" tab.
 
 **Linking both ways at once.** If the invitation was made with "link both ways" and the person who joins ticks it too, one
 code links both PCs. Both doors must be open. Otherwise, each owner invites the other as described above.
@@ -226,7 +226,7 @@ What to expect:
 - It gives **room, not speed**. The PCs take turns on every word, and each turn crosses the network. A model that fits on one PC is never split.
 - Use a network cable. The first load sends the other PC its part of the model: about a minute and a half for 10 GB on an
   ordinary (gigabit) home network, much longer on Wi-Fi. Large parts are kept there, up to 40 GB, so later loads are quicker.
-- A model of experts that can share this PC's card with its own memory does that instead ("graphics card and memory together"). That memory is much nearer than another PC.
+- A model of experts that can share this PC's card with its own memory does that instead ("graphics card and the PC's memory"). That memory is much nearer than another PC.
 - The owner of a lent card comes first. When their own work waits for the card, the loan ends at the next quiet moment. "Take it back now", Pause, Stop and a card that is too hot end it at once.
 - If a PC drops out in the middle of an answer, Atlas tries once more with the PCs that are left, and otherwise says why it cannot.
 - One card is lent to one PC at a time. A model that needs other PCs is not offered to PCs that are guests of yours.
@@ -237,7 +237,7 @@ Lend your card only to a PC you trust fully: see "Shared Model Split" in [SECURI
 ### Asking another PC to share
 
 You don't have to walk over to the other PC, or explain to its owner where the switch is. On Brains, Across PCs, or on the
-People screen, Pool tab, press **"Ask to share"** beside a linked PC and choose what you ask for:
+People screen, tab "Share with other PCs", press **"Ask to share"** beside a linked PC and choose what you ask for:
 
 - **Its graphics card**, for models that are too big for your PC alone (Shared Model Split). After a yes, that PC is ticked for you, so step 3 above is done.
 - **To take your requests**, when that PC is paused or takes no requests from others.
@@ -257,7 +257,7 @@ be lent for 1 hour, for 8 hours, or until the owner turns it off. You see the an
 - **Brains you pick.** Choose a brain "on Sam's PC" and your request is answered there. You see
   the words as they are written. Stop stops it there too.
 - **The shared queue**, if you switch on "send my own requests to a free PC". A request for one of
-  your own brains that would have to wait behind other work goes instead to a PC in the pool that
+  your own brains that would have to wait behind other work goes instead to a linked PC that
   has **the same model** and less waiting. If that PC refuses or fails before any of the answer
   has arrived, the request goes back in line on your PC. Atlas notes on each request where it ran.
 - **Requests from people you invited** are passed on in the same way only if you also switch on
@@ -267,7 +267,7 @@ be lent for 1 hour, for 8 hours, or until the owner turns it off. You see the an
 
 Your friend has the big graphics card, and the project is on your laptop. Both run Atlas:
 
-1. Link the PCs as above. On the People screen, Pool tab, at your friend's PC, turn on **"May models on this PC work on
+1. Link the PCs as above. On the People screen, tab "Share with other PCs", at your friend's PC, turn on **"May models on this PC work on
    your files?"**: for a while, or always.
 2. On the Workspace screen, open your folder and pick the brain on your friend's PC.
 3. Ask for what you want. The model thinks on your friend's PC. Your own Atlas reads and writes the files and runs the
@@ -289,14 +289,14 @@ Both PCs need this version of Atlas. Someone without Atlas can use the invite pa
 - Brains that reach the internet are never pooled. Only brains that run on the other PC itself
   are offered.
 - "The same model" means the same model file or model name on both PCs.
-- While your own switch is not Open, nothing is sent away: your requests wait, as you asked.
+- While your own switch is not at Running, nothing is sent away: your requests wait, as you asked.
 - If the other PC is paused, has reached its daily limit for you, or is not answering, Atlas says
   so in plain words and sends nothing there.
-- Your own switch and work on other PCs. When you press Pause, Hold, or "Finish, then hold", a
+- Your own switch and work on other PCs. When you press Pause, Stop, or "Finish this, then stop", a
   request the shared queue had sent to another PC is stopped there and comes back into your own
   line. It starts again on your PC from the beginning: your model never carries on from words
   another PC wrote. A request on a brain you picked yourself on another PC is left to finish, and
-  it never keeps your PC from holding. Closing Atlas stops it there; it is asked again from the
+  it never keeps your PC from stopping. Closing Atlas stops it there; it is asked again from the
   start next time.
 - **The other PC reports its own load and its own models.** The shared queue believes what it
   says, so a dishonest PC could draw your waiting requests to itself by claiming to be free and
@@ -306,7 +306,7 @@ Both PCs need this version of Atlas. Someone without Atlas can use the invite pa
   progress before the first word, two minutes without progress after it, and 30 minutes in all
   for an answer (15 for a picture). Then it is stopped there. A request the shared queue sent
   that has no words yet comes back to your PC; otherwise it fails and says why.
-- If you turn the pool off or remove a PC, requests under way there are stopped, and the other
+- If you turn sharing off or remove a PC, requests under way there are stopped, and the other
   PC is told. If you tighten "Where may Atlas send your work?" while a request is running on
   another PC, the request ends on your side at once, but the other PC is not told (your PC may
   no longer speak to it) and may finish the work for nobody.

@@ -1,13 +1,15 @@
 // Brains: the one list, where each brain has its own settings (tuning.js), adding a brain, the engines, and the idle unload setting.
-import { h, swap, api, act, toast, confirmBox, mb, bytes, BRAIN_KIND, VARIANT, friendlyName, nameNode } from './util.js';
+import { h, swap, api, act, toast, modal, confirmBox, mb, bytes, BRAIN_KIND, VARIANT, friendlyName, nameNode } from './util.js';
 import { refusal } from './page-settings.js';
 import { icon } from './icons.js';
+import { withBrowse } from './pick-model.js';
 import { planForm } from './plans.js';
 import { onlineForm } from './online.js';
 import * as tuning from './tuning.js';
 import * as adapters from './adapters.js';
 import { acrossLink } from './brains-across.js';
 import { keepLoaded } from './together.js';
+import { unloadModel } from './unload.js';
 
 let root, live;
 let els = {};
@@ -122,10 +124,10 @@ function memoryWord(b) {
 function loadedWord(b, st) {
   if (b.keyGone) return { text: 'Its key is gone', tone: 'stop' };
   const l = (st.loaded || []).find(x => x.brainId === b.id);
-  if (!l) return b.managed ? { text: 'Not loaded', tone: 'grey' } : { text: 'Runs elsewhere', tone: 'grey' };
-  if (l.state === 'busy') return { text: 'Loaded, working', tone: 'go' };
-  if (l.state === 'loading') return { text: 'Loading', tone: 'finish' };
-  return { text: 'Loaded, idle', tone: 'go' };
+  if (!l) return b.managed ? { text: 'Asleep, starts when needed', tone: 'grey' } : { text: 'Runs elsewhere', tone: 'grey' };
+  if (l.state === 'busy') return { text: 'Working', tone: 'go' };
+  if (l.state === 'loading') return { text: 'Starting', tone: 'finish' };
+  return { text: 'Ready', tone: 'go' };
 }
 
 const rows = new Map();        // brain id -> its row. A row stays the same element, so that an open list or a typed word in it is not lost.
@@ -141,30 +143,81 @@ function newRow(id) {
 function removeButton(b) {
   const rm = h('button', { type: 'button', class: 'btn small ghost brain-remove', 'data-key': 'rm-' + b.id, 'aria-label': `Remove ${b.name}` }, icon('remove', 14), h('span', { text: 'Remove' }));
   rm.addEventListener('click', async () => {
-    if (!(await confirmBox(`Remove ${b.name}?`, 'Atlas will forget this brain, and nobody can use it until you add it again. If it is loaded it is unloaded now. No files are deleted from this PC.', 'Remove it'))) return;
-    act(rm, async () => { await api(`/api/brains/${encodeURIComponent(b.id)}`, { method: 'DELETE' }); toast(`Removed ${b.name}.`); });
+    const own = b.managed ? await act(rm, async () => (await api(`/api/brains/${encodeURIComponent(b.id)}/files`)).bytes) : 0;
+    if (own === undefined) return;
+    const say = await removeBox(b, own);
+    if (say) act(rm, async () => {
+      const out = await api(`/api/brains/${encodeURIComponent(b.id)}${say === 'files' ? '?files=delete' : ''}`, { method: 'DELETE' });
+      if (out.left) toast(`Removed ${b.name}, but its file could not be deleted. You can delete it on the Models screen, under Downloads.`, true);
+      else toast(out.freedBytes ? `Removed ${b.name}. ${bytes(out.freedBytes)} is free again.` : `Removed ${b.name}.`);
+    });
   });
   return rm;
 }
+
+/** Asks before a brain is removed. Its file goes too only when that is ticked, and the tick is there only for a file Atlas downloaded and nothing else uses. */
+function removeBox(b, own) {
+  return modal(done => {
+    const too = h('input', { type: 'checkbox', id: 'rm-files', 'data-key': 'rm-files' });
+    return [
+      h('h2', { id: 'dialog-title', text: `Remove ${b.name}?` }),
+      h('p', { text: `Atlas will forget this brain, and nobody can use it until you add it again. If it is loaded it is unloaded now.${own ? '' : ' No files are deleted from this PC.'}` }),
+      own ? h('label', { class: 'check-line', for: 'rm-files' }, too, h('span', {}, `Also delete the file (${bytes(own)})`, h('span', { class: 'check-sub', text: 'Without this tick the file stays. You can add it again or delete it on the Models screen.' }))) : null,
+      h('div', { class: 'row end' },
+        h('button', { type: 'button', class: 'btn', onclick: () => done(''), text: 'Cancel' }),
+        h('button', { type: 'button', class: 'btn danger', 'data-key': 'rm-go', onclick: () => done(too.checked ? 'files' : 'only'), text: 'Remove it' })),
+    ];
+  });
+}
+
+function renameButton(b) {
+  const btn = h('button', { type: 'button', class: 'btn small ghost brain-rename', 'data-key': 'name-' + b.id, title: 'Rename', 'aria-label': `Rename ${b.name}` }, icon('pencil', 14));
+  btn.addEventListener('click', async () => {
+    const name = await modal(done => {
+      const input = h('input', { type: 'text', id: 'brain-new-name', 'data-key': 'brain-new-name', value: b.name, maxlength: 80, autocomplete: 'off' });
+      const err = h('p', { class: 'pin-error', role: 'alert', hidden: true }), go = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'brain-rename-go', text: 'Save the name' });
+      return h('form', { onsubmit: async e => {
+        e.preventDefault();
+        const to = input.value.trim();
+        if (!to) { err.textContent = 'Type a name first.'; err.hidden = false; return; }
+        if (to === b.name) { done(''); return; }
+        go.disabled = true; done.busy(true);
+        try { await api(`/api/brains/${encodeURIComponent(b.id)}`, { method: 'PATCH', body: { name: to }, pinFor: `rename ${b.name} to ${to}` }); done(to); return; }
+        catch (x) { if (x.cancelled) { done(''); return; } err.textContent = x.message; err.hidden = false; done.busy(false, x.message); }
+        go.disabled = false;
+      } }, h('h2', { id: 'dialog-title', text: `Rename ${b.name}` }),
+      h('div', { class: 'field' }, h('label', { for: 'brain-new-name', text: 'New name' }), input), err,
+      h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(''), text: 'Cancel' }), go));
+    }, { calm: true });
+    if (name) { toast(`Saved: it is now called ${name}.`); const st = await api('/api/state').catch(() => null); if (st) { live.state = st; live.emit('state', st); } }
+  });
+  return btn;
+}
+
+/** "Try it" opens that screen with this brain chosen. One that only writes down speech has nothing to try there. */
+const canTry = b => !b.keyGone && (b.caps?.text || b.caps?.image || b.caps?.video);
 
 function drawRow(r, b, st) {
   const lw = loadedWord(b, st), tune = tuning.of(b.id), kept = (st.loaded || []).some(x => x.brainId === b.id && x.kept);
   // Something that needs the owner is not left folded away, unless the owner folds it.
   const open = !!tune && (opened.get(b.id) ?? !!tune.problem);
-  const seen = JSON.stringify([b.name, b.kind, b.where, b.company, b.caps, b.needMb, b.measured, b.sharesFromMb, b.resume, lw, kept, open, tuning.stamp(b.id)]);
+  const seen = JSON.stringify([b.name, b.kind, b.where, b.company, b.caps, b.needMb, b.measured, b.sharesFromMb, b.fileBytes, b.resume, lw, kept, open, tuning.stamp(b.id)]);
   if (r.seen === seen) return;
   r.seen = seen;
   const set = tune ? h('button', { type: 'button', class: 'btn small ghost brain-set', 'data-key': 'set-' + b.id, 'aria-expanded': open ? 'true' : 'false', 'aria-controls': r.fold.id, 'aria-label': `Settings: ${b.name}` },
     icon('sliders', 15), h('span', { text: 'Settings' })) : null;
   set?.addEventListener('click', () => { opened.set(b.id, !open); drawRow(r, b, live.state); });
+  const loaded = (st.loaded || []).some(x => x.brainId === b.id);
+  const off = loaded ? h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'unload-' + b.id, 'aria-label': `Unload ${b.name}` }, icon('unload', 14), h('span', { text: 'Unload' })) : null;
+  off?.addEventListener('click', () => unloadModel(off, b.id, b.name));
   swap(r.head,
     h('span', { class: 'kind-ico', 'aria-hidden': 'true' }, kindIcon(b)),
     h('div', { class: 'brain-words' },
-      h('div', { class: 'brain-name' }, h('span', { class: 'strong' }, nameNode(b.name)), tuning.pills(b.id), kept ? h('span', { class: 'pill grey', text: 'Kept loaded' }) : null),
-      h('div', { class: 'brain-what' }, h('span', { text: canDo(b) }), h('span', { text: b.online && b.company ? `Online, at ${b.company}` : cap1(b.where || '') })),
+      h('div', { class: 'brain-name' }, h('span', { class: 'strong' }, nameNode(b.name)), renameButton(b), tuning.pills(b.id), kept ? h('span', { class: 'pill grey', text: 'Kept loaded' }) : null),
+      h('div', { class: 'brain-what' }, h('span', { text: canDo(b) }), h('span', { text: b.online && b.company ? `Online, at ${b.company}` : cap1(b.where || '') }), b.fileBytes ? h('span', { text: `${bytes(b.fileBytes)} on disk` }) : null),
       h('div', { class: 'brain-what detail-only' }, h('span', { text: BRAIN_KIND[b.kind] || b.kind }), h('span', { text: `Memory it needs: ${memoryWord(b)}` }), b.resume ? h('span', { text: `On pause: ${b.resume}` }) : null)),
     h('span', { class: `pill ${lw.tone} brain-now`, text: lw.text }),
-    h('div', { class: 'brain-acts' }, set, removeButton(b)));
+    h('div', { class: 'brain-acts' }, off, canTry(b) ? h('a', { class: 'btn small ghost', href: '#/try/' + b.id, 'data-key': 'try-' + b.id, 'aria-label': `Try it: ${b.name}` }, icon('try', 14), h('span', { text: 'Try it' })) : null, set, removeButton(b)));
   r.fold.hidden = !open;
   if (!open) { swap(r.fold); r.drawn = ''; return; }
   const drawn = tuning.stamp(b.id);
@@ -207,8 +260,8 @@ function poolList(lent) {
   if (!lent.length && !down.length) return null;
   const pcs = [...new Set(lent.map(b => b.pool.peerName))];
   return h('div', { class: 'panel pool-brains-panel', id: 'brains-pool' },
-    h('div', { class: 'panel-head' }, h('h2', { text: 'On other PCs in your pool' }), h('a', { class: 'linkish', href: '#/people/pool', 'data-key': 'brains-to-pool', text: 'Open the Pool tab' })),
-    h('p', { class: 'question-sub', text: 'These brains are lent to you by other PCs. They take no room on this PC\'s graphics card. To stop using a PC, remove it on the Pool tab.' }),
+    h('div', { class: 'panel-head' }, h('h2', { text: 'On your linked PCs' }), h('a', { class: 'linkish', href: '#/people/pool', 'data-key': 'brains-to-pool', text: 'Open "Share with other PCs"' })),
+    h('p', { class: 'question-sub', text: 'These brains are lent to you by other PCs. They take no room on this PC\'s graphics card. To stop using a PC, remove it under "Share with other PCs".' }),
     pcs.map(pc => h('div', { class: 'pool-brains-pc' },
       h('h3', { class: 'people-sub' }, icon('server', 16), h('span', { text: pc })),
       h('p', { class: 'row-sub', text: `Runs on ${pc}. That PC's owner could see what you ask.` }),
@@ -227,8 +280,8 @@ const cap1 = t => (t ? t.charAt(0).toUpperCase() + t.slice(1) : '');
 
 const MODES = [
   { key: 'store', ico: 'store', label: 'Models already on this PC', sub: 'Models another program downloaded earlier. Atlas runs them itself, so that program does not need to be running.' },
-  { key: 'ollama', ico: 'server', label: 'A model server on this PC or your network', sub: 'A program that keeps its own models and lists them at its address. Atlas sends work to it.' },
-  { key: 'openai', ico: 'plug', label: 'Another model server', sub: 'Any program that offers the common /v1 address, on this PC or your network.' },
+  { key: 'ollama', ico: 'server', label: 'Ollama', sub: 'The program Ollama, on this PC or your network. It runs its own models, and Atlas sends work to it.' },
+  { key: 'openai', ico: 'plug', label: 'LM Studio or a similar program', sub: 'Any program that runs models and gives an address ending in /v1, on this PC or your network.' },
   { key: 'online', ico: 'connectors', label: 'A model on the internet', sub: 'Claude, GPT, Gemini, Grok and many others, with a key of your own. What you ask it is sent to that company.' },
   { key: 'chatgpt', ico: 'lock', label: 'Your ChatGPT plan', sub: 'Sign in with ChatGPT and use your own plan. What you ask it is sent to OpenAI.' },
   { key: 'grok', ico: 'lock', label: 'Your Grok plan', sub: 'Sign in with Grok and use your own subscription. What you ask it is sent to xAI.' },
@@ -263,9 +316,9 @@ async function run(btn, fn) {
   if (addRefused) renderAdd();
 }
 
-function field(id, label, input, hint) {
+function field(id, label, input, hint, browse = false) {
   input.id = id;
-  return h('div', { class: 'field' }, h('label', { for: id, text: label }), input, hint ? h('span', { class: 'hint', text: hint }) : null);
+  return h('div', { class: 'field' }, h('label', { for: id, text: label }), browse ? withBrowse(input) : input, hint ? h('span', { class: 'hint', text: hint }) : null);
 }
 
 function pickList(mode, items, toOption) {
@@ -332,7 +385,7 @@ function buildForm(mode) {
       addBrain(addBtn, name.value, 'builtin-text', { modelPath: it.modelPath, ctx: 8192, thinking: false });
     } },
       h('div', { class: 'field' }, h('label', { for: 'store-pick', text: 'Models found on this PC' }), sel || h('span'),
-        h('button', { type: 'button', class: 'btn small', 'data-key': 'store-again', onclick: () => discover('store') }, icon('refresh', 13), h('span', { text: 'Look again' }))),
+        h('button', { type: 'button', class: 'btn small', 'data-key': 'store-again', onclick: () => discover('store') }, icon('refresh', 13), h('span', { text: 'Refresh' }))),
       field('store-name', 'Name', name), idLine, h('div', { class: 'row end' }, addBtn));
   }
 
@@ -380,7 +433,7 @@ function buildForm(mode) {
       addBrain(addBtn, name.value || friendlyName(pathOf(path)), 'builtin-text', { modelPath: pathOf(path), ctx: 8192 });
     } },
       h('div', { class: 'field' }, h('label', { for: 'file-kind', text: 'What kind of model' }), kindSel),
-      field('file-path', 'Where the model file is', path, 'The full path to a model file (.gguf, the usual format for downloaded text models), for example C:\\Models\\qwen.gguf'),
+      field('file-path', 'Where the model file is', path, 'The full path to a model file (.gguf, the usual format for downloaded text models), for example C:\\Models\\qwen.gguf', true),
       field('file-name', 'Name', name), h('div', { class: 'row end' }, addBtn));
   }
   const dm = h('input', { type: 'text', placeholder: 'C:\\Models\\picture-model.gguf' });
@@ -393,9 +446,9 @@ function buildForm(mode) {
       { diffusionModel: pathOf(dm), llm: pathOf(llm), vae: pathOf(vae), steps: 8, cfg: 1 });
   } },
     h('div', { class: 'field' }, h('label', { for: 'file-kind', text: 'What kind of model' }), kindSel),
-    field('file-dm', 'Picture model file', dm),
-    field('file-llm', 'Text encoder file', llm, 'The file that helps the picture model understand your words.'),
-    field('file-vae', 'Picture finisher file (VAE)', vae, 'The small file that turns the result into a picture.'),
+    field('file-dm', 'Picture model file', dm, null, true),
+    field('file-llm', 'Text encoder file', llm, 'The file that helps the picture model understand your words.', true),
+    field('file-vae', 'Picture finisher file (VAE)', vae, 'The small file that turns the result into a picture.', true),
     field('file-name', 'Name', name), h('div', { class: 'row end' }, addBtn));
 }
 
@@ -441,9 +494,9 @@ function renderSettings(st) {
       act(save, async () => {
         const out = await api('/api/settings', { method: 'POST', body: { idleUnloadMs: Math.round(v * 60000) } });
         if (live.state) live.state.settings = out;
-        toast(v === 0 ? 'Models will stay loaded until you unload them.' : `Saved. Unused models are unloaded after ${v} minutes.`);
+        toast(v === 0 ? 'Models will stay ready until you unload them.' : `Saved. Unused models are unloaded after ${v} minutes.`);
       });
     } },
-      h('label', { for: 'idle-min', text: 'Unload a model nobody has used for' }), input, h('span', { text: 'minutes' }), save),
-    h('p', { class: 'hint', text: '0 means never. Unloading frees graphics memory for other programs.' })));
+      h('label', { for: 'idle-min', text: 'Free the graphics card after a pause of' }), input, h('span', { text: 'minutes' }), save),
+    h('p', { class: 'hint', text: '0 means never. The model starts again when it is needed.' })));
 }

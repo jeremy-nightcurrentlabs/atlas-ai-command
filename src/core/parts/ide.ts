@@ -56,7 +56,7 @@ export const part: Part = {
     /** How the tests of a workspace can be run, or why not, in words for a person. */
     const ready = (id: string): { can: boolean; command?: string; why?: string; need?: 'changes' | 'commands' | 'tools' | 'tests' | 'packages' } => {
       const w = ws.get(id);
-      if (!w.write) return { can: false, need: 'changes', why: 'This workspace is look only. Tests are programs, and they can only run where changes are allowed.' };
+      if (!w.write) return { can: false, need: 'changes', why: 'Atlas may only read here. Tests are programs, and they can only run where changes are allowed.' };
       const c = core.parts.checks.project(id).checks.find((x: { what: string }) => x.what === 'tests');
       if (!c) return { can: false, need: 'tests', why: 'Atlas found no tests in this project. Tests are small programs that check whether the code still does what it should.' };
       if (c.needs) return { can: false, need: 'packages', why: `The packages this project needs are not installed yet, so its tests cannot run. They are usually installed with "${/run "([^"]+)"/.exec(c.needs)?.[1] ?? 'npm install'}".` };

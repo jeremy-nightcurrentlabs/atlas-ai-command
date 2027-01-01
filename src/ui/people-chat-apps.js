@@ -102,15 +102,15 @@ function token(a, app) {
 }
 
 function people(a, app) {
-  const free = view.people, sel = h('select', { id: `ca-who-${a.id}`, 'data-key': `ca-who-${a.id}`, 'aria-label': 'Who to link' }, free.map(p => h('option', { value: p.id, selected: p.id === (picked[a.id] ?? 'owner'), text: p.owner ? `${p.name} (you)` : p.name })));
+  const free = view.people, sel = h('select', { id: `ca-who-${a.id}`, 'data-key': `ca-who-${a.id}`, 'aria-label': 'Who to connect' }, free.map(p => h('option', { value: p.id, selected: p.id === (picked[a.id] ?? 'owner'), text: p.owner ? `${p.name} (you)` : p.name })));
   sel.addEventListener('change', () => { picked[a.id] = sel.value; });
-  const make = h('button', { type: 'button', class: 'btn', 'data-key': `ca-code-${a.id}`, disabled: a.state !== 'on' }, icon('plus', 15), h('span', { text: 'Link somebody' }));
+  const make = h('button', { type: 'button', class: 'btn', 'data-key': `ca-code-${a.id}`, disabled: a.state !== 'on' }, icon('plus', 15), h('span', { text: 'Connect somebody' }));
   make.addEventListener('click', () => act(make, async () => { const r = await send(a.id, '/code', { userId: sel.value }); view = r; code[a.id] = r.code; render(); watch(); }));
   const c = code[a.id]; if (c && (c.until < Date.now() || !a.waiting.some(w => w.person === c.userId))) delete code[a.id];
   const now = code[a.id];
   return h('div', {}, h('h3', { class: 'people-sub', text: 'Who may write to it' }),
     a.linked.length ? h('ul', { class: 'people-invites' }, a.linked.map(l => h('li', {}, h('span', { class: 'grow' }, h('span', { class: 'strong', text: l.owner ? `${l.name} (you)` : l.name }), h('span', { class: 'row-sub detail-only', text: ` Number ${l.handle}` })), unlink(a, app, l))))
-      : h('p', { class: 'question-sub', text: 'Nobody is linked yet, so Atlas answers nobody there.' }),
+      : h('p', { class: 'question-sub', text: 'Nobody is connected yet, so Atlas answers nobody there.' }),
     now ? h('div', { class: 'people-fresh chat-app-code' },
       h('p', { text: `${now.name} sends this code to ${a.bot || 'the bot'} in a private chat on ${app.name}, before ${new Date(now.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. It works once.` }),
       h('div', { class: 'people-code-row' }, h('span', { class: 'people-code', tabindex: '0', text: now.code }), h('button', { type: 'button', class: 'btn', 'data-key': `ca-copy-${a.id}`, onclick: () => copyText(now.code, 'The code') }, icon('copy', 16), h('span', { text: 'Copy' }))),
@@ -120,7 +120,7 @@ function people(a, app) {
     a.rooms ? h('p', { class: 'question-sub', text: `Atlas knows ${plural(a.rooms, 'chat')} there. What works in each one is set below, under "Rooms and voice".` }) : null);
 }
 const unlink = (a, app, l) => {
-  const b = h('button', { type: 'button', class: 'btn small ghost', 'data-key': `ca-unlink-${a.id}-${l.handle}`, 'aria-label': `Unlink ${l.name}`, text: 'Unlink' });
-  b.addEventListener('click', async () => { if (await confirmBox(`Unlink ${l.name}?`, `Atlas then no longer answers them on ${app.name}.`, 'Unlink')) act(b, async () => { view = await send(a.id, '/unlink', { handle: l.handle }); toast('Unlinked.'); render(); again(); }); });
+  const b = h('button', { type: 'button', class: 'btn small ghost', 'data-key': `ca-unlink-${a.id}-${l.handle}`, 'aria-label': `Disconnect ${l.name}`, text: 'Disconnect' });
+  b.addEventListener('click', async () => { if (await confirmBox(`Disconnect ${l.name}?`, `Atlas then no longer answers them on ${app.name}.`, 'Disconnect')) act(b, async () => { view = await send(a.id, '/unlink', { handle: l.handle }); toast('Disconnected.'); render(); again(); }); });
   return b;
 };

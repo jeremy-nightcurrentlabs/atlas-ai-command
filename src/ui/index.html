@@ -63,7 +63,7 @@
         <button id="padlock" class="topsign" type="button" hidden></button>
         <button type="button" id="look-toggle" class="side-btn" popovertarget="look" aria-expanded="false"><span>Display</span></button>
         <a id="lamp" class="lamp" href="#/" data-state="off">
-          <span class="lamp-label">Owner switch</span>
+          <span class="lamp-label">Atlas</span>
           <span class="lamp-now"><span id="lamp-glyph" class="lamp-glyph"></span><span id="lamp-word" class="lamp-word">Connecting</span></span>
         </a>
       </div>
@@ -79,7 +79,9 @@
       <div id="setup-banner" class="setup-banner" hidden></div>
       <div id="offline" class="offline-banner" role="alert" hidden>
         <span id="offline-icon" class="offline-icon"></span>
-        <span><strong>Atlas is not answering.</strong> What you see may be out of date. Trying again...</span>
+        <span id="offline-trying"><strong>Atlas is not answering.</strong> What you see may be out of date. Trying again...</span>
+        <span id="offline-stopped" hidden><strong>Atlas has stopped.</strong> It could not start again by itself.</span>
+        <button type="button" class="btn small" id="offline-again" hidden>Start Atlas again</button>
       </div>
       <section id="screen-dashboard" aria-label="Dashboard"></section>
       <section id="screen-home" aria-label="Home assistant" hidden></section>

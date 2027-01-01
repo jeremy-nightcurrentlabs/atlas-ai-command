@@ -20,6 +20,7 @@ export type ChatMessage = { role: 'system' | 'user' | 'assistant' | 'tool'; cont
   papers?: Paper[];             // files with words that the person gave with this turn, on their way in. Never kept: the turn gets a key
   paper?: string;               // that key. The words are in memory only (home/papers.ts)
   theirs?: boolean;             // a file or a picture came with this conversation: what it says was written by others, so the answer counts as one that has read words of strangers
+  read?: string;                // an earlier answer that read pages or files: its number. What it read is in memory only (readings.ts)
   thought?: string;             // what the model thought before this turn, for the built-in engine only: a model that is made to think goes on from it (see thoughts in toolbox.ts)
   own?: boolean };              // Atlas wrote it itself, about the tools of this PC: it says nothing to a brain elsewhere that has none of them
 export type ToolSpec = { name: string; description: string; parameters: unknown };
@@ -123,7 +124,7 @@ export const cloudName = (model: string): boolean => /(?:^|[-:])cloud$/.test(mod
 export const refusalsRemoved = (b: Brain): boolean => { const c = b.row.config ?? {}; return /abliterat|uncensor|heretic|derestrict/i.test([b.row.name, c.source, c.modelPath, c.model].filter(v => typeof v === 'string').join(' ')); };
 
 export function placeLabel(p: Place): string {
-  return p === 'this-pc' ? 'on this PC' : p === 'network' ? 'on your network' : p === 'pool' ? 'on another PC in your pool' : 'cloud';
+  return p === 'this-pc' ? 'on this PC' : p === 'network' ? 'on your network' : p === 'pool' ? 'on a linked PC' : 'cloud';
 }
 
 /**

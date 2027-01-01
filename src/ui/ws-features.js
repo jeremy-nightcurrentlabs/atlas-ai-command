@@ -2,7 +2,7 @@
 // o: what is going on in the Workspace and what can be opened there. workspace.js gives it, so nothing here knows how it is drawn.
 import { addTip } from './tips.js';
 
-const LOOK_ONLY = 'Atlas may only look in this folder. Press "Change" at the top to allow more.';
+const LOOK_ONLY = 'Atlas may only read here. To let it build here, press Permissions at the top.';
 const LONG_ASK = 160, LONG_ANSWER = 2500;
 
 /** What the conversation says about the moment. turns: as workspace.js keeps them. */
@@ -35,10 +35,10 @@ export function workspaceFeatures(o, tell = addTip) {
     cannot: () => mayChange() || (o.page() ? '' : 'Open a page of your project first, such as index.html.'), fits: () => o.pageOpen(), run: o.point });
   add({ id: 'ws-notes', icon: 'pencil', title: 'Tell Atlas the rules once', text: 'Write down what always counts in this project. Atlas reads it before every task.', button: 'Write notes',
     on: o.notes, cannot: mayChange, fits: () => at().asked >= 4, run: o.openNotes });
-  add({ id: 'ws-wide', icon: 'display', title: 'More room for long answers', text: 'Ask Atlas takes the place of the open file, and one press brings the file back.', button: 'Make it bigger',
+  add({ id: 'ws-wide', icon: 'display', title: 'More room for long answers', text: 'Ask Atlas takes the place of the open file, and one press brings the file back.', button: 'Make wider',
     on: o.wide, fits: () => at().longAnswer && o.roomy(), run: o.widen });
 
-  add({ id: 'ws-team', more: true, icon: 'people', title: 'Who does what', text: 'Give planning, building and checking each to a model of its own.', button: 'Choose', cannot: mayChange, run: o.team });
+  add({ id: 'ws-team', more: true, icon: 'people', title: 'Which model does what', text: 'Give planning, building and checking each to a model of its own.', button: 'Choose', cannot: mayChange, run: o.team });
   add({ id: 'ws-free', more: true, icon: 'unlock', title: 'Let Atlas work without asking each time', text: 'It then changes files and runs commands in this folder by itself. You read first what that means.', button: 'Read and choose', on: o.free, run: o.mode });
   add({ id: 'ws-tests', more: true, icon: 'proof', title: 'Run the tests of your project', text: 'See what fails, and have Atlas repair it.', button: 'Run tests', run: o.tests });
   add({ id: 'ws-commands', more: true, icon: 'terminal', title: 'Type commands yourself', text: 'A place for commands under the open file.', button: 'Open it', run: o.terminal });

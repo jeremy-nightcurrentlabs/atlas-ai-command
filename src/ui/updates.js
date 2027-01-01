@@ -117,7 +117,7 @@ async function open(look = false) {
       h('div', { class: 'row end' },
         v.found ? h('a', { class: 'btn ghost', href: v.page, target: '_blank', rel: 'noopener noreferrer', text: 'Releases page' }) : null,
         v.doing === 'Downloading' ? btn('update-stop', 'Stop', () => send('/stop')) : null,
-        !v.doing && !v.found ? btn('update-again', v.lookedAt || v.problem ? 'Look again' : 'Look now', () => send('/look'), 'btn primary') : null,
+        !v.doing && !v.found ? btn('update-again', v.lookedAt || v.problem ? 'Refresh' : 'Look now', () => send('/look'), 'btn primary') : null,
         !v.doing && v.found && v.megabytes && (can || server) && !v.ready ? btn('update-get', `Download (${gb(v)})`, () => send('/download'), 'btn primary') : null,
         !v.doing && v.found && v.ready && can ? btn('update-install', 'Install and restart', () => send('/install'), 'btn primary') : null));
   }

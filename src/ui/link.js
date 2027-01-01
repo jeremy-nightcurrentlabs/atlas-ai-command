@@ -150,9 +150,9 @@ function looking() {
   if (ready.length) return [title('Which PC?'), list, byAddress(), h('div', { class: 'row end' }, close('Cancel'))];
   return [title('Now press it on the other PC'),
     h('p', { text: 'Open Atlas on the other PC and press "Link another PC" there too. This PC then shows you who asks, and you press Accept.' }),
-    view.open ? working(`${view.name} can be found for ${minutes()}. Waiting for the other PC...`) : h('p', { class: 'note' }, icon('info', 18), h('span', { text: 'The time is up, so this PC can no longer be found. Press "Look again" when the other PC is ready.' })),
+    view.open ? working(`${view.name} can be found for ${minutes()}. Waiting for the other PC...`) : h('p', { class: 'note' }, icon('info', 18), h('span', { text: 'The time is up, so this PC can no longer be found. Press "Refresh" when the other PC is ready.' })),
     list, wall(), byAddress(),
-    h('div', { class: 'row end' }, close('Cancel'), button('link-look', '', 'refresh', 'Look again', () => look()))];
+    h('div', { class: 'row end' }, close('Cancel'), button('link-look', '', 'refresh', 'Refresh', () => look()))];
 }
 const minutes = () => plural(Math.max(1, Math.ceil((view.until - Date.now()) / 60_000)), 'more minute');
 

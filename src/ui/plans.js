@@ -72,12 +72,12 @@ function welcome() {
 export function planForm(kind, { live, run, redraw }) {
   const w = WHO[kind], m = mem[kind], s = m.status;
   if (!s && !m.loading && !m.error) look(kind, redraw);
-  const again = h('button', { type: 'button', class: 'btn small', 'data-key': `${kind}-again`, onclick: () => { m.status = null; m.error = ''; look(kind, redraw); redraw(); } }, icon('refresh', 13), h('span', { text: 'Look again' }));
+  const again = h('button', { type: 'button', class: 'btn small', 'data-key': `${kind}-again`, onclick: () => { m.status = null; m.error = ''; look(kind, redraw); redraw(); } }, icon('refresh', 13), h('span', { text: 'Refresh' }));
   if (m.error) return h('div', { class: 'stack' }, h('p', { class: 'note bad', text: m.error }), h('div', {}, again));
   if (!s) return h('div', {}, h('p', { class: 'muted', text: `Looking whether you are signed in with ${w.product}...` }));
   if (s.state === 'missing') return h('div', { class: 'stack' }, say('warn', 'info', h('div', { class: 'strong', text: 'First install Grok Build, xAI\'s own program.' }),
-    line('xAI lets other programs use a Grok subscription through it. In PowerShell on Windows, paste:'), command('grok-copy-win', GROK_INSTALL), line('On Linux or macOS, in a terminal:'), command('grok-copy-unix', GROK_INSTALL_UNIX), line('You need not sign in there. Come back here and press Look again.')), h('div', {}, again));
-  if (s.state === 'unknown') return h('div', { class: 'stack' }, say('warn', 'info', h('div', { text: 'Grok Build did not answer. Type "grok update" in a terminal, then press Look again.' })), h('div', {}, again));
+    line('xAI lets other programs use a Grok subscription through it. In PowerShell on Windows, paste:'), command('grok-copy-win', GROK_INSTALL), line('On Linux or macOS, in a terminal:'), command('grok-copy-unix', GROK_INSTALL_UNIX), line('You need not sign in there. Come back here and press Refresh.')), h('div', {}, again));
+  if (s.state === 'unknown') return h('div', { class: 'stack' }, say('warn', 'info', h('div', { text: 'Grok Build did not answer. Type "grok update" in a terminal, then press Refresh.' })), h('div', {}, again));
   if (!s.allowed) return h('div', { class: 'stack' }, need('internet', `${w.product} works on the internet, and your safety setting does not allow that yet.`, { then: () => { m.status = null; m.error = ''; look(kind, redraw); redraw(); } }), h('div', {}, again));
   if (s.signingIn || !ready(kind, s)) return signIn(kind, redraw);
 

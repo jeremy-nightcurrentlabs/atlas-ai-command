@@ -4,6 +4,7 @@
 // the choices themselves (settings.js); what is refused to other people stands under People. The first says how things stand and leads to the others. They share one picture of the core, read here.
 // A title and a state are always in sight; the explanation is one press away ("Show more").
 import { h, s, swap, api, act, toast, notice, confirmBox, modal, pinField, keepTicket, forgetTicket, isUnlocked, lockNow, when, plural, cap } from './util.js';
+import { deleteAll, setKeep } from './talks.js';
 import { icon } from './icons.js';
 import { remember, loadGuards, guardGroups, fixedPanel, inLine } from './guards.js';
 import { loadContent, contentPanels } from './content.js';
@@ -25,7 +26,7 @@ export const WIDER = {
 const WHERE = { pc: 'on this PC', home: 'on your home network', internet: 'on the internet', unknown: 'somewhere Atlas could not work out' };
 const SIGN = { good: ['check', 'go', 'Good'], attention: ['warn', 'pause', 'Needs attention'], info: ['info', 'info', 'For your information'] };
 
-const ALL = ['glance', 'checks', 'reach', 'pin', 'start', 'modelDownloads', 'gitRemote', 'connectors', 'updates', 'guards', 'fixed', 'content', 'stricter', 'keep', 'tidy', 'changes'];
+const ALL = ['glance', 'checks', 'reach', 'pin', 'start', 'modelDownloads', 'gitRemote', 'connectors', 'updates', 'guards', 'fixed', 'content', 'stricter', 'keep', 'talks', 'tidy', 'changes'];
 const head = (title, lead) => h('div', { class: 'page-head' }, h('h1', { text: title }), h('p', { class: 'lead', text: lead }));
 const panel = (key, cls = 'panel') => (els[key] = h('div', { class: cls, id: 'safety-' + key }));
 
@@ -58,11 +59,11 @@ export { tab, panel, loadStart };
 export const safeguards = tab('Safeguards', 'What models may not do without you.', () => [
   h('p', { class: 'safety-intro', text: 'Is one in your way? Turn it off for a while, or until you put it back. Atlas first says what could go wrong. Unless it says otherwise, this counts only for your own work on this PC, never for people you invited.' }),
   els.guards = h('div', { class: 'safety-two', id: 'safety-guards' }), panel('fixed', 'panel safety-next')], loadGuardList);
-export const others = tab('Other people', 'What this PC refuses to make for them.', () => [
+export const others = tab('What others may not ask', 'What this PC refuses to make for them.', () => [
   h('p', { class: 'safety-intro', text: 'This is for requests from other people, other PCs and chat rooms. Who asks is told that this PC does not permit it. Your PC decides, so they cannot switch it off.' }),
   h('div', { class: 'safety-two' }, panel('content'), panel('stricter'))], loadGuardList);
 export const cleanup = tab('Clean up', 'What Atlas keeps on this PC, and how to delete it.', () => [
-  h('div', { class: 'panel choice-rows' }, panel('keep', ''), panel('tidy', '')), panel('changes', 'panel safety-next detail-only')]);
+  h('div', { class: 'panel choice-rows' }, panel('talks', ''), panel('keep', ''), panel('tidy', '')), panel('changes', 'panel safety-next detail-only')]);
 
 // ---------------- safeguards that can be lifted ----------------
 
@@ -130,7 +131,7 @@ export function verdictWords(v) {
       : door ? 'Sharing is on: people you invited can reach Atlas.'
       : chat ? 'Chat is on: Atlas answers in your chat rooms.'
       : '';
-    const sub = pool ? (first ? first + ' The pool is on: Atlas may send requests to other PCs in your pool.' : 'The pool is on: Atlas may send requests to other PCs in your pool.')
+    const sub = pool ? (first ? first + ' Atlas may also send requests to your linked PCs.' : 'Atlas may also send requests to your linked PCs.')
       : first || 'Every check is good. There is nothing you need to do.';
     return { state: 'good', line: 'Atlas is protected', sub };
   }
@@ -147,7 +148,7 @@ function render() {
   swap(els.verdict, h('div', { class: `panel verdict ${w.state === 'good' ? 'go' : 'pause'}`, role: 'status' },
     seal(w.state),
     h('div', { class: 'grow' }, h('h2', { class: 'verdict-line', text: w.line }), h('p', { class: 'verdict-sub', text: w.sub }))));
-  renderGlance(); renderChecks(); renderGuards(); renderContent(); renderReach(); renderPin(); renderStart(); renderKeep(); renderNet(); renderTidy(); renderChanges();
+  renderGlance(); renderChecks(); renderGuards(); renderContent(); renderReach(); renderPin(); renderStart(); renderKeep(); renderTalks(); renderNet(); renderTidy(); renderChanges();
 }
 
 // ---------------- at a glance: how each thing stands, and the way to change it ----------------
@@ -188,8 +189,8 @@ function renderChecks() {
       }
       // Two checks are about choices made on the People screen: say where, with a way there.
       if (c.id === 'door') extra = h('div', {}, h('a', { class: 'btn small', href: '#/people', 'data-key': 'check-door-go' }, icon('people', 15), h('span', { text: 'Open People' })));
-      if (c.id === 'pool') extra = h('div', {}, h('a', { class: 'btn small', href: '#/people/pool', 'data-key': 'check-pool-go' }, icon('server', 15), h('span', { text: 'Open the Pool tab' })));
-      if (c.id === 'chat') extra = h('div', {}, h('a', { class: 'btn small', href: '#/people/chat', 'data-key': 'check-chat-go' }, icon('try', 15), h('span', { text: 'Open the Chat tab' })));
+      if (c.id === 'pool') extra = h('div', {}, h('a', { class: 'btn small', href: '#/people/pool', 'data-key': 'check-pool-go' }, icon('server', 15), h('span', { text: 'Open "Share with other PCs"' })));
+      if (c.id === 'chat') extra = h('div', {}, h('a', { class: 'btn small', href: '#/people/chat', 'data-key': 'check-chat-go' }, icon('try', 15), h('span', { text: 'Open "Chat apps"' })));
       if ((c.id === 'pin' && !view.settings.pinSet) || (c.id === 'reach' && c.state === 'attention')) extra = h('div', {}, h('a', { class: 'btn small', href: '#/settings/' + c.id, 'data-key': `check-${c.id}-go` }, icon('sliders', 15), h('span', { text: 'See the setting' })));
       const d = h('details', { open },
         h('summary', { 'data-key': 'check-' + c.id },
@@ -385,6 +386,14 @@ function renderKeep() {
     choiceSwitch('q-keep', (view.settings.keepChoices || [1, 7, 30]).map(d => [now === d, d === 1 ? '1 day' : `${d} days`, 'keep-' + d, btn => pick(d, btn)]))));
 }
 
+function renderTalks() {
+  const { on, count } = view.talks;
+  swap(els.talks, choiceRow('q-talks', 'Should Atlas keep your conversations?', `Those of Try it, Home and the Workspace, on this PC only. What you attach is not kept, and keys, passwords and the like are blacked out.${count ? ` ${plural(count, 'conversation')} now. Beyond 2,000 the oldest go first.` : ''}`,
+    choiceSwitch('q-talks', [
+      [on, 'Yes, keep them', 'talks-yes', btn => setKeep(true, btn, load)],
+      [!on, 'No', 'talks-no', btn => setKeep(false, btn, load)]])));
+}
+
 // ---------------- going to the internet: model downloads, and sending projects to GitHub ----------------
 
 export const NET = [
@@ -427,25 +436,39 @@ function renderNet() {
 
 // ---------------- tidy up, recent changes ----------------
 
+const SPANS = [['hour', 'Of the last hour'], ['day', 'Of the last 24 hours'], ['old', 'Older than 30 days'], ['all', 'All of them']];
+/** Asks which records go: of the last hour, the last day, the old ones, or all. Gives 'hour', 'day', 'old', 'all', or null. */
+function spanBox(title, text, yes) {
+  return modal(done => {
+    const go = h('button', { type: 'button', class: 'btn danger', text: yes, disabled: true, onclick: () => done(box.querySelector('input:checked')?.value ?? null) });
+    const box = h('div', { class: 'tidy-spans', role: 'radiogroup', 'aria-labelledby': 'dialog-title', onchange: () => { go.disabled = false; } }, SPANS.map(([value, words]) => h('label', { class: 'check-line' }, h('input', { type: 'radio', name: 'tidy-span', value }), h('span', { text: words }))));
+    return [h('h2', { id: 'dialog-title', text: title }), h('p', { text }), box, h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(null), text: 'Cancel' }), go)];
+  });
+}
+
 function renderTidy() {
+  // ask: the question and its answer, or what asks by itself, with the words of the button after it.
   const row = (key, label, explain, ask, run) => {
-    const btn = h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': key, 'aria-describedby': 'q-' + key, 'aria-haspopup': 'dialog' }, h('span', { text: ask[2] }));
-    btn.addEventListener('click', async () => { if (await confirmBox(...ask)) act(btn, run); });
+    const own = typeof ask === 'function';
+    const btn = h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': key, 'aria-describedby': 'q-' + key, 'aria-haspopup': 'dialog' }, h('span', { text: own ? run : ask[2] }));
+    btn.addEventListener('click', async () => { if (own) act(btn, ask); else { const yes = await (ask.spans ? spanBox(...ask) : confirmBox(...ask)); if (yes) act(btn, () => run(yes)); } });
     return choiceRow('q-' + key, label, explain, btn);
   };
   swap(els.tidy,
     row('tidy-pictures', 'Delete all saved pictures and videos', view.pictures ? `${plural(view.pictures, 'picture or video', 'pictures and videos')} saved on this PC now.` : 'No pictures or videos are saved now.',
       ['Delete all saved pictures and videos?', `${plural(view.pictures, 'picture or video', 'pictures and videos')} will be deleted from this PC. This cannot be undone.`, 'Delete them'],
       async () => { const out = await api('/api/safety/delete-pictures', { method: 'POST' }); toast(`Deleted ${plural(out.deleted, 'picture or video', 'pictures and videos')}.`); await load(); }),
+    row('tidy-talks', 'Delete all conversations', view.talks.count ? `${plural(view.talks.count, 'conversation')} from Try it, Home and the Workspace on this PC now.` : 'No conversations are kept now.',
+      () => deleteAll(view.talks.count, load), 'Delete them'),
     row('tidy-records', 'Delete activity records', view.records ? `${plural(view.records, 'record')} of what was done and when, shown on the Activity screen.` : 'There are no activity records now.',
-      ['Delete activity records?', `${plural(view.records, 'record')} will be deleted. Activity and Usage will start again from empty. This cannot be undone.`, 'Delete the records'],
-      async () => { const out = await api('/api/safety/delete-records', { method: 'POST' }); toast(`Deleted ${plural(out.deleted, 'record')}.`); await load(); }),
+      Object.assign(['Delete activity records?', 'Activity and Usage will not show them any more. This cannot be undone.', 'Delete the records'], { spans: true }),
+      async which => { const out = await api('/api/safety/delete-records', { method: 'POST', body: { which } }); toast(`Deleted ${plural(out.deleted, 'record')}.`); await load(); }),
     row('tidy-memory', 'Delete everything Atlas remembers', 'What you and others asked it to remember. Your own list is on the Home screen, under Abilities.',
       ['Delete everything Atlas remembers?', 'What you, and everybody else here, asked Atlas to remember will be deleted. This cannot be undone.', 'Delete all of it'],
       async () => { const out = await api('/api/home-memory/delete-all', { method: 'POST', body: { everyone: true } }); toast(`Deleted ${plural(out.deleted, 'thing')}.`); }),
-    row('tidy-key', 'Make a new sign-in key', 'Signs out every browser. The desktop app carries on by itself.',
-      ['Make a new sign-in key?', 'Any browser that was signed in will have to sign in again. The desktop app carries on by itself.', 'Make a new key'],
-      async () => { await api('/api/safety/new-key', { method: 'POST' }); toast('A new sign-in key is in use.'); await load(); }));
+    row('tidy-key', 'Sign out all browsers', 'They have to sign in again to use Atlas. The desktop app carries on by itself.',
+      ['Sign out all browsers?', 'Any browser that was signed in will have to sign in again. The desktop app carries on by itself.', 'Make a new key'],
+      async () => { await api('/api/safety/new-key', { method: 'POST' }); toast('All browsers are signed out.'); await load(); }));
 }
 
 function renderChanges() {

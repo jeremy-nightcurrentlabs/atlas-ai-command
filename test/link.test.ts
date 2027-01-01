@@ -69,7 +69,7 @@ test('the button on both PCs, one Accept, and they are linked both ways: nothing
       assert.equal((await (await fetch(door(r.port) + '/api/link')).json() as any).asks, false, 'a link made: no more questions');
     }
     const again = await b.A('/api/link/ask', { address: found[0].link });
-    assert.equal(again.status, 409); assert.match(again.body.error, /already in your pool/);
+    assert.equal(again.status, 409); assert.match(again.body.error, /already linked/);
     // Neither the secret nor the code is on a screen.
     assert.ok(!/key|code|secret/i.test(JSON.stringify([await brief(a), await brief(b)])));
     // Sharing turned off: the address for linked PCs is shut as well.

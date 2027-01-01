@@ -236,7 +236,7 @@ export class Linking extends EventEmitter {
     if (pool.isOwn?.(link)) throw new LinkError(400, 'That is the address of this PC itself');
     if ([...this.ins.values()].some(q => q.link === link && q.state === 'waiting')) throw new LinkError(409, 'That PC is asking this one already. Answer its question instead.');
     await this.open();
-    if (pool.on() && await pool.standing(link) === 'good') throw new LinkError(409, `${pool.named(link)} is already in your pool`);
+    if (pool.on() && await pool.standing(link) === 'good') throw new LinkError(409, `${pool.named(link)} is already linked`);
     const way = await reach(host(link), Number(new URL(link).port), HELLO_MS);
     const there = way.how === 'open' ? await this.meet(host(link), Number(new URL(link).port)) : null;
     if (!there || there.state === 'silent') throw new LinkError(502, await this.why(link));
@@ -312,7 +312,7 @@ export class Linking extends EventEmitter {
   /** Takes the link that was just made away again, on both PCs. */
   async undo() {
     const o = this.out, { pool, people } = this.core;
-    if (o?.state !== 'linked') throw new LinkError(409, 'There is no new link to undo. You can remove a PC from the list on the Pool tab.');
+    if (o?.state !== 'linked') throw new LinkError(409, 'There is no new link to undo. You can remove a PC from the list under "Share with other PCs".');
     await this.post(o.link, 'undo', { id: o.id, proof: proof(o.secret.key, o.id, 'undo') }).catch(() => { /* it can be removed there by hand */ });
     if (o.peer && pool.ids().includes(o.peer)) await pool.remove(o.peer);
     for (const id of o.guests ?? []) if (people.list().some(p => p.id === id)) people.remove(id);

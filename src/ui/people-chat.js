@@ -1,6 +1,6 @@
 // People, Chat tab: writing to Atlas from a chat app: Matrix here, Telegram and Discord in people-chat-apps.js.
 // The sign-in details never pass through the screens: they go in a file on this PC.
-import { h, swap, api, act, toast, confirmBox, plural } from './util.js';
+import { h, swap, api, act, toast, confirmBox, plural, loadFailed } from './util.js';
 import { icon } from './icons.js';
 import { copyText, yesNo } from './people.js';
 import * as apps from './people-chat-apps.js';
@@ -10,6 +10,7 @@ let view = null, error = '';
 let roomsDraft = null, roomsError = '';
 let voiceDraft = null, open = '', roomDraft = null, roomError = '';     // open: the room whose settings are shown
 let howOpen = null;          // the steps, once the owner has opened or closed them
+let stepsShown = false;       // in the Simple view the steps open when they are asked for
 let timer = 0;
 const els = {};
 
@@ -23,7 +24,7 @@ const STEPS = [
   'Make a new account for Atlas on your chat server, with a long password. Never use an account that you, another person or another program already uses.',
   'Make a text file called exactly matrix.json at the place shown above. Put three lines of details in it: the address of your chat server, the full name of Atlas\'s account, and its password. The guide shows the exact wording.',
   'Come back here and turn Matrix on. Atlas signs in once and then takes the password out of the file by itself.',
-  'On the People tab, link each person\'s Matrix name to them, and your own name to you. Atlas answers only names it knows.',
+  'On the People tab, connect the chat account of each person, and your own. Atlas answers only names it knows.',
   'In your chat app, make a room and invite Atlas\'s account to it.',
 ];
 
@@ -33,7 +34,7 @@ export function init(el, l) {
   els.settings = h('div', { class: 'panel', id: 'chat-settings' });
   els.rooms = h('div', { class: 'panel', id: 'chat-room-settings' });
   root.append(
-    h('div', { class: 'page-head' }, h('h1', { text: 'Chat' }),
+    h('div', { class: 'page-head' }, h('h1', { text: 'Chat apps' }),
       h('p', { class: 'lead', text: 'Write to Atlas from a chat app on your phone or another computer. You and the people you added can ask it things there.' })),
     h('div', { class: 'stack' }, els.card, apps.init(() => load(true)), h('div', { class: 'people-grid' }, els.settings, els.rooms)));
   let seen = '';
@@ -41,7 +42,7 @@ export function init(el, l) {
   live.on('look', () => { if (view) render(); });
 }
 
-export function show() { load(); }
+export function show() { if (!view) render(); load(); }
 function later() { if (root.hidden) return; clearTimeout(timer); timer = setTimeout(load, 400); }
 
 async function load(rest = false) {
@@ -53,7 +54,7 @@ async function load(rest = false) {
 
 function render() {
   if (!view) {
-    swap(els.card, error ? h('p', { class: 'note bad', text: error }) : h('p', { class: 'working', text: 'Reading the chat settings...' }));
+    swap(els.card, error ? loadFailed(error, load) : h('p', { class: 'working', text: 'Reading the chat settings...' }));
     els.settings.hidden = true; els.rooms.hidden = true;
     return;
   }
@@ -88,9 +89,10 @@ function renderCard() {
       h('span', { class: `pill ${tone}` }, ch.state === 'on' ? icon('check', 14) : ch.state === 'problem' ? icon('warn', 14) : null, word),
       detail && detail.toLowerCase() !== String(word).toLowerCase() ? h('p', { class: 'chat-detail', text: detail }) : facts.length ? h('p', { class: 'chat-detail', text: facts.join('. ') + '.' }) : null),
     !m.fileExists && !on ? h('p', { class: 'note', id: 'matrix-file-first' }, icon('info', 18),
-      h('span', { class: 'simple-only', text: 'Chat needs a one-time set-up. Open Detailed view for the steps.' }),
+      h('div', { class: 'simple-only' }, h('span', { text: 'Chat needs a one-time set-up.' }),
+        stepsShown ? null : h('div', {}, h('button', { type: 'button', class: 'btn small', 'data-key': 'matrix-steps', onclick: () => { stepsShown = howOpen = true; renderCard(); els.card.querySelector('[data-key="matrix-how"] summary')?.focus(); }, text: 'Show the steps' }))),
       h('span', { class: 'detail-only', text: 'On can be chosen once the sign-in file is in place. Steps 1 and 2 below say how.' })) : null,
-    h('details', { class: 'people-steps detail-only', 'data-key': 'matrix-how', open: howOpen ?? !m.fileExists ? '' : null },
+    h('details', { class: `people-steps${stepsShown ? '' : ' detail-only'}`, 'data-key': 'matrix-how', open: howOpen ?? !m.fileExists ? '' : null },
       h('summary', { onclick: e => { howOpen = !e.currentTarget.parentElement.open; } }, h('span', { text: 'How to set it up' }), h('span', { class: 'check-more' }, h('span', { class: 'closed', text: 'Show the steps' }), h('span', { class: 'opened', text: 'Hide the steps' }))),
       h('div', { class: 'chat-how' },
         h('h3', { class: 'people-sub', text: 'Where the sign-in details go' }),

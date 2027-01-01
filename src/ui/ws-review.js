@@ -3,7 +3,8 @@
 import { h, swap, api, act, plural, toast } from './util.js';
 import { icon } from './icons.js';
 import { label } from './ws-learned.js';
-import { rowsFromTexts, countChanges, diffTable } from './ws-diff.js';
+import { sumWords } from './ws-words.js';
+import { rowsFromTexts, countChanges, linesWords, diffTable } from './ws-diff.js';
 
 const CHANGE = { made: ['New', 'new'], changed: ['Changed', 'changed'], deleted: ['Deleted', 'deleted'], moved: ['Moved', 'changed'] };
 const cut = p => p.lastIndexOf('/') + 1;
@@ -57,7 +58,7 @@ export function makeReview(o) {
     });
   }
 
-  const stateOf = f => (f.state === 'back' ? ['history', 'Put back'] : f.state === 'edited' ? ['pencil', 'You changed it since'] : looked.has(f.path) ? ['check', 'Kept'] : null);
+  const stateOf = f => (f.state === 'back' ? ['history', 'Put back'] : f.state === 'edited' ? ['pencil', f.later ? 'Atlas changed it since' : 'You changed it since'] : looked.has(f.path) ? ['check', 'Kept'] : null);
 
   function row(f) {
     const [word, cls] = CHANGE[f.change], s = stateOf(f);
@@ -72,16 +73,17 @@ export function makeReview(o) {
     if (!files) { swap(el, h('p', { class: 'working', text: 'Looking what was changed...' })); return; }
     if (!files.length) {
       swap(top); swap(el, h('div', { class: 'ws-blank' }, icon('history', 40), h('p', { class: 'ws-blank-line', text: 'Nothing to look at' }),
-        h('p', { text: 'This answer changed no files, its changes were undone, or Atlas was closed since. Earlier versions of files are under "Kept versions".' })));
+        h('p', { text: 'This answer changed no files, its changes were undone, or Atlas was closed since. Earlier versions of files are under "Older copies of files".' })));
       return;
     }
     const f = at(), t = texts.get(cur), left = files.filter(open).length, had = el.querySelector('.wi-list')?.scrollTop || 0;
     const btn = (cls, key, ico, words, onclick) => h('button', { type: 'button', class: `btn small ${cls}`, 'data-key': key, onclick }, label(ico, words, 15));
     const n = t?.rows ? countChanges(t.rows) : null;
-    const what = !n ? '' : f.change === 'made' ? `A new file with ${plural(n.added, 'line')}.` : f.change === 'deleted' ? 'This file was deleted.' : `${[n.gone && `${plural(n.gone, 'line')} taken out`, n.added && `${plural(n.added, 'line')} put in`].filter(Boolean).join(', ') || 'Nothing is different'}.`;
-    const note = f?.state === 'edited' ? 'You changed this file after the answer. It is shown as it is now, and Atlas does not put it back, so that your work is not lost.'
+    const what = !n ? '' : f.change === 'made' ? `A new file with ${plural(n.added, 'line')}.` : f.change === 'deleted' ? 'This file was deleted.' : `${linesWords(n)}.`;
+    const note = f?.later ? 'A later answer changed this file again. It is shown as it is now, and Atlas does not put it back from here.'
+      : f?.state === 'edited' ? 'You changed this file after the answer. It is shown as it is now, and Atlas does not put it back, so that your work is not lost.'
       : f?.state === 'back' ? 'This file is as it was before the answer. Here is the change that was taken back.' : f?.change === 'moved' ? `Moved here from ${f.was}.` : '';
-    swap(top, h('p', { class: 'wi-rev-sum', role: 'status' }, h('strong', { text: plural(files.length, 'file') }), left ? ` changed, ${left} to look at` : ' changed. You have looked at all of them.'),
+    swap(top, h('p', { class: 'wi-rev-sum', role: 'status' }, h('strong', { text: plural(files.length, 'file') }), sumWords(files, looked)),
       left > 1 ? btn('ghost', 'rev-keep-all', 'check', 'Keep them all', () => { for (const x of files) if (open(x)) looked.add(x.path); draw(); }) : null);
     const list = h('ul', { class: 'wi-list', 'aria-label': 'Files this answer changed' }, files.map(row));
     swap(el,

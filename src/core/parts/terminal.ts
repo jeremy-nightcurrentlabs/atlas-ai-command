@@ -116,6 +116,8 @@ export const part: Part = {
     // In a workspace where a command has run with reduced rights, Atlas's own git calls run with reduced rights too (see workspace.ts).
     core.workspaces.gitGuard = { marked: cwd => term.marked(cwd), run: (cwd, program, args, o) => term.runGit(cwd, program, args, o), exclusive: (cwd, fn) => term.exclusive(cwd, fn), scratchFile: (cwd, prefix) => term.scratchFile(cwd, prefix) };
 
+    core.workspaces.atWork = id => { const ids = term.around(id); return term.working(ids) || [...core.jobs.live.values()].some(j => !!j.workspaceId && ids.has(j.workspaceId)); };
+
     // What a command of an answer changes is found by comparing the workspace before and after it (see before-command.ts).
     const past: BeforeCommand = core.parts.beforeCommand = new BeforeCommand({ root: core.paths.root, workspaces: core.workspaces, answers: () => core.answers });
     core.tools.on('used', (u: { jobId?: string; root?: string }) => past.used(u.root ?? u.jobId));
