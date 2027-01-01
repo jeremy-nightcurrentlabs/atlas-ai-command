@@ -9,6 +9,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+## 0.1.0-beta.11 (2027-01-01)
+
 - **Bug fix, models that were all "too big":** while another program held the graphics card, the Models page called nearly every model too big and switched its download off. What suits your PC now goes by its graphics card at idle, with nothing loaded, and the page says separately when the card is busy right now. The same holds for the welcome setup and for several PCs together. A model that you download meanwhile is no longer set up to run slowly for good.
 - **Bug fix, a big model that used only part of the graphics card:** a model that shares the card with ordinary memory, and that was added with a fixed size for what it keeps in mind, could start in the slowest way with gigabytes of the card left free. Atlas now goes by what the model's own file says it needs, and fills the card. It leaves more of the card free for a model that also reads pictures, and on Windows it locks only a part of a big model in memory, or none of it, when locking all of it would leave other programs too little.
 - **Bug fixes in conversations:** "New words below" shows only when the newest words are really out of sight, and a long conversation no longer brings a second scroll bar that could scroll the whole page away into empty space.
@@ -28,6 +30,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **A primary and a backup model for coding:** in the Workspace, press "Primary and backup" and choose two models for all your projects. The primary, a fast one, does the work. When a check failed, the work ended early or nobody could check it, Atlas loads the backup, a stronger one, which looks at the work and repairs it. You can also let it look after every task, or only when you press the button, and choose yourself what is repaired. Atlas says whether each model fits your PC, and unloads one before the other when both do not fit on the card. You can undo what the backup changed. The backup is never a model on the internet.
 - **Second opinion on coding work:** if you set it up for a project, a stronger model, for example one on the internet, looks at finished work once more and names what is wrong. Before anything is sent you see which files go, to which company and about what it costs, and you can take files out. You choose what is repaired, and the model on your PC repairs and checks it. You can also let Atlas send and repair by itself, with a limit in dollars a month. Without this setting, nothing is sent for a second opinion.
 - **Delete several files at once:** in the files of the Workspace, hold Ctrl (Cmd on a Mac) to choose files and folders one by one, or Shift for a whole row of them, and press Delete, the button or the key. Atlas asks once, says how many there are, and keeps a copy of each under "Kept versions".
+- **Not tried for real yet:** a long spoken answer after the repair with a large model, the pair of a primary and a backup model with two real models, and the new right-click menu and Delete key on a Mac. They were tested with stand-ins, or on Windows or Linux only.
 
 ## 0.1.0-beta.10 (2026-12-31)
 

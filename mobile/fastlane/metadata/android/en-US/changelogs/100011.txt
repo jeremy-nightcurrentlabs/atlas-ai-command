@@ -1,0 +1,12 @@
+- Bug fix, models that were all "too big".
+- Bug fix, a big model that used only part of the graphics card.
+- Bug fixes in conversations.
+- Bug fix, live answers that broke off.
+- Many small annoyances gone.
+- Bug fix, a big model on several PCs.
+- Copy and paste with the right mouse button.
+- Bug fix, the Settings screen.
+- Live conversation.
+- 54 voices, all open source.
+
+Everything that changed: https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/tag/v0.1.0-beta.11
