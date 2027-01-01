@@ -1,5 +1,6 @@
 # The whole release. Builds Atlas for every kind of computer, tries each build on a clean one, runs all other checks, and
-# only if everything passed publishes it: on the releases page, on npm, for apt and in the Snap Store.
+# only if everything passed publishes it: on the releases page, on npm, for apt and in the Snap Store. What is for computers is
+# published as soon as all of that passed. The phone apps take half an hour longer, and are added to the same page then.
 # It publishes when tools/installer/RELEASE changes on main (it holds the version; npm run release changes it), or when the
 # workflow "New version" asks for it. Started by hand without "publish", it only builds and tries.
 # npm, apt, the Snap Store and Apple's signature need secrets of the owner: docs/RELEASING.md. Without them those parts are left out.
@@ -564,10 +565,12 @@ jobs:
         with: { name: npm }
       - run: node tools/installer/try-npm.mjs atlas-ai-command-*.tgz
 
-  # After everything else, because its last step sends the signed apps to TestFlight and to the testers on Google Play.
+  # After everything for computers is out, because its last step sends the signed apps to TestFlight and to the testers on Google Play.
+  # Without "publish" nothing goes out, and the phone apps are built and tried all the same.
   phones:
     name: Phone apps
-    needs: [version, checks, tests-windows, try-windows, try-windows-zip, try-linux, linux-more, try-mac, snap, flatpak, try-npm]
+    needs: [version, checks, tests-windows, try-windows, try-windows-zip, try-linux, linux-more, try-mac, snap, flatpak, try-npm, publish]
+    if: ${{ !cancelled() && needs.try-npm.result == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     permissions: { contents: read }
     uses: ./.github/workflows/mobile.yml
     with: { publish: "${{ needs.version.outputs.publish == 'true' }}" }
@@ -584,7 +587,7 @@ jobs:
 
   publish:
     name: Publish
-    needs: [version, checks, tests-windows, try-windows, try-windows-zip, try-linux, linux-more, try-mac, snap, flatpak, try-npm, phones]
+    needs: [version, checks, tests-windows, try-windows, try-windows-zip, try-linux, linux-more, try-mac, snap, flatpak, try-npm]
     if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -608,10 +611,6 @@ jobs:
             "more-linux-x64/Atlas-$VERSION-x86_64.rpm" "more-linux-arm64/Atlas-$VERSION-aarch64.rpm" \
             "flatpak-x64/Atlas-$VERSION-x86_64.flatpak" "flatpak-arm64/Atlas-$VERSION-aarch64.flatpak"; do mv "got/$f" out/; done
           mv got/snap-x64/*.snap "out/Atlas-$VERSION-amd64.snap"; mv got/snap-arm64/*.snap "out/Atlas-$VERSION-arm64.snap"
-          # Android: only the app signed with the owner's key. Whoever installs a test file could never update it.
-          # iPhone: without Apple's signature the file is still of use, to people who sign it with their own Apple account. Its name says so.
-          for f in "android/Atlas-$VERSION-android.apk" "ios/Atlas-$VERSION-ios.ipa"; do if [ -f "got/$f" ]; then mv "got/$f" out/; else echo "Not signed, so left out: $f"; fi; done
-          if [ ! -f "out/Atlas-$VERSION-ios.ipa" ]; then mv "got/ios/Atlas-$VERSION-ios-unsigned.ipa" out/; fi
           (cd out && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
           node tools/installer/new-version.ts --notes > notes.md
       - name: A signed note from GitHub about where and from what each file was built
@@ -648,6 +647,40 @@ jobs:
           if [ "$BETA" = true ]; then latest=false; else latest=true; fi
           gh release edit "v$VERSION" --draft=false --latest="$latest"
           gh release view "v$VERSION" --json url,isDraft,isPrerelease,tagName
+
+  # The phone apps, on the page that is out already. When something goes wrong here or in the job before, the files for computers stay
+  # as they are, and "Re-run failed jobs" does the rest.
+  publish-phones:
+    name: Publish the phone apps
+    needs: [version, publish, phones]
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: { contents: write, id-token: write, attestations: write }
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: '{android,ios}', path: got }
+      - name: The apps that are signed
+        env: { VERSION: '${{ needs.version.outputs.version }}' }
+        run: |
+          mkdir out
+          # Android: only the app signed with the owner's key. Whoever installs a test file could never update it.
+          # iPhone: without Apple's signature the file is still of use, to people who sign it with their own Apple account. Its name says so.
+          for f in "android/Atlas-$VERSION-android.apk" "ios/Atlas-$VERSION-ios.ipa"; do if [ -f "got/$f" ]; then mv "got/$f" out/; else echo "Not signed, so left out: $f"; fi; done
+          if [ ! -f "out/Atlas-$VERSION-ios.ipa" ]; then mv "got/ios/Atlas-$VERSION-ios-unsigned.ipa" out/; fi
+          ls -la out
+      - name: A signed note from GitHub about where and from what each file was built
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with: { subject-path: 'out/*' }
+      - name: Onto the page, and into the list of fingerprints
+        env: { GH_REPO: '${{ github.repository }}', GH_TOKEN: '${{ github.token }}', VERSION: '${{ needs.version.outputs.version }}' }
+        run: |
+          gh release download "v$VERSION" --pattern SHA256SUMS.txt --dir before
+          # Done a second time, the apps are not listed twice.
+          { grep -vE -- '-(android\.apk|ios\.ipa|ios-unsigned\.ipa)$' before/SHA256SUMS.txt; (cd out && sha256sum -- *); } > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release upload "v$VERSION" out/* --clobber
+          gh release upload "v$VERSION" SHA256SUMS.txt --clobber
 
   apt:
     name: Packages for apt
@@ -695,7 +728,7 @@ jobs:
   # website (website.yml), which starts when this workflow ends, shows it at atlasaicommand.com/fdroid/repo.
   fdroid:
     name: List for F-Droid
-    needs: [version, publish]
+    needs: [version, publish-phones]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions: { contents: write }

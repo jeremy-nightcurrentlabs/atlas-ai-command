@@ -10,6 +10,11 @@ Atlas AI Command is MIT licensed (see `LICENSE`). It uses the following work by 
 | stable-diffusion.cpp (`sd-server`) | Running picture and video models | MIT | <https://github.com/leejet/stable-diffusion.cpp> |
 | sherpa-onnx | Writing down speech, and speaking | Apache 2.0 | <https://github.com/k2-fsa/sherpa-onnx> |
 | ONNX Runtime, inside the package of sherpa-onnx | The same | MIT | <https://github.com/microsoft/onnxruntime> |
+| OpenFst, kaldifst, kaldi-decoder, kaldi-native-fbank, kaldi-native-io, kaldi-hmm-gmm and simple-sentencepiece, inside sherpa-onnx | The same | Apache 2.0 | <https://www.openfst.org>, <https://github.com/k2-fsa>, <https://github.com/csukuangfj>, <https://github.com/pkufool/simple-sentencepiece> |
+| Eigen, inside sherpa-onnx | The same | MPL 2.0 | <https://gitlab.com/libeigen/eigen> |
+| JSON for Modern C++, by Niels Lohmann, inside sherpa-onnx | The same | MIT | <https://github.com/nlohmann/json> |
+| utf8proc, by Jan Behrens and the Julia project, inside sherpa-onnx | The same | MIT, with data under the Unicode licence | <https://github.com/JuliaStrings/utf8proc> |
+| hclust-cpp, by Christoph Dalitz and Daniel Müllner, inside sherpa-onnx | The same | BSD 2-Clause | <https://github.com/cdalitz/hclust-cpp> |
 
 `npm install` fetches one exact published build of each for your kind of computer into the
 `engines` folder and refuses it unless its SHA-256 fingerprint matches the one written in
