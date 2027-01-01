@@ -86,6 +86,8 @@ export function secondDesk(o) {
   const known = new Map(); // workspace -> { settings, choices, budget, spent }
   const all = new Map(); // answer -> the newest second opinion on it
   const ui = new Map(); // second opinion -> what the person is doing with it: { ticks, off, on, never }
+  let pairs; // the better pair Atlas proposes. undefined: not asked yet, null: there is none
+  let here = ''; // the name of the workspace on screen
   const url = (id, end = '') => `/api/second-look/of/${encodeURIComponent(id)}${end}`;
   const ws = id => `/api/second-look/${encodeURIComponent(id)}`;
   const uiOf = r => ui.get(r.id) || ui.set(r.id, {}).get(r.id);
@@ -129,6 +131,7 @@ export function secondDesk(o) {
 
   async function load(id) {
     if (!id) return;
+    pairs = undefined;
     try {
       const { reviews, ...rest } = await api(ws(id), { noPin: true });
       known.set(id, rest);
@@ -157,6 +160,52 @@ export function secondDesk(o) {
     const own = known.get(id)?.settings.brain;
     return own === 'none' ? '' : own || backupOf(id)?.id || '';
   };
+  /** Would the model chosen in Ask Atlas look at its own work? Two entries of one model count as one. */
+  const alone = id => {
+    const list = known.get(id)?.choices || [];
+    const twin = x => list.find(c => c.id === x)?.twin;
+    const by = reviewer(id);
+    return !!by && !!twin(by) && twin(by) === twin(o.model());
+  };
+  async function askPair(id) {
+    pairs = null;
+    try {
+      pairs = (await api('/api/coding-models', { noPin: true })).suggest;
+    } catch {
+      return; // the words stay, without the button
+    }
+    o.redraw(id);
+  }
+  const takePair = (id, { primary, backup }, btn) =>
+    act(btn, async () => {
+      await api('/api/coding-models', { method: 'PUT', body: { primary: primary.id, backup: backup.id }, pinFor: 'choose the models for coding' });
+      toast('Saved.');
+      await load(id);
+      o.primary(primary.id);
+      o.redraw(id);
+    });
+  /** Under the choice of the model: nobody else looks at its work, and the way out of that. */
+  function aloneNote(id) {
+    const own = !byBackup(id);
+    if (!own && pairs === undefined) void askPair(id);
+    return h(
+      'div',
+      { class: 'note warn ws-pair-alone', role: 'status' },
+      icon('warn', 17),
+      h(
+        'div',
+        {},
+        h('p', { text: own ? 'This model also gives the second opinion in this project, so nobody else checks its work.' : 'This model is also your backup model, so nobody else checks its work.' }),
+        own
+          ? link('pair-own', 'Choose another model', () => setup(id, here))
+          : pairs
+            ? button('', 'pair-take', `Use ${pairs.primary.name}, checked by ${pairs.backup.name}`, b => takePair(id, pairs, b))
+            : pairs === null
+              ? h('p', {}, 'Atlas sees no better pair among the models on this PC. ', h('a', { href: '#/models', text: 'Download one on the Models screen.' }))
+              : null,
+      ),
+    );
+  }
   const byBackup = id => !known.get(id)?.settings.brain && !!backupOf(id);
   /** One choice out of a few. s[key] is what is chosen, draw(id) shows it anew with the keyboard on it. */
   const options = (s, title, key, list, draw) => [
@@ -511,18 +560,22 @@ export function secondDesk(o) {
     if (r.state === 'ready') return readyCard(r);
     if (r.state === 'sending') return [head('clock', '', `${r.model} is looking at the work`, r), h('p', { class: 'ws-second-line', role: 'status', text: r.backup ? 'The backup model is loaded first, then it reads the work. This can take some minutes.' : 'This can take a few minutes. You can go on working.' }), h('div', { class: 'row' }, button('', 'second-stop', 'Stop', b => stop(r, b)))];
     if (r.state === 'done') return doneCard(r);
+    if (r.state === 'skipped') return [head('info', '', 'Not checked by another model', r), h('p', { class: 'ws-second-line', text: r.note }), h('div', { class: 'row wrap' }, button('', 'second-other', 'Choose another model', () => (r.backup ? pair : setup)(r.workspaceId, here)), button('ghost', 'second-start', known.get(r.workspaceId)?.choices.find(c => c.id === reviewer(r.workspaceId))?.name === r.model ? 'Let it look anyway' : askWords(byBackup(r.workspaceId), false), b => start(t, b)))];
     return [head('info', r.state === 'failed' ? 'warn' : '', r.state === 'failed' ? `${r.model} gave no second opinion` : 'The second opinion was stopped', r), r.note ? h('p', { class: 'ws-second-text', text: r.note }) : null, h('div', { class: 'row' }, button('', 'second-start', 'Try again', b => start(t, b)))];
   }
 
   return {
     load,
     /** Beside "Who does what". */
-    line: (id, name) =>
-      known.has(id) ? h('button', { type: 'button', class: 'linkish ws-team-link', 'data-key': 'ws-second', onclick: () => pair(id, name), text: 'Primary and backup' }) : null,
+    line(id, name) {
+      here = name;
+      return known.has(id) ? h('button', { type: 'button', class: 'linkish ws-team-link', 'data-key': 'ws-second', onclick: () => pair(id, name), text: 'Primary and backup' }) : null;
+    },
     /** Under it: who the two are, or that the backup is gone. */
     who(id) {
       const k = known.get(id);
       if (k?.coding?.missing) return h('p', { class: 'ws-no-online', text: 'The backup model is not there any more. Choose another one.' });
+      if (alone(id)) return aloneNote(id);
       const b = byBackup(id) ? backupOf(id) : null;
       return b ? h('span', { class: 'ws-team-who' }, 'Backup: ', h('span', { translate: 'no', text: b.name })) : null;
     },
@@ -532,10 +585,10 @@ export function secondDesk(o) {
       const fresh = !t.secondEl;
       t.secondEl ||= h('div', { class: 'ws-second-slot' });
       const r = t.done && known.has(id) ? all.get(t.jobId) : null;
-      const key = r ? JSON.stringify([r, uiOf(r).ticks, o.write(), known.get(id).settings.never]) : t.done && can && known.has(id) ? `button${byBackup(id)}` : '';
+      const key = r ? JSON.stringify([r, r.state === 'skipped' && reviewer(id), uiOf(r).ticks, o.write(), known.get(id).settings.never]) : t.done && can && known.has(id) ? `button${byBackup(id)}` : '';
       if (t.secondKey === key) return false;
       t.secondKey = key;
-      const news = !fresh && !!r && r.state !== 'sending' && r.id + r.state !== t.secondSeen;
+      const news = !fresh && !!r && !['sending', 'skipped'].includes(r.state) && r.id + r.state !== t.secondSeen;
       t.secondSeen = r ? r.id + r.state : '';
       const at = t.secondEl.contains(document.activeElement) ? document.activeElement.dataset.key : '';
       const again = [...all.values()].some(x => x.repair?.jobId === t.jobId);

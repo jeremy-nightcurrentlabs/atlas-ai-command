@@ -2,7 +2,7 @@
 // Files on the left, the viewer and editor in the middle, "Ask Atlas" on the right.
 import { h, swap, api, modal, confirmBox, toast, act, plainReason, num, plural, bytes, when, ago, plainBrain } from './util.js';
 import { icon } from './icons.js';
-import { toolLine, usedLine, toolNow, place, sync as showQuestion } from './approvals.js';
+import { toolLine, usedLine, noteUse, toolNow, place, sync as showQuestion } from './approvals.js';
 import { makeEditor, languageWord } from './ws-editor.js';
 import { renderMarkdown } from './ws-markdown.js';
 import { makeTerminal } from './ws-terminal.js';
@@ -126,7 +126,7 @@ export function init(rootEl, liveBus) {
     const t = st.ask.jobId && st.ask.turns.find(x => x.jobId === st.ask.jobId);
     if (!t || t.done || (u.userId && u.userId !== 'owner')) return;
     // What a helper uses is told on its own line.
-    if (!u.root && (u.tool !== 'use_helpers' || u.ok === false)) (t.used ||= []).push({ title: u.title || u.tool, ok: u.ok !== false, reason: u.reason || '' });
+    if (!u.root) noteUse(t, u);
     // A picture the brain asked for: a card under the answer follows it until it is there.
     if (u.tool === 'make_picture' && u.ok !== false) (t.pics ||= []).push(chatPicture(live, { space: 'workspace', id: u.pictureJobId, wrote: () => askFollow.wrote() }));
     renderAskLog();

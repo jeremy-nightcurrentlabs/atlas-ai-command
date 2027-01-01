@@ -150,6 +150,8 @@ export class Workspaces {
   }
   /** Set by core.ts: called after a folder was added, changed or removed. */
   onSaved: (() => void) | null = null;
+  /** Something in the files of a workspace was made, changed, renamed, deleted or put back through Atlas. */
+  onFiles: ((id: string) => void) | null = null;
   private save(list: Workspace[]) { this.d.store.setSetting('workspaces', list.map(({ id, name, path: p, write, addedAt, waiting, wide, free }) => ({ id, name, path: p, write, addedAt, ...(free && write ? { free: true } : {}), ...(wide ? { wide: true } : {}), ...(waiting ? { waiting: true } : {}) }))); this.onSaved?.(); }
   get(id: string): Workspace {
     const w = this.list().find(x => x.id === id);
@@ -493,6 +495,7 @@ export class Workspaces {
     // Where capitals make no difference, what was there may have passed its own on: the file gets back those it had.
     const folder = path.dirname(full), name = path.basename(full), names = fs.readdirSync(folder), other = names.includes(name) ? undefined : names.find(n => oneFile(path.join(folder, n), full));
     if (other) fs.renameSync(path.join(folder, other), full);
+    this.onFiles?.(id);
     return { path: about.path };
   }
 
@@ -509,6 +512,7 @@ export class Workspaces {
     fs.mkdirSync(path.dirname(full), { recursive: true });
     const tmp = `${full}.atlas-${crypto.randomBytes(4).toString('hex')}.tmp`;
     try { fs.writeFileSync(tmp, text); fs.renameSync(tmp, full); } catch (e) { fs.rmSync(tmp, { force: true }); throw new WsError(500, `The file could not be saved: ${(e as Error).message}`); }
+    this.onFiles?.(id);
     return { path: this.rel(w, full), changedAt: fs.statSync(full).mtimeMs, kept, created: !there, was, folders };
   }
   /** The folders that will be made on the way to this one, the outermost first. */
@@ -522,6 +526,7 @@ export class Workspaces {
     if (fs.existsSync(full)) throw new WsError(409, 'Something with that name is already there');
     const folders = this.missing(w, full);
     fs.mkdirSync(full, { recursive: true });
+    this.onFiles?.(id);
     return { path: this.rel(w, full), folders };
   }
   rename(id: string, from: unknown, to: unknown) {
@@ -533,6 +538,7 @@ export class Workspaces {
     const folders = this.missing(w, path.dirname(b));
     fs.mkdirSync(path.dirname(b), { recursive: true });
     fs.renameSync(a, b);
+    this.onFiles?.(id);
     return { path: this.rel(w, b), folders };
   }
   /** Deleting keeps a copy in Atlas's own folder first, so it can be put back. */
@@ -543,6 +549,7 @@ export class Workspaces {
     if (fs.existsSync(full) && inside(realPath(full), this.data)) throw new WsError(403, "That folder holds Atlas's own data, so it is not deleted from here.");
     const kept = this.keep(w, full, 'deleted');
     fs.rmSync(full, { recursive: true, force: true });
+    this.onFiles?.(id);
     return { kept };
   }
 

@@ -24,7 +24,8 @@ import { log } from '../log.ts';
 import { reportOf, type ReportLine } from '../report.ts';
 import { workWords } from '../told.ts';
 import { budgetMb, calm, fitOf } from '../catalog.ts';
-import type { Brain } from '../brains/types.ts';
+import { modelLabel, type Brain } from '../brains/types.ts';
+import { brainFamily, guessSpeed } from '../mesh/scores.ts';
 import { Workspaces } from '../workspace.ts';
 import { ORDER, pack, readOpinion, repairAsk, standsNow, tokensOf, tryEdits, type Finding, type Opinion, type Pack, type Packed, type PackFile } from '../review.ts';
 
@@ -35,7 +36,7 @@ export type ReviewSettings = { brain: string; when: 'button' | 'unsure' | 'after
 export type CodingModels = { primary: string; backup: string; when: ReviewSettings['when']; repair: ReviewSettings['repair'] };
 export type FindingView = Finding & { state: 'open' | 'repairing' | 'made' | 'changed' | 'same' | 'unknown' };
 /** What the screens get. ready: it waits for the owner's yes. left: changed files that cannot go along, and why. cost: in dollars, about; undefined: not known. */
-export type ReviewView = { id: string; workspaceId: string; answer: string; round: number; by: 'you' | 'atlas'; state: 'ready' | 'sending' | 'done' | 'failed' | 'stopped'; createdAt: number;
+export type ReviewView = { id: string; workspaceId: string; answer: string; round: number; by: 'you' | 'atlas'; /** skipped: the model that would look did the work itself. */ state: 'ready' | 'sending' | 'done' | 'failed' | 'stopped' | 'skipped'; createdAt: number;
   model: string; online: boolean; /** It is the backup model, which repairs what it finds itself. */ backup?: true; /** What Atlas's own checks found wrong. */ broken: string[]; company: string; files: Packed[]; left: { path: string; why: string }[]; tokens: number; cost?: number; print: string; hidden: number; jobId?: string; note?: string;
   opinion?: Omit<Opinion, 'findings'>; findings: FindingView[]; repair?: { jobId: string; made: number; state: 'running' | 'done' | 'failed' | 'stopped' } };
 type Review = ReviewView & { brainId: string; answers: string[]; goal: string; coder: string; pack: Pack; off: Set<string>; on: Set<string>; earlier?: Finding[]; ctx: Partial<ToolCtx>; /** Found once, so that a look at the project in between does not change what was shown. */ around?: { near: string[]; names: string[] } };
@@ -48,6 +49,32 @@ const MOST_LETTERS = 240_000;
 /** About how long an answer is, its thinking included, for the price that is shown before. */
 const ANSWER_TOKENS = 5000;
 const CODE = /\.(html?|css|m?[jt]sx?|cjs|py|java|kt|cs|c|cc|cpp|h|hpp|go|rs|rb|php|swift|lua|sh|ps1|bat|sql|vue|svelte|json|ya?ml|toml|xml|svg)$/i;
+
+/** The model itself: two entries with the same file, or the same model of the same server, are one. */
+export function sameModel(a: Brain, b: Brain): boolean {
+  const key = ({ row: { id, kind, config: c } }: Brain) => {
+    if (typeof c.modelPath === 'string' && c.modelPath) { let f = path.resolve(c.modelPath); try { f = fs.realpathSync.native(f); } catch { /* as it is written */ } return process.platform === 'win32' ? f.toLowerCase() : f; }
+    return typeof c.model === 'string' && c.model ? JSON.stringify([kind, c.url ?? c.provider ?? '', c.model]) : id;
+  };
+  return a.row.id === b.row.id || key(a) === key(b);
+}
+/** Who made a model, as far as its name says: two sizes from one maker tend to miss the same things. */
+export function makerOf(family: string): string {
+  if (/mistral|mixtral|ministral|devstral|codestral|magistral/.test(family)) return 'mistral';
+  return /qwen|qwq|gemma|llama|phi|granite|deepseek|gpt-oss|glm|nemotron|inkling/.exec(family)?.[0].replace('qwq', 'qwen') ?? /^[a-z]+/.exec(family)?.[0] ?? family;
+}
+/** onCard: all of it runs on the graphics card. mark: how good it is at code. speed: words a second, about. */
+export type Candidate = { id: string; name: string; maker: string; onCard: boolean; mark: number; speed: number };
+const QUICK = 15;
+/** The strongest model as the backup, and of the others, from another maker and fully on the card, the best that is quick. */
+export function bestPair(list: Candidate[]): { primary: Candidate; backup: Candidate } | null {
+  for (const backup of [...list].sort((a, b) => b.mark - a.mark)) {
+    const can = list.filter(c => c.onCard && c.maker !== backup.maker), quick = can.filter(c => c.speed >= QUICK);
+    const primary = quick.sort((a, b) => b.mark - a.mark)[0] ?? can.sort((a, b) => b.speed - a.speed)[0];
+    if (primary) return { primary, backup };
+  }
+  return null;
+}
 
 function install(d: PartDeps) {
   const { core, routes, readJson, pin, fail } = d, { store, brains, jobs, workspaces, answers } = core;
@@ -129,6 +156,7 @@ function install(d: PartDeps) {
   const ownCtx = (r: Review): ToolCtx => ({ userId: 'owner', isOwner: true, space: 'workspace', signal: new AbortController().signal, workspaceId: r.workspaceId, ...r.ctx });
   const reason = (r: Review, no: string) => `"${r.model}" cannot be asked, because ${no}.`;
 
+  const tidy = (ws: string) => { const mine = [...all.values()].filter(x => x.workspaceId === ws && x.state !== 'sending' && x.repair?.state !== 'running'); for (const x of mine.slice(0, Math.max(0, mine.length - MOST_KEPT))) all.delete(x.id); };
   const prepare = async (answer: string, ws: string, by: 'you' | 'atlas', goal = ''): Promise<Review> => {
     const s = chosen(ws), b = s.brain ? brains.get(s.brain) : undefined; if (!b) throw fail(409, 'Choose who gives the second opinion');
     const was = did.get(answer); if (was && was.ws !== ws) throw fail(404, 'That answer is not from this workspace');
@@ -143,8 +171,7 @@ function install(d: PartDeps) {
     await build(r);
     if (old) all.delete(old.id);
     all.set(r.id, r);
-    const mine = [...all.values()].filter(x => x.workspaceId === ws && x.state !== 'sending' && x.repair?.state !== 'running'); for (const x of mine.slice(0, Math.max(0, mine.length - MOST_KEPT))) all.delete(x.id);
-    tell(r); return r;
+    tidy(ws); tell(r); return r;
   };
 
   // ---------- sending
@@ -230,11 +257,19 @@ function install(d: PartDeps) {
     did.delete(job.id); did.set(job.id, now); while (did.size > MOST_DID) did.delete(did.keys().next().value!);
     return now;
   };
+  const skip = (answer: string, now: Did, b: Brain, backup: boolean) => {
+    const r: Review = { id: crypto.randomBytes(6).toString('hex'), workspaceId: now.ws, answer, round: now.round, by: 'atlas', state: 'skipped', createdAt: Date.now(), model: b.row.name, online: false, company: '', ...(backup ? { backup: true as const } : {}), broken: now.broken, files: [], left: [], tokens: 0, print: '', hidden: 0, findings: [],
+      note: backup ? 'The model that did this work is also your backup model, so nobody else has checked it.' : 'The model that did this work also gives the second opinion in this project, so nobody else has checked it.',
+      brainId: b.row.id, answers: now.answers, goal: now.goal, coder: now.coder, pack: { text: '', files: [], letters: 0, hidden: 0 }, off: new Set(), on: new Set(), ctx: now.ctx };
+    all.set(r.id, r); tidy(now.ws); tell(r);
+  };
   const byItself = async (job: Job, now: Did) => {
     const s = chosen(now.ws), b = s.brain ? brains.get(s.brain) : undefined;
-    // The backup does not judge its own work by itself. Work that ended early is only its business: a reviewer on the internet costs money.
-    if (s.backup ? b?.row.id === now.by : job.result !== 'ok') return;
+    // Work that ended early is only the business of the backup: a reviewer on the internet costs money.
+    if (!s.backup && job.result !== 'ok') return;
     if (!b || s.when === 'button' || (s.when === 'unsure' && now.sure) || now.round > 1 || !job.touchedAny?.some(f => CODE.test(f)) || jobs.closing) return;
+    // Nobody judges their own work by itself. That is said, so that nobody thinks it was looked at.
+    const by = brains.get(now.by); if (by && sameModel(by, b)) { skip(job.id, now, b, !!s.backup); return; }
     if (await core.parts.team.blocked(now.ws, b.row.id, { userId: 'owner', isOwner: true, space: 'workspace', signal: new AbortController().signal, workspaceId: now.ws, ...now.ctx })) return;
     const r = await prepare(job.id, now.ws, 'atlas');
     if (chosen(now.ws).send !== 'always' && r.online) return;       // it waits for the owner
@@ -281,17 +316,31 @@ function install(d: PartDeps) {
   const one = (id: string) => { const r = all.get(id); if (!r) throw fail(404, 'That second opinion is not there any more. Ask for it again.'); return r; };
   const names = (v: unknown): string[] => { if (!Array.isArray(v) || v.length > MOST_NEVER || v.some(f => typeof f !== 'string' || f.length > 1000)) throw fail(400, 'Choose the files'); return [...new Set(v as string[])]; };
   /** Where a model of this PC would run, in the words of the Models page. null: another program runs it, so Atlas cannot tell. */
-  const fitFor = (b: Brain, hw: Awaited<ReturnType<typeof core.catalog.hardware>>) => {
-    if (b.row.kind !== 'builtin-text') return null;
-    const size = (f: unknown) => { try { return typeof f === 'string' ? fs.statSync(f).size : 0; } catch { return 0; } }, c = b.row.config, bytes = size(c.modelPath); if (!bytes) return null;
-    const f = fitOf(bytes, size(c.mmprojPath), hw, core.catalog.runMode(), undefined, b.experts?.()); return { fit: f.fit, words: f.words };
+  const fitOn = (b: Brain, hw: Awaited<ReturnType<typeof core.catalog.hardware>>) => {
+    if (b.row.kind !== 'builtin-text' && !(b.row.kind === 'ollama' && b.place === 'this-pc')) return null;
+    const size = (f: unknown) => { try { return typeof f === 'string' ? fs.statSync(f).size : 0; } catch { return 0; } }, c = b.row.config, bytes = b.row.kind === 'ollama' ? Number(c.sizeBytes) || 0 : size(c.modelPath); if (!bytes) return null;
+    const f = fitOf(bytes, size(c.mmprojPath), hw, core.catalog.runMode(), undefined, b.experts?.()); return { ...f, mb: bytes / 1_048_576 };
   };
+  const fitFor = (b: Brain, hw: Awaited<ReturnType<typeof core.catalog.hardware>>) => (b.row.kind === 'builtin-text' ? fitOn(b, hw) : null);
+  /** A primary and a backup out of the models that are on this PC already and fit it. Only a proposal: the owner presses, or not. */
+  const proposal = (ids: string[], hw: Awaited<ReturnType<typeof core.catalog.hardware>>) => {
+    const { scores } = core.mesh, name = ({ id, name: n }: Candidate) => ({ id, name: n });
+    const pair = bestPair(ids.flatMap((id): Candidate[] => {
+      const b = brains.get(id)!, f = b.row.config.tools === false ? null : fitOn(b, hw); if (!f || f.fit === 'no') return [];
+      const family = brainFamily(b), onCard = f.fit === 'great' || f.fit === 'ok', e = b.experts?.(), mb = e ? e.expertsMb + e.inputMb + e.restMb : f.mb;
+      // A model of experts uses a small part of itself for each word (see mesh.ts).
+      return [{ id, name: b.row.name, maker: makerOf(family), onCard, mark: scores.mark(family, 'coding', modelLabel(b.row), mb), speed: scores.speed(id) ?? guessSpeed(e ? mb / 4 : mb, onCard) }];
+    }));
+    return pair && { primary: name(pair.primary), backup: name(pair.backup) };
+  };
+  /** The entries that are the same model carry the same mark. */
+  const twins = <T extends { id: string }>(list: T[]): (T & { twin: string })[] => { const seen: Brain[] = []; return list.map(c => { const b = brains.get(c.id)!; let one = seen.find(x => sameModel(x, b)); if (!one) seen.push(one = b); return { ...c, twin: one.row.id }; }); };
   const codingPage = async () => {
     const hw = calm(await core.catalog.hardware()), room = hw.gpu.found ? budgetMb(hw) : 0;
-    const choices = (await core.parts.team.choices()).map((c: { id: string; online: boolean }) => { const b = brains.get(c.id)!, f = c.online ? null : fitFor(b, hw); return { ...c, ...(b.managed && b.usesLocalGpu ? { needMb: b.needMb() } : {}), ...(f ? { fit: f.fit, fitWords: f.words } : {}) }; });
-    return { models: coding(), choices, roomMb: room };
+    const choices: { id: string; online: boolean }[] = (await core.parts.team.choices()).map((c: { id: string; online: boolean }) => { const b = brains.get(c.id)!, f = c.online ? null : fitFor(b, hw); return { ...c, ...(b.managed && b.usesLocalGpu ? { needMb: b.needMb() } : {}), ...(f ? { fit: f.fit, fitWords: f.words } : {}) }; });
+    return { models: coding(), choices: twins(choices), roomMb: room, suggest: proposal(choices.filter(c => !c.online).map(c => c.id), hw) };
   };
-  const page = async (ws: string) => ({ settings: get(ws), coding: coding(), choices: (await core.parts.team.choices()).map((c: { id: string }) => { const p = brains.get(c.id)?.row.config.price; return { ...c, ...(p ? { price: p } : {}) }; }), budget: budget(), spent: spent().usd, reviews: [...all.values()].filter(r => r.workspaceId === ws).map(view) });
+  const page = async (ws: string) => ({ settings: get(ws), coding: coding(), choices: twins((await core.parts.team.choices()).map((c: { id: string }) => { const p = brains.get(c.id)?.row.config.price; return { ...c, ...(p ? { price: p } : {}) }; })), budget: budget(), spent: spent().usd, reviews: [...all.values()].filter(r => r.workspaceId === ws).map(view) });
   Object.assign(routes, {
     'GET /api/coding-models': () => codingPage(),
     // { primary?, backup?, when?, repair? } for all projects.
@@ -305,7 +354,8 @@ function install(d: PartDeps) {
       }
       if (b.when !== undefined) { if (!WHEN.includes(b.when)) throw fail(400, 'Choose when the backup model works'); next.when = b.when; }
       if (b.repair !== undefined) { if (!REPAIR.includes(b.repair)) throw fail(400, 'Choose who picks what is repaired'); next.repair = b.repair; }
-      if (next.backup && next.backup === next.primary) throw fail(400, 'Choose two different models. A model that looks at its own work tends to miss the same things again.');
+      const first = brains.get(next.primary), second = brains.get(next.backup);
+      if (first && second && sameModel(first, second)) throw fail(400, 'Choose two different models. A model that looks at its own work tends to miss the same things again.');
       store.setSetting(CODING, next);
       const name = (id: string) => brains.get(id)?.row.name ?? '-';
       if (was.primary !== next.primary || was.backup !== next.backup || missing) store.logChange('owner', `Models for coding. Primary: ${name(next.primary)}. Backup: ${name(next.backup)}`, null, null);

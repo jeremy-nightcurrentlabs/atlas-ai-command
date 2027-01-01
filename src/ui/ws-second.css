@@ -43,3 +43,6 @@ dialog.confirm.ws-second-box { --box-w: 640px; }
 .ws-second-tips { margin: 12px 0; }
 .ws-second-tips summary { min-height: 32px; padding: 5px 0; color: var(--brass); font-size: 15px; font-weight: 600; cursor: pointer; }
 .ws-second-tips ul { display: grid; gap: 6px; margin: 4px 0 0; padding-inline-start: 20px; color: var(--text-2); font-size: 14.5px; line-height: 1.45; }
+.ws-pair-alone > div { display: grid; justify-items: start; gap: 8px; min-width: 0; }
+.ws-pair-alone p { margin: 0; }
+.ws-pair-alone .btn { height: auto; min-height: 34px; padding-block: 6px; white-space: normal; text-align: start; overflow-wrap: anywhere; }
