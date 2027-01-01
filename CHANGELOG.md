@@ -9,6 +9,9 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Tips for features you might miss:** now and then, when it fits what you are doing, the Workspace shows a small card with one useful feature, such as a backup model that repairs mistakes, a second opinion, a plan before the work begins, or talking instead of typing. One button turns it on or opens it. There is at most one tip a day, a "No thanks" is for good, and "Show tips?" in the Settings turns all of them off.
+- **All features in one place:** "Features" at the top of the Workspace lists what Atlas can do there and what is on already, with the options for experienced users folded away below.
+
 ## 0.1.0-beta.11 (2027-01-01)
 
 - **Bug fix, models that were all "too big":** while another program held the graphics card, the Models page called nearly every model too big and switched its download off. What suits your PC now goes by its graphics card at idle, with nothing loaded, and the page says separately when the card is busy right now. The same holds for the welcome setup and for several PCs together. A model that you download meanwhile is no longer set up to run slowly for good.

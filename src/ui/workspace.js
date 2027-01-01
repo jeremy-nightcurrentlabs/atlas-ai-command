@@ -29,12 +29,14 @@ import { tooSoon, EARLY_WORDS } from './stop-guard.js';
 import { openList, isOpen as listOpen } from './ws-palette.js';
 import { makeTests } from './ws-tests.js';
 import { makeReview } from './ws-review.js';
-import { talkBox } from './home-voice.js';
+import { talkBox, canRecord } from './home-voice.js';
 import { liveTalk } from './home-live.js';
 import { isNod } from './home-live-turns.js';
 import { reportCard } from './ws-report.js';
 import { NEW, beginNotes, notesBar, notesFile } from './ws-notes.js';
 import { pointChips, pointTake, pointClear } from './ws-point.js';
+import { tipBox, featuresButton, used } from './tips.js';
+import { workspaceFeatures } from './ws-features.js';
 import { rowsInSight, pick, outermost, goneWith, asksDelete, meantBy } from './ws-pick.js';
 
 let live = null, root = null, loaded = false, showing = null;   // showing: the workspace on screen ('' is the welcome)
@@ -92,11 +94,12 @@ export function init(rootEl, liveBus) {
   swap(root,
     h('div', { class: 'page-head ws-top' }, h('h1', { text: 'Workspace' }),
       els.lead = h('p', { class: 'lead', text: 'Look at and work on the files in a folder you choose. Atlas sees no folder until you add it here.' }),
-      els.pick = h('div', { class: 'ws-pick', hidden: true })),
+      els.pick = h('div', { class: 'ws-pick', hidden: true }), featuresButton('workspace')),
     els.body);
   let brainsSeen = '';
   startPreviews(live);
   startAsk();
+  startTips();
   live.on('state', s2 => { const sig = (s2?.brains || []).map(b => b.id + b.name).join('|'); if (loaded && sig !== brainsSeen) { brainsSeen = sig; renderAskHead(); renderAskForm(); if (st.id) { team.load(st.id); tasks.load(st.id); second.load(st.id); } } });
   let looked = 0;
   live.on('state', () => { if (looked !== toLook()) { looked = toLook(); if (loaded && st.side === 'files' && !st.search) renderFiles(); } });
@@ -330,7 +333,7 @@ function layout() {
     splits.side.el,
     h('section', { class: 'panel ws-main', 'aria-label': 'The open file' }, h('div', { class: 'wi-top' }, els.tabs, els.tools), els.bar, els.view, splits.term.el, term.el),
     splits.ask.el,
-    h('aside', { class: 'panel ws-ask', 'aria-label': 'Ask Atlas' }, back('ask', 'try', 'Show the Ask Atlas column', 'Ask Atlas'), els.askHead, tasks.el, els.askLog, els.pace.el, els.askForm, askLive.panel));
+    h('aside', { class: 'panel ws-ask', 'aria-label': 'Ask Atlas' }, back('ask', 'try', 'Show the Ask Atlas column', 'Ask Atlas'), els.askHead, tasks.el, els.askLog, els.pace.el, tips.el, els.askForm, askLive.panel));
   swap(els.body, els.ws);
   els.ws.classList.toggle('term-open', term.isOpen());
   applyCols();
@@ -376,7 +379,7 @@ function applyCols() {
 }
 
 function setCols(change) {
-  Object.assign(cols, change);
+  Object.assign(cols, change); if (change.askWide) used('ws-wide');
   if (change.askShut) { cols.askWide = false; askVoice?.moved(); askLive?.moved(); }      // nobody is listened to where that is not seen
   window.atlasKeep.set('atlas.ws.cols', JSON.stringify(cols));
   applyCols();
@@ -972,6 +975,7 @@ function markDirty(tab) {
 
 /** The middle pane, and the note under "Ask Atlas" that follows the open file. */
 function renderViewer() {
+  tipSoon();
   // A preview or a comparison is made anew each time: the place in it stays, also when another tab was looked at.
   const page = () => els.view?.querySelector('.ws-preview, .df-wrap, .wi-tests'), was = page();
   if (was && shown) shown.scrolled = was.scrollTop;
@@ -1605,10 +1609,40 @@ function startAsk() {
   second = secondDesk({ live, redraw, here: () => st.id, talk: id => id === st.id ? st.ask : talks.get(id), waitFor, answered: onAnswer, follow: id => { els.pace?.start(); els.pace?.follow(id); }, write: canWrite, model: () => st.ask.brainId, primary: usePrimary, open: openFile, jump: () => askFollow.jump() });
 }
 
+let tips = null, tipTimer = 0;
+/** Looks for a tip a moment later, when what was opened or answered has settled. */
+function tipSoon() { clearTimeout(tipTimer); tipTimer = setTimeout(() => tips.check(), 1200); }
+const isPreview = t => t?.type === 'file' && isPage(t.path) && t.mode === 'preview';
+/** A page of the project to show: the open one, one that an answer made, or one in the top folder. */
+const somePage = () => { const t = curTab(); return t?.type === 'file' && isPage(t.path) ? t.path : st.ask.turns.flatMap(x => (x.undone ? [] : x.files || [])).findLast(f => f.change !== 'deleted' && isPage(f.path))?.path || st.tree.get('')?.entries.find(e => !e.dir && isPage(e.path))?.path || ''; };
+/** The features that are easy to miss (ws-features.js), and the card that shows one at the right moment (tips.js). */
+function startTips() {
+  const name = () => ws()?.name || '', showAsk = () => { if (cols.askShut) setCols({ askShut: false }); };
+  workspaceFeatures({
+    open: () => !!ws() && !isShut(ws()), write: canWrite, free: () => !!ws()?.free, turns: () => st.ask.turns, looks: () => second.looks(st.id), pair: () => second.pair(st.id, name()), second: () => second.setup(st.id, name()), team: () => team.open(st.id, name()),
+    checks: () => askCheck && askTools, check: () => { askCheck = askTools = true; window.atlasKeep.set('atlas.check.ws', '1'); window.atlasKeep.set('atlas.tools.ws', '1'); optionsOpen = true; showAsk(); renderAskForm(); els.askForm.querySelector('#ws-ask-check')?.focus(); },
+    plans: () => flows.ready() && !st.ask.jobId && !flows.waiting(st.ask), plan: () => { showAsk(); pickWay('build'); }, hears: canRecord, talk: () => { showAsk(); askLive.button.click(); },
+    page: somePage, pageOpen: () => isPreview(curTab()), point: pointAtPage, notes: () => !!notesNow(), openNotes: () => openNotes(null),
+    wide: () => cols.askWide, roomy: () => sideBySide(), widen: () => setCols({ askWide: true, askShut: false }), mode: () => changeMode(null), tests: () => showTests(true), terminal: () => { if (!term.isOpen()) term.el.querySelector('[data-key="term-toggle"]')?.click(); }, find: () => showFiles(),
+  });
+  tips = tipBox('workspace', { calm: () => inView() && !st.ask.jobId && !flows.waiting(st.ask) && (!cols.askShut || cols.askWide) && !els.askForm.hidden && !els.askForm.querySelector('textarea')?.value.trim() && !(live.state?.approvals || []).length && !document.querySelector('dialog[open]') });
+}
+/** Opens the preview of a page and begins pointing, as soon as the page is there. */
+async function pointAtPage() {
+  const path = somePage(); if (!path) return;
+  if (cols.askWide) setCols({ askWide: false });
+  await openPreview(path);
+  for (let i = 0; i < 30; i++) {
+    const b = els.view.querySelector('[data-key="ws-point"]');
+    if (b && !b.disabled) { if (!b.classList.contains('is-on')) b.click(); return; }
+    await new Promise(r => setTimeout(r, 100));
+  }
+}
+
 /** What the column asks the core when a workspace comes on the screen. */
 function loadAsk(id) {
   if (askFor !== id) { askFor = id; st.ask.way = ''; st.ask.part = null; waysUi.more = false; }
-  flows.load(id); team.load(id); tasks.load(id); second.load(id);
+  flows.load(id); team.load(id); tasks.load(id); second.load(id); tipSoon();
 }
 
 const companyOf = name => (live.state?.brains || []).find(b => b.name === name || b.id === name)?.company || team.company(name);
@@ -1651,6 +1685,7 @@ function flowContext(seen) {
 /** Sends the request as work in steps. */
 async function startWay(words, aloud = false) {
   const way = wayOf(st.ask.way), goal = words || way.goal, here = st.id, brainId = st.ask.brainId;
+  used('ws-plan');
   if (!goal) { toast(`${way.hint} Type it first, then press Start.`); return; }
   if (live.state?.toolsOn === false) return ask(goal, true, aloud, true);      // Atlas asks for them in the conversation
   handsOpen = true;
@@ -1703,7 +1738,7 @@ function startAgain() {
   for (const t of st.ask.turns) if (t.flow?.state === 'waiting') flows.stop(t);
   window.atlasKeep.set(FRESH, JSON.stringify(Object.fromEntries([...Object.entries(freshAt()).filter(([id]) => id !== st.id).slice(-30), [st.id, Date.now()]])));
   st.ask.turns = [];
-  renderAskForm();
+  renderAskForm(); tipSoon();
 }
 
 function askContext() {
@@ -1782,6 +1817,7 @@ async function sendAsk(input) {
  */
 async function sayAloud(words, where) {
   if (where !== st.id) throw new Error(MOVED);
+  used('ws-live');
   if (!st.ask.brainId) throw new Error('Choose a model first. It is at the top of this column.');
   if (st.ask.jobId === 'starting' || handsOpen) throw new Error('The last request is just beginning. Say it again in a moment.');
   if (st.ask.jobId) {
@@ -1964,7 +2000,7 @@ function onAnswer(j) {
   else if (j.result === 'stopped' && !turn.flow) turn.note = turn.text ? 'Stopped before the end.' : 'Stopped with the Stop button before anything was written.';
   if (!turn.aloud && !turn.flow && j.result !== 'stopped' && st.ask.jobId === j.id) tellAloud(j.result);
   for (const t of [st.ask, ...talks.values()]) if (t.jobId === j.id) t.jobId = null;
-  renderAskLog(); renderAskForm(); renderTools();
+  renderAskLog(); renderAskForm(); renderTools(); tipSoon();
 }
 
 /** The words so far, a few times a second. Only the pieces that changed are made anew, so a selection and the scroll place are kept. */
