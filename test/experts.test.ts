@@ -112,10 +112,10 @@ class Sharing extends PretendSupervisor {
   }
 }
 const small: Experts = { expertsMb: 9000, tableMb: 0, inputMb: 100, restMb: 900, share: 0.03 };
-function rig(o: { mayShare?: boolean; totalMb?: number; whyStopped?: () => 'card' | 'memory' | null } = {}) {
+function rig(o: { mayShare?: boolean; totalMb?: number; whyStopped?: () => 'card' | 'memory' | null; big?: Record<string, any> } = {}) {
   const gpu = new FakeGpu(o.totalMb ?? 8000), sup = new Sharing(gpu), memory = new Map<string, number>();
   const cfg = (vram: number, more = {}) => ({ engineCmd: ['x', '--vram', String(vram)], vramEstimateMb: vram, ...more });
-  const brains = new Map([['big', cfg(0, { experts: small, engineCmd: ['x'] })], ['plain', cfg(3000)], ['huge', cfg(9000)]].map(([id, config]) => [id, makeBrain({ id, name: id, kind: 'builtin-text', config } as any)]));
+  const brains = new Map([['big', o.big ?? cfg(0, { experts: small, engineCmd: ['x'] })], ['plain', cfg(3000)], ['huge', cfg(9000)]].map(([id, config]) => [id, makeBrain({ id, name: id, kind: 'builtin-text', config } as any)]));
   const gov = new Governor({ gpu, supervisor: sup, env: { resolveExe: async () => 'x', logDir: '.' }, brain: id => brains.get(id as any), mayShare: () => o.mayShare !== false, whyStopped: o.whyStopped,
     remembered: id => memory.get(id), remember: (id, mb) => { memory.set(id, mb); }, opts: { settleMs: 5, idleUnloadMs: 0, marginMb: 300 } });
   let n = 0; const get = (brainId: string) => gov.acquire({ id: 't' + n++, brainId, userId: 'owner', priority: 5 });
@@ -213,4 +213,27 @@ test('unloading between two tries ends it, and nothing is left running when the 
   const go = f.sup.start.bind(f.sup); f.sup.start = async (s, sig) => { const p = await go(s, sig); broken = true; return p; };
   f.gpu.measure = async () => { if (broken) throw new Error('no reading'); return was(); };
   await assert.rejects(f.get('big')); assert.equal(f.sup.live.size, 0); broken = false; await f.gov.shutdown();
+});
+
+// Mistral 5 Nano on a 16 GB card: added with a size of its own, so nobody wrote down what its memory costs.
+test('a model added with a size of its own is placed by what its file says, not by a guess that is several times too high', async () => {
+  const dir = tmpDir('experts'), file = path.join(dir, 'm.gguf'), eyes = path.join(dir, 'eyes.gguf');
+  const say = (kvHeads: number) => [...moe(), kv('tiny.attention.head_count', 4, u32(8)), kv('tiny.attention.head_count_kv', 4, u32(kvHeads)), kv('tiny.attention.key_length', 4, u32(128)), kv('tiny.attention.value_length', 4, u32(128))];
+  const write = (kvHeads: number) => { const h = head([['token_embd.weight', 500 * M], ['blk.0.ffn_up_exps.weight', 45_696 * M], ['output.weight', 5203 * M]], say(kvHeads)); fs.writeFileSync(file, h.start); fs.truncateSync(file, h.whole); };
+  write(8); fs.writeFileSync(eyes, ''); fs.truncateSync(eyes, 878 * M);
+  assert.equal(readGguf(file).kvMb, 8);
+  const big = { modelPath: file, mmprojPath: eyes, ctx: 98_304, ctxAuto: false };
+  const start = async (freeMb: number, more = {}, refuse = 0) => {
+    const r = rig({ totalMb: 16_376, big: { ...big, ...more } }); r.gpu.externalMb = 16_376 - freeMb; r.sup.refuse = refuse;
+    try { (await r.get('big')).release(); return r.sup.specs; } finally { await r.gov.shutdown(); }
+  };
+  const first = await start(14_700); assert.deepEqual(first.map(way), ['cache']);
+  assert.match(first[0], /-c 98304 .*--ctx-checkpoints 4/, 'the size the owner chose stays');
+  assert.deepEqual((await start(14_700, {}, 1)).map(way), ['cache', 'layers'], 'a start that fails still falls back');
+  assert.deepEqual((await start(14_700, {}, 2)).map(way), ['cache', 'layers', 'memory']);
+  assert.deepEqual((await start(10_000, { kvMb: 8 })).map(way), ['memory'], 'little room: the careful way, as before');
+  // Whether it runs at all is not judged more boldly than before, and a figure in the settings counts.
+  const split = (c: object) => makeBrain({ id: 'x', name: 'x', kind: 'builtin-text', config: { ...big, ...c } } as any).split!()!;
+  assert.equal(split({}).leastMb, split({ kvMb: 45 }).leastMb); assert.equal(split({}).goodMb, split({ kvMb: 12 }).goodMb);
+  write(0); assert.equal(readGguf(file).kvMb, undefined); assert.equal(split({}).goodMb, split({ kvMb: 45 }).goodMb, 'a file that says nothing');
 });

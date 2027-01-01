@@ -44,19 +44,25 @@ export function splitArgs(e: Experts, r: Room): string[] {
   return [...args, '--moe-cache-fit', '--fit', 'on', '--fit-target', String(r.keepFreeMb), ...(r.ramFreeMb >= need + 8192 ? [] : ['--load-mode', 'mmap'])];
 }
 
-const known = new Map<string, { stamp: string; e: Experts | null }>();
-/** Reads how a model file is made up. Null for an ordinary model, or a file that cannot be read. */
-export function expertsOf(file: unknown): Experts | null {
+type Told = { e: Experts | null; kvMb?: number };
+const known = new Map<string, Told & { stamp: string }>();
+/** What a model file says about itself, read once. Null when it cannot be read. */
+function told(file: unknown): Told | null {
   if (typeof file !== 'string') return null;
   let stamp = '';
   try { const s = fs.statSync(file); stamp = `${s.size} ${s.mtimeMs}`; } catch { return null; }
   const have = known.get(file);
-  if (have?.stamp === stamp) return have.e;
-  let e: Experts | null = null;
-  try { e = readGguf(file).experts ?? null; } catch (x) { if ((x as NodeJS.ErrnoException).code) return null; /* could not be opened just now: look again next time. Anything else is not a model: said elsewhere */ }
-  known.set(file, { stamp, e });
-  return e;
+  if (have?.stamp === stamp) return have;
+  let t: Told = { e: null };
+  try { const g = readGguf(file); t = { e: g.experts ?? null, kvMb: g.kvMb }; } catch (x) { if ((x as NodeJS.ErrnoException).code) return null; /* could not be opened just now: look again next time. Anything else is not a model: said elsewhere */ }
+  known.set(file, { stamp, ...t });
+  return t;
 }
+/** Reads how a model file is made up. Null for an ordinary model, or a file that cannot be read. */
+export const expertsOf = (file: unknown): Experts | null => told(file)?.e ?? null;
+/** Graphics memory for 1,024 tokens, from the model's own file. Half as much again, because the engine can take more than the file tells: Mistral 5 Nano
+ *  took 10.6 MB where its file says 8. Undefined when the file says nothing. */
+export const kvOf = (file: unknown): number | undefined => { const kv = told(file)?.kvMb; return kv && kv * 1.5; };
 
 /** For a model that is not on this computer and not in the shipped list: told from its name ("35B-A3B" uses 3 of its 35 billion numbers for a word). */
 export function guessExperts(name: string, sizeBytes: number): Experts | null {
