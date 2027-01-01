@@ -199,7 +199,9 @@ function field(q, f) {
 
 // ---------------- the pages ----------------
 
-const talkButton = () => (talker?.button && !talker.button.hidden ? talker.button : null);
+/** Own words, typed or said, are read and answered in English only. In another language the questions are answered with presses. */
+const inEnglish = () => (locale() ?? 'en').startsWith('en');
+const talkButton = () => (inEnglish() && talker?.button && !talker.button.hidden ? talker.button : null);
 
 function opening() {
   const begun = Object.keys(view.answers).length;
@@ -218,7 +220,7 @@ function questionPage(q) {
   return [h('div', { class: 'hs-progress' }, h('span', { text: `Question ${n} of ${of}` }), h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Questions', 'aria-valuemin': 0, 'aria-valuemax': of, 'aria-valuenow': n }, h('span', { style: { width: `${n / of * 100}%` } })), talkButton()),
     heardLine(), title(q.title), h('p', { class: 'hs-lead', text: q.why }),
     h('div', { class: 'hs-fields' }, q.fields.filter(f => fits(f, q, now)).map(f => field(q, f))), bad(),
-    words ? sayBox() : null,
+    words && inEnglish() ? sayBox() : null,
     asks ? null : h('p', { class: 'hs-quiet' }, icon(q.sent ? 'info' : 'lock', 15), h('span', { text: q.sent ?? 'Stays on this PC.' })),
     h('div', { class: 'hs-foot' }, button('back', '', back ? 'Cancel' : 'Back', goBack, back ? null : 'left'), h('span', { class: 'grow' }),
       back ? null : button('skip', 'ghost', 'Skip', () => answer(q, null)), button('next', asks ? '' : 'primary', back ? 'Done' : 'Next', next, back ? 'check' : 'send'))];

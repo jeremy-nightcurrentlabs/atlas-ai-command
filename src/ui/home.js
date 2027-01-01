@@ -12,6 +12,7 @@ import { readButton, talkBox } from './home-voice.js';
 import { liveTalk } from './home-live.js';
 import { plainText } from './reminders.js';
 import { unfinished } from './home-setup.js';
+import { addTip, tipBox } from './tips.js';
 
 let live = null;
 let view = null, error = '';
@@ -130,10 +131,13 @@ export const assistant = {
     a.watch = h('section', { id: 'home-watch' });
     a.phone = h('section', { id: 'home-phone' });
     a.setup = h('section', { id: 'home-setup-link', hidden: true }, h('p', { class: 'home-p' }, h('a', { href: '#/home/setup', 'data-key': 'home-setup-side', text: 'Let Atlas set up your day' })));
+    addTip('home', { id: 'home-setup', icon: 'wand', title: 'Let Atlas set up your day', text: 'Answer three questions, and a summary with the weather comes every morning.', button: 'Start',
+      run: () => { location.hash = '#/home/setup'; }, on: () => a.wizard === false, fits: () => a.wizard === true && !!view?.talk.length });      // an empty conversation has the card
+    a.tips = tipBox('home', { calm: () => location.hash === '#/home' && !!view && !view.typing && !view.game && !working().length && !a.form.hidden && !a.input.value.trim() });
     el.append(
       h('div', { class: 'page-head' }, h('h1', { text: 'Home assistant' }), a.clear),
       h('div', { class: 'home-ask' },
-        h('div', { class: 'home-talk' }, a.log, h('div', { class: 'home-foot' }, a.trouble, a.now, a.live.panel, a.voice.bar, a.form)),
+        h('div', { class: 'home-talk' }, a.log, h('div', { class: 'home-foot' }, a.trouble, a.now, a.tips.el, a.live.panel, a.voice.bar, a.form)),
         h('div', { class: 'home-side' }, a.soon, a.watch, a.phone, a.setup)));
     screen(el, drawAssistant);
     // A question Atlas has about a request from here stands here, with its buttons.
@@ -245,7 +249,7 @@ function drawAssistant() {
   const last = nodes.at(-1), grew = last !== a.last || nodes.length !== a.count; a.last = last; a.count = nodes.length;
   keepNodes(a.log, nodes);
   if (grew) a.follow.wrote();
-  drawDoing(); drawChips(); drawSide();
+  drawDoing(); drawChips(); drawSide(); a.tips.check();
   if (a.next) { const t = a.next; a.next = ''; fill(t); }
 }
 

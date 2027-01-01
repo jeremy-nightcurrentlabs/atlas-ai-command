@@ -181,7 +181,7 @@ export function plan(answers: Answers, tweaks: Tweaks, ready: Ready): Item[] {
     if (ready.calendar) add({ id: 'evening-calendar', from: 'evening', group: 'By itself', title: 'Your calendar of tomorrow', at: String(e.at), days: EVERY_DAY, deed: { do: 'timed', text: '.calendar tomorrow' } });
   }
   const l = a('likes'), likes = list(l?.what);
-  if (likes.length && town) for (const k of likes.slice(0, 3)) add({ id: `likes-${k}`, from: 'likes', group: 'By itself', title: `What is new near you: ${LIKES[k].replace(/^for /, '')}`, at: '18:00', days: [4], needs: ready.internet ? 'search' : 'internet', deed: { do: 'timed', text: `.events new ${LIKES[k]} in ${town} next 14 days` } });
+  if (likes.length && town) for (const k of likes.slice(0, 3)) add({ id: `likes-${k}`, from: 'likes', group: 'By itself', title: `What is new near you: ${option('likes', 'what', k)}`, at: '18:00', days: [4], needs: ready.internet ? 'search' : 'internet', deed: { do: 'timed', text: `.events new ${LIKES[k]} in ${town} next 14 days` } });
   if (o) {
     const field = question('often').fields.find(f => f.id === 'what') as { options: Option[] }, has = list(o.what).filter(id => fits(field.options.find(x => x.id === id) ?? {}, 'often', o, answers)), each = (id: string, title: string, text: string, at: string, days: number[], more: { monthday?: number; hours?: [number, number] } = {}) => { if (has.includes(id)) add({ id, from: 'often', group: 'Reminders', title, at, ...(more.monthday || more.hours ? {} : { days }), deed: { do: 'timed', text, ...more } }); };
     each('bins', 'Put the bins out', 'Put the bins out', String(o.binsAt), o.binsDays as number[]);
