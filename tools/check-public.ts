@@ -12,7 +12,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 let words: string[] = [];
 try { words = fs.readFileSync(path.join(root, 'private', 'not-public-words.txt'), 'utf8').split(/\r?\n/).map(s => s.trim()).filter(s => s && !s.startsWith('#')); } catch { /* none */ }
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const pattern = new RegExp([...words.map(esc), 'C:\\\\Users\\\\(?!you\\b|name\\b)[\\w.-]+', '/home/(?!you\\b|name\\b)[\\w.-]+/'].join('|'), 'i');
+const pattern = new RegExp([...words.map(esc), 'C:\\\\Users\\\\(?!you\\b|name\\b)[\\w.-]+', '(?<!/api)/home/(?!you\\b|name\\b)[\\w.-]+/'].join('|'), 'i');
 const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, maxBuffer: 64 * 1024 * 1024 }).toString().split('\0').filter(Boolean);
 let bad = 0;
 for (const f of files) {
