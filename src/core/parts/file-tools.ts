@@ -307,6 +307,7 @@ function tools(core: Core): ToolDef[] {
       description: 'Returns the text of one file in a workspace, each line starting with its line number and a colon (the numbers are not part of the file). Use it before changing a file, and to answer questions about code or notes. For a long file, read it in parts with "fromLine" and "toLine". Pictures and other files that are not text cannot be read, and files that usually hold passwords are never returned.',
       parameters: { type: 'object', required: ['path'], properties: { workspace: WORKSPACE, path: { type: 'string', description: 'The file, for example "src/app.js".' },
         fromLine: { type: 'integer', description: 'The first line to return. 1 if left out.' }, toLine: { type: 'integer', description: 'The last line to return. Left out: as many as fit.' } } },
+      reads(args, ctx) { const w = find(args.workspace, ctx); notPrivate(w.id, args.path, ctx); return `${w.id} ${fs.statSync(ws.resolve(ws.get(w.id), args.path)).mtimeMs}`; },
       async run(args, ctx) {
         const w = find(args.workspace, ctx);
         notPrivate(w.id, args.path, ctx);

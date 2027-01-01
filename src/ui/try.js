@@ -342,7 +342,7 @@ async function send(text, aloud = false, along = {}) {
   els.pace.start();
   try {
     const note = withFiles ? await filesNote(withFiles.jobId, withFiles.files) : '';
-    const messages = told.map(t => ({ role: t.role, content: t.role === 'user' ? withTexts(t.content, t.files) + (t.lost ? '\n\n(Pictures went with this. They are not kept, so ask for them again when they are needed.)' : '') : t === withFiles ? t.content + note : t.content, ...(seen.has(t) ? { images: seen.get(t) } : {}) }));
+    const messages = told.map(t => ({ role: t.role, content: t.role === 'user' ? withTexts(t.content, t.files) + (t.lost ? '\n\n(Pictures went with this. They are not kept, so ask for them again when they are needed.)' : '') : t === withFiles ? t.content + note : t.content, ...(seen.has(t) ? { images: seen.get(t) } : {}), ...(t.role === 'assistant' && t.jobId ? { job: t.jobId } : {}) }));
     const job = await api('/api/chat', { method: 'POST', body: { brainId: chat.brainId, messages, ...(useTools && live.state?.toolsOn !== false ? { tools: true } : {}), mayAsk: true, ...(aloud ? { live: true } : {}) }, ...(aloud ? { noPin: true } : {}) });
     turn.jobId = job.id; chat.jobId = job.id; chat.stopSince = Date.now();
     els.pace.follow(job.id);

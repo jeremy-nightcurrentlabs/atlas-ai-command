@@ -62,6 +62,8 @@ export type ToolDef = {
   theirs?: boolean;
   /** true: it hands the brain words from outside, such as a web page or an issue on GitHub. For the rest of that answer, a yes for the session does not count for commands. */
   outside?: boolean;
+  /** For a tool that reads a page or a file: what it gave goes along with the next questions of the same conversation (readings.ts). Returns a sign that is another one when the thing has changed since, and throws when it may not be read now. */
+  reads?(args: Record<string, any>, ctx: ToolCtx): string;
   /** true: it only reads what anybody can read, so it is not asked about again after such words. */
   onlyLooks?: boolean;
   /** true: it leaves something that speaks later, or takes that away, so after such words it is asked about like what goes out. */

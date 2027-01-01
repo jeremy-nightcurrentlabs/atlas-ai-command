@@ -14,7 +14,8 @@ function install(d: PartDeps) {
   const on = () => core.store.getSetting('talks.keep', true) !== false;
   const talks = new Talks({ dir: path.join(core.paths.spaces, 'conversations'), on });
   live.add(talks); core.parts.talks = talks; core.safety.talks = () => ({ on: on(), count: talks.count() + talks.unreadable() });
-  talks.onGone(ids => d.send('talks', { gone: ids }));
+  // What was read for a deleted conversation goes too. Which answers were its own is not looked up: a model reads a page again.
+  talks.onGone(ids => { core.jobs.readings.clear(); d.send('talks', { gone: ids }); });
 
   /** A screen, or a workspace that is there, with its folder. */
   const placeOf = (v: unknown, home = true): { place: string; folder?: string } => {

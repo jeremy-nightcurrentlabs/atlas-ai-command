@@ -133,7 +133,7 @@ export const part: Part = {
     const answerOf = (ctx: ToolCtx) => ctx.root ?? ctx.jobId ?? '';
     const runsScript = (args: Record<string, any>) => Array.isArray(args.steps) && args.steps.some(s => /^\s*js\b/i.test(String(s)));
     core.tools.register({
-      name: 'open_website', title: 'Open a website', group: 'Browser', risk: 'outside', outside: true,
+      name: 'open_website', title: 'Open a website', group: 'Browser', risk: 'outside', outside: true, reads: () => '',
       description: 'Opens a website on the internet in a closed browser that is signed in nowhere, does the steps you give and tells you what the page shows after each one. Use it to read documentation or to look at a page that needs a real browser. Never type passwords or anything private. It cannot reach this PC or the home network; for a site on this PC use try_site.',
       parameters: { type: 'object', required: ['address'], properties: { address: { type: 'string', description: 'The complete address, for example "https://example.com/docs".' }, steps: STEPS } },
       available: ctx => !!room && mine(ctx),

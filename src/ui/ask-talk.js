@@ -16,7 +16,7 @@ export function earlier(turns, path) {
     if (out.length && room < 0) break;
     // Pictures that were sent with the question, or added and read: they go along again. The core shows a model the newest it has room for.
     const shots = [...(t.shots || []), ...(t.added || []).filter(a => a.read).flatMap(a => a.shots || [])];
-    out.unshift({ role: 'user', content: said, ...(shots.length ? { images: shots } : {}) }, { role: 'assistant', content: answer });
+    out.unshift({ role: 'user', content: said, ...(shots.length ? { images: shots } : {}) }, { role: 'assistant', content: answer, ...(t.jobId ? { job: t.jobId } : {}) });
   }
   return out;
 }
