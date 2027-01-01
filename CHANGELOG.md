@@ -9,6 +9,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+## 0.1.0-beta.12 (2027-01-01)
+
 - **Tips for features you might miss:** now and then, when it fits what you are doing, the Workspace shows a small card with one useful feature, such as a checker that repairs mistakes, a second opinion, a plan before the work begins, or talking instead of typing. One button turns it on or opens it. There is at most one tip a day, a "No thanks" is for good, and "Show tips?" in the Settings turns all of them off.
 - **Let Atlas get to know your day:** Home has a new "Set up" page that asks about 20 short questions about your home, your mornings, work, evenings and week, one at a time, and builds your home assistant from the answers: a morning summary with the weather, reminders at the right moments, birthdays, a dinner plan, and an eye on rain, parcels and prices. The answers decide which questions follow, and your day fills up beside them as you go. Every question can be skipped, you can finish at any point, and nothing is set up before you have seen the plan and said yes. You can also answer by typing or talking in English. The answers stay on your PC, and you can read, change or delete them at any time.
 - **The morning summary** can greet you by name and come at another time at the weekend.
@@ -43,6 +45,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **Large coding requests are built in parts:** each part is done with a fresh memory, tried by Atlas and repaired before the next one begins. A repair that breaks something else is taken back. You see which part is at work.
 - **Coding with small models:** models of up to about 12 billion parameters get fewer tools, the files of your request at once, shorter instructions and an easier way to change files. They begin with about a fifth of what they had to read before.
 - **Load a big model the fastest way, if you choose so:** under Brains, a model that shares the graphics card with ordinary memory has a new choice that locks all of it in memory. It writes faster, and leaves very little memory for other programs. It is off until you turn it on.
+- **Not tried for real yet:** the home assistant questions answered by voice with a real microphone, the sharper checks of pages with a real large model, the messages in Windows while the PC is locked, and most of the new things in this version on a Mac. They were tested with stand-ins, or on Windows or Linux only.
 
 ## 0.1.0-beta.11 (2027-01-01)
 
