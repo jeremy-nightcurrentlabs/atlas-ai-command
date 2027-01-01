@@ -317,8 +317,9 @@ function drawChrome() {
 function onReminder(r) {
   const whom = r.forId && r.forId !== 'room' ? r.forId : r.userId, mine = !whom || whom === 'owner';
   const title = r.kind === 'ask' ? (mine ? 'Your scheduled request has been answered' : `A scheduled request for ${approvals.personName(r.userId)} has been answered`) : (mine ? 'Reminder' : `Reminder for ${approvals.personName(whom)}`);
-  notice(title, [r.text, r.early ? `Ahead of time: this is for ${when(r.dueAt)}.` : '', r.answer ? `Atlas answers: ${r.answer}` : '', r.late ? `This was meant for ${when(r.dueAt)}. Atlas was not running then.` : ''],
+  const card = notice(title, [r.text, r.early ? `Ahead of time: this is for ${when(r.dueAt)}.` : '', r.answer ? `Atlas answers: ${r.answer}` : '', r.late ? `This was meant for ${when(r.dueAt)}. Atlas was not running then.` : ''],
     { ico: icon('bell', 20), okLabel: 'Dismiss', key: `${r.id}:${r.dueAt}${r.early ? ':early' : ''}` });
+  reminders.dueButtons(card, r, () => onReminder(r));
 }
 
 // ---- when Atlas stops answering ----

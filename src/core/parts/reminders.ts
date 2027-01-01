@@ -28,7 +28,7 @@ function install(d: PartDeps) {
     delivered.push({ id: r.id, userId: r.userId, kind: r.kind, text: r.text, space: r.space, late: due.late, dueAt: due.dueAt, at: reminders.now(), ...more, ...(answer === undefined ? {} : { answer }) });
     while (delivered.length > 50) delivered.shift();
     for (const fn of listeners) { try { fn({ reminder: r, late: due.late, dueAt: due.dueAt, ...(due.early ? { early: true } : {}), ...(held ? { held } : {}), ...(answer === undefined ? {} : { answer }) }); } catch { /* one listener's trouble is not the others' */ } }
-    d.send('reminder', { id: r.id, userId: r.userId, text: r.text, late: due.late, dueAt: due.dueAt, kind: r.kind, space: r.space, ...more, ...(answer === undefined ? {} : { answer }) });
+    d.send('reminder', { id: r.id, userId: r.userId, text: r.text, late: due.late, dueAt: due.dueAt, kind: r.kind, space: r.space, done: r.done, ...more, ...(answer === undefined ? {} : { answer }) });
     d.changed();
   };
 
@@ -110,6 +110,12 @@ function install(d: PartDeps) {
       return r;
     },
     [`PATCH /api/reminders/${ID}`]: async (req: any, _r: unknown, _u: URL, m: RegExpMatchArray) => { d.pin(req); const r = reminders.update(m[1], await d.readJson(req)); d.changed(); return r; },
+    // "Done" and its way back. all: a reminder that repeats is ended, not only this one time.
+    [`POST /api/reminders/${ID}/done`]: async (req: any, _r: unknown, _u: URL, m: RegExpMatchArray) => {
+      d.pin(req); const b = await d.readJson(req); if (b?.all !== undefined && typeof b.all !== 'boolean') throw d.fail(400, 'Yes or no is needed.');
+      const r = reminders.finish(m[1], b?.all === true); d.changed(); return r;
+    },
+    [`POST /api/reminders/${ID}/undo`]: (req: any, _r: unknown, _u: URL, m: RegExpMatchArray) => { d.pin(req); const r = reminders.unfinish(m[1]); d.changed(); return r; },
     [`DELETE /api/reminders/${ID}`]: (req: any, _r: unknown, _u: URL, m: RegExpMatchArray) => {
       d.pin(req);
       if (!reminders.remove(m[1])) throw d.fail(404, 'That reminder does not exist.');

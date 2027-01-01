@@ -5,12 +5,14 @@ import { need } from './page-settings.js';
 import { locale } from './words.js';
 import { icon, mark } from './icons.js';
 import { follow, keepNodes } from './follow.js';
-import { copyText, downloadText } from './answer-tools.js';
+import { codeBar, copyText, downloadText, saveCopy } from './answer-tools.js';
+import { renderMarkdown } from './ws-markdown.js';
+import { enlarges, pictureActions } from './picture-keep.js';
 import { drawn } from './ask-pictures.js';
 import { place, sync as showQuestion, toolLine, toolNow } from './approvals.js';
 import { readButton, talkBox } from './home-voice.js';
 import { liveTalk } from './home-live.js';
-import { plainText } from './reminders.js';
+import { openReminder, plainText, plainWhen } from './reminders.js';
 
 let live = null;
 let view = null, error = '';
@@ -80,6 +82,17 @@ function withLinks(text) {
   out.push(text.slice(from));
   return out;
 }
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** The core writes a time as "Thursday 24 December 2026 at 09:00". Here it stands the way this person reads a clock. at: when it was said. */
+function inClock(text, at) {
+  return text.replace(/\b(?:Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day (\d{1,2}) ([A-Z][a-z]+) (\d{4}) at (\d\d):(\d\d)\b/g, (all, day, month, year, hour, min, from) => {
+    const m = MONTHS.indexOf(month); if (m < 0) return all;
+    const when = plainWhen(new Date(Number(year), m, Number(day), Number(hour), Number(min)).getTime(), at);
+    return /[a-z,] $/.test(text.slice(0, from)) ? when.replace(/^(?:Today|Tomorrow|Yesterday)/, w => w.toLowerCase()) : when;
+  });
+}
+/** An answer, laid out. Nothing in it is ever read as anything but words (ws-markdown.js). */
+const laidOut = t => renderMarkdown(inClock(t.text, t.at), { said: true, code: (block, pre) => codeBar(block, pre, { save: saveCopy }) }).el;
 
 // ---------------- the assistant ----------------
 
@@ -104,7 +117,8 @@ export const assistant = {
     a.input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); a.form.requestSubmit(); } });
     a.send = h('button', { type: 'submit', class: 'btn primary round', 'data-key': 'home-send', title: 'Send' }, h('span', { class: 'sr-only', text: 'Send' }), icon('send', 18));
     a.clear = h('button', { type: 'button', class: 'btn small', 'data-key': 'home-clear', hidden: true }, icon('plus', 16), h('span', { text: 'New conversation' }));
-    a.clear.addEventListener('click', () => act(a.clear, async () => { await api('/api/home/clear', { method: 'POST', body: {} }); for (const f of [...held]) takeOff(f); if (view) view.talk = []; draw(); }));
+    a.clear.addEventListener('click', () => act(a.clear, async () => { await api('/api/home/clear', { method: 'POST', body: {} }); if (view) { view.talk = []; view.typing = false; } draw(); load(); a.input.focus({ preventScroll: true });
+      toast('A new conversation.', { undo: async () => { try { await api('/api/home/clear/undo', { method: 'POST', body: {} }); await load(); a.follow.jump(); } catch (e) { toast(e.message, true); } } }); }));
     a.chips = h('div', { class: 'home-chips try-examples', id: 'home-chips', role: 'group' });
     a.more = h('button', { type: 'button', class: 'pick-pill', 'data-key': 'home-examples', 'aria-controls': 'home-chips', onclick: () => { a.wide = !a.wide; drawChips(); a.follow.wrote(); } }, icon('wand', 16), h('span', { text: 'Examples' }));
     a.now = h('div', { class: 'home-now' });
@@ -203,7 +217,7 @@ function takesFiles() {
 function givenOf(g) {
   const chip = () => h('span', { class: 'home-file' }, icon(g.kind === 'picture' ? 'picture' : 'file', 18), h('span', { class: 'home-file-name', text: g.name }));
   if (g.kind !== 'picture') return chip();
-  const img = h('img', { class: 'home-pic', src: `/api/home-files/${g.id}/picture`, alt: g.name });
+  const img = enlarges(h('img', { class: 'home-pic', src: `/api/home-files/${g.id}/picture`, alt: g.name }));
   img.addEventListener('error', () => img.replaceWith(chip()));
   return img;
 }
@@ -215,9 +229,9 @@ function bubble(t) {
     el = h('div', { class: `msg ${t.from === 'you' ? 'user' : 'brain'}` },
       h('div', { class: 'who' }, t.from === 'you' ? 'You' : 'Atlas', h('span', { class: 'home-at', text: new Date(t.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) }), t.from === 'atlas' && t.text ? [readButton(t), copyButton(t)] : null),
       t.given ? h('div', { class: 'home-given' }, t.given.map(givenOf)) : null,
-      t.picture ? h('img', { class: 'home-pic', src: t.picture, alt: t.text || 'A picture Atlas made' }) : null,
+      t.picture ? [enlarges(h('img', { class: 'home-pic', src: t.picture, alt: t.text || 'A picture Atlas made' })), t.made ? pictureActions(t.made) : null] : null,
       t.file ? h('div', { class: 'text' }, h('button', { type: 'button', class: 'btn small', 'data-key': 'home-file-' + t.id, onclick: () => downloadText(t.file.name, t.file.text) }, icon('download', 16), h('span', { text: t.file.name }))) : null,
-      t.text ? h('div', { class: 'text' }, t.from === 'you' ? t.text : withLinks(t.text)) : null);
+      t.text ? t.from === 'you' ? h('div', { class: 'text', text: t.text }) : h('div', { class: 'text rich' }, laidOut(t)) : null);
     bubbles.set(t.id, el);
   }
   return el;
@@ -287,7 +301,7 @@ const soonWhen = (ms, now) => {
 
 function drawSide() {
   swap(a.soon, h('div', { class: 'panel-head' }, h('h2', { text: 'Coming up' }), h('a', { class: 'panel-meta', href: '#/home/reminders', 'data-key': 'home-all-rem', text: 'All reminders' })),
-    view.reminders.length ? h('ul', { class: 'home-list' }, view.reminders.map(r => h('li', {}, h('span', { class: 'home-when', text: soonWhen(r.dueAt, view.now) }), h('span', { text: plainText(r.text) }))))
+    view.reminders.length ? h('ul', { class: 'home-list' }, view.reminders.map(r => h('li', {}, h('button', { type: 'button', class: 'home-soon-go', title: 'Open this reminder', 'data-key': 'home-rem-' + r.id, onclick: () => openReminder(r.id) }, h('span', { class: 'home-when', text: soonWhen(r.dueAt, view.now) }), h('span', { class: 'rem-text', text: plainText(r.text) })))))
       : h('p', { class: 'empty', text: 'No reminders are waiting.' }));
   const s = view.searches.filter(x => !x.paused);
   swap(a.watch, h('div', { class: 'panel-head' }, h('h2', { text: 'Watching for' }), h('a', { class: 'panel-meta', href: '#/home/searches', 'data-key': 'home-all-find', text: 'All searches' })),

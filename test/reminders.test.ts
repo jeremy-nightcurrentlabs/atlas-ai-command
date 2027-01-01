@@ -254,3 +254,24 @@ test('an answer made for a private room is not said there when somebody else cam
     x = await go(false); assert.equal(x.held, true); assert.match(said.at(-1)!, /only on the Atlas screens/); assert.ok(!/secret|w1/.test(said.at(-1)!)); assert.match(R.delivered().at(-1).answer, /w1 w2/, 'the screens have it');
   } finally { conv.stop(); await rig.close(); }
 });
+
+test('"Done" ends one time of a reminder that repeats, or all of it, and can be taken back exactly as it was', async () => {
+  const rig = await makeRig(); const call = api(rig), R = rig.core.parts.reminders;
+  try {
+    const c = clock(rig); c.t = new Date(2026, 0, 31, 8, 0).getTime();
+    const day = (ms: number) => { const d = new Date(ms); return `${d.getMonth() + 1}-${d.getDate()} ${d.getHours()}`; }, post = (r: any, end: string, b: unknown = {}, pin?: string) => call(`/api/reminders/${r.id}/${end}`, b, 'POST', pin);
+    const bins = R.create('owner', { text: 'Bins', when: '2026-01-31T09:00', repeat: 'monthly', times: 3 }), once = R.create('owner', { text: 'Dentist', inMinutes: 30 });
+    assert.equal((await post(bins, 'undo')).status, 409, 'nothing was done yet');
+    let r = (await post(bins, 'done')).body; assert.deepEqual([r.done, day(r.dueAt), r.times], [false, '2-28 9', 2]);
+    r = (await post(bins, 'undo')).body; assert.deepEqual([r.done, day(r.dueAt), r.times], [false, '1-31 9', 3]);
+    await post(bins, 'done'); r = (await post(bins, 'done')).body; assert.equal(day(r.dueAt), '3-31 9', 'the 31st is kept through a short month'); assert.equal(r.times, 1);
+    r = (await post(bins, 'done')).body; assert.equal(r.done, true, 'that was the last time'); r = (await post(bins, 'undo')).body; assert.deepEqual([r.done, r.times], [false, 1]);
+    r = (await post(bins, 'done', { all: true })).body; assert.equal(r.done, true); assert.equal((await post(bins, 'undo')).body.done, false);
+    assert.equal((await post(once, 'done')).body.done, true); assert.deepEqual(rig.core.parts.reminders.open('owner').map((x: any) => x.text), ['Bins']);
+    c.t += 11 * MIN; assert.equal((await post(once, 'undo')).status, 409, 'only for ten minutes');
+    await post(bins, 'done'); R.update(bins.id, { inMinutes: 5, repeat: 'none' }); assert.equal((await post(bins, 'undo')).status, 409, 'changed by hand since');
+    assert.equal((await post(bins, 'done', { all: 'yes' })).status, 400); assert.equal((await call('/api/reminders/000000000000/done', {})).status, 404);
+    const pin = await call('/api/safety/pin', { pin: '4071' });
+    assert.equal((await post(bins, 'done')).status, 423); assert.equal((await post(bins, 'done', {}, pin.body.ticket)).status, 200); assert.equal((await post(bins, 'undo')).status, 423);
+  } finally { await rig.close(); }
+});

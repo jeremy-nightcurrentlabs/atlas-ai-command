@@ -683,12 +683,19 @@ function install(d: PartDeps) {
 
   type Sent = { name: string; text: string };
   type Attached = { id: string; name: string; kind: 'picture' | 'paper' };
-  type Line = { id: number; from: 'you' | 'atlas'; text: string; at: number; picture?: string; file?: Sent; given?: Attached[]; live?: true };       // live: it was said aloud already
+  type Line = { id: number; from: 'you' | 'atlas'; text: string; at: number; picture?: string; /** the picture's own number, for keeping it */ made?: string; file?: Sent; given?: Attached[]; live?: true };       // live: it was said aloud already
   const talk: Line[] = []; let n = Date.now(), typing = false;       // numbers go on after a restart, so an open screen never takes a new line for an old one
-  const put = (from: Line['from'], text: string, picture?: string, file?: Sent, given?: Attached[], live?: true) => { talk.push({ id: ++n, from, text, at: rem.now(), ...(live ? { live } : {}), ...(picture ? { picture } : {}), ...(file ? { file } : {}), ...(given?.length ? { given } : {}) }); while (talk.length > 80) talk.shift(); tell('home', { line: talk.at(-1) }); };
-  const reply = { say: async (t: string) => put('atlas', t), typing: async (on: boolean) => { if (on !== typing) { typing = on; tell('home', { typing: on }); } }, picture: async (png: Buffer, caption: string) => put('atlas', caption, `data:image/png;base64,${png.toString('base64')}`),
+  const put = (from: Line['from'], text: string, picture?: string, file?: Sent, given?: Attached[], live?: true, made?: string) => { talk.push({ id: ++n, from, text, at: rem.now(), ...(live ? { live } : {}), ...(picture ? { picture } : {}), ...(made ? { made } : {}), ...(file ? { file } : {}), ...(given?.length ? { given } : {}) }); while (talk.length > 80) talk.shift(); tell('home', { line: talk.at(-1) }); };
+  const reply = { say: async (t: string) => put('atlas', t), typing: async (on: boolean) => { if (on !== typing) { typing = on; tell('home', { typing: on }); } }, picture: async (png: Buffer, caption: string, id?: string) => put('atlas', caption, `data:image/png;base64,${png.toString('base64')}`, undefined, undefined, undefined, id),
     file: async (f: { name: string; data: Buffer }) => put('atlas', '', undefined, { name: f.name, text: f.data.toString('utf8') }) };
   core.parts.channels?.voice('home', () => reply);
+  // "New conversation": what was begun before it says nothing any more in the new one. What was cleared can be brought back for a minute, from memory only.
+  let begins = 0, cleared: { lines: Line[]; back?: () => void; timer: NodeJS.Timeout } | null = null;
+  const letGo = () => { if (cleared) clearTimeout(cleared.timer); cleared = null; };
+  const replyNow = () => {
+    const mine = begins, still = <A extends unknown[]>(f: (...x: A) => Promise<void>) => async (...x: A) => { if (mine === begins) await f(...x); };
+    return { say: still(reply.say), typing: still(reply.typing), picture: still(reply.picture), file: still(reply.file), room: reply };
+  };
   // A conversation by voice: the same chat, and each answer goes out in pieces to be said while it is written (home/live.ts).
   const begun = new WeakMap<LiveTurn, Set<unknown>>();
   const spoken = new Lives({ send: e => tell('home-live', e), jobs: core.jobs, tools: core.tools, governor: core.governor, space: HERE, shorten: (turn, k) => core.parts.channels?.shorten(HERE, turn, k),
@@ -705,7 +712,7 @@ function install(d: PartDeps) {
   core.parts.home.tryAloud = { words: LIVE.words, lives: trying, maxTokens: LIVE.maxTokens, may: () => { mayTalk('dashboard'); } };
   const liveReply = (t: LiveTurn) => ({ ...reply, live: t, room: reply, notice: reply.say, say: async (x: string) => { if (t.stopping && x === 'Stopped.') return; put('atlas', x, undefined, undefined, undefined, true); t.tell(x); } });
   /** The owner's words with files, as a line on the screen, and then to the conversation (parts/files.ts). */
-  core.parts.home.hand = (text: string, given: (Attached & Record<string, unknown>)[]) => { put('you', text, undefined, undefined, given.map(({ id, name, kind }) => ({ id, name, kind }))); core.parts.channels.here(HERE, text, reply, given).catch(() => {}); };
+  core.parts.home.hand = (text: string, given: (Attached & Record<string, unknown>)[]) => { put('you', text, undefined, undefined, given.map(({ id, name, kind }) => ({ id, name, kind }))); core.parts.channels.here(HERE, text, replyNow(), given).catch(() => {}); };
 
   const words = (b: any, max = 300): string => { if (typeof b?.text !== 'string' || !b.text.trim()) throw d.fail(400, 'Type a few words first.'); if (b.text.length > max) throw d.fail(400, `That is too long. Use up to ${max} letters.`); return b.text.trim(); };
   const kindOf = (v: unknown): 'item' | 'car' => { if (v !== 'item' && v !== 'car') throw d.fail(400, 'Choose things or cars.'); return v; };
@@ -736,7 +743,7 @@ function install(d: PartDeps) {
       }
       put('you', text);
       // Not waited for: what is said comes back line by line.
-      core.parts.channels.here(HERE, text, reply).catch(() => {});
+      core.parts.channels.here(HERE, text, replyNow()).catch(() => {});
       return { ok: true };
     },
     // The person talks over the answer, or wants quiet. No PIN: it only ends something.
@@ -745,7 +752,16 @@ function install(d: PartDeps) {
       if (b.heard !== undefined && (typeof b.heard !== 'string' || b.heard.length > 4000)) throw d.fail(400, 'That is too long.');
       await Promise.all([spoken, working, trying].map(l => l.stop(b.turn, b.heard))); return { ok: true };
     },
-    'POST /api/home/clear': async () => { await spoken.forget(); talk.length = 0; await core.parts.channels?.here(HERE, '.new', { say: async () => {} }); d.changed(); return { ok: true }; },
+    'POST /api/home/clear': async () => {
+      begins++; await spoken.forget(); stopWork(HERE, 'owner'); letGo();
+      const lines = talk.splice(0), timer = setTimeout(letGo, 60_000); timer.unref(); const mine = cleared = { lines, timer } as NonNullable<typeof cleared>;
+      mine.back = await core.parts.channels?.afresh(HERE); await reply.typing(false); d.changed(); return { ok: true };
+    },
+    /** Takes the last "New conversation" back. What was said since then comes after it. */
+    'POST /api/home/clear/undo': () => {
+      const c = cleared; if (!c) throw d.fail(409, 'That cannot be undone any more.');
+      letGo(); c.back?.(); talk.unshift(...c.lines); while (talk.length > 80) talk.shift(); d.changed(); return { ok: true };
+    },
     'POST /api/home/key': async (req: any) => { d.pin(req); const b = await d.readJson(req); search.setKey(serviceOf(b?.kind), b?.key ?? null, b?.secret); d.changed(); return { services: search.view() }; },
     'POST /api/home/settings': async (req: any) => {
       d.pin(req); const b = await d.readJson(req);

@@ -100,7 +100,7 @@ export class Conversations {
   private talks = new Map<string, Talk>();                     // room and person -> the short conversation so far (memory only)
   private rooms = new Map<string, { channel: string; reply: RoomReply; alone: boolean; open?: boolean }>();   // space -> the latest way to answer into that room
   private last = new Map<string, string>();                    // room and person -> their last finished answer, for .good and .bad
-  private pictures = new Map<string, Buffer>();                // room -> the last picture made there, for .pic (memory only)
+  private pictures = new Map<string, { png: Buffer; id: string }>();                // room -> the last picture made there, for .pic (memory only)
   private voices = new Map<string, RoomVoice>();
   private kept = new Map<string, { at: number; list: Kept[] }>();   // room and person -> what they were answered lately, for .file (memory only)
   private offTold = new Set<string>();                         // reminders of which it was said once that they are off in their room
@@ -256,6 +256,19 @@ export class Conversations {
     try { await (given?.length ? this.ask(text.trim(), owner, space, reply, true) : cmd ? this.command(cmd[1].toLowerCase(), (cmd[2] ?? '').trim(), owner, space, reply, true, true) : this.askOrRemind(text.trim(), owner, space, reply, true, true)); }
     catch (e) { log('channels', 'a message on the Home screen could not be handled: ' + String((e as Error).message ?? e).slice(0, 160)); await this.say(reply, 'Something went wrong on my side. Please try again.'); }
   }
+  /** The owner begins a new conversation here: what is under way stops without a word, and nothing of before is known any more. Gives the way back. */
+  async afresh(space: string): Promise<() => void> {
+    const key = this.talkKey(space, 'owner'), talk = this.talk(key), kept = this.kept.get(key);
+    this.talks.delete(key); this.kept.delete(key);
+    const mine = [...this.core.jobs.live.values()].filter(j => j.userId === 'owner' && j.space === space && !j.result && !j.later);
+    for (const j of mine) { const p = this.pending.get(j.id); if (p) p.quiet = true; }
+    for (const j of mine) await this.core.jobs.stopJob(j.id);
+    return () => {
+      const now = this.talk(key);
+      if (talk) this.talks.set(key, { exchanges: [...talk.exchanges, ...(now?.exchanges ?? [])].slice(-MAX_EXCHANGES), lastAt: this.o.now(), given: [...(talk.given ?? []), ...(now?.given ?? [])].slice(-MOST_GIVEN), theirs: talk.theirs || now?.theirs });
+      if (kept && !this.kept.has(key)) this.kept.set(key, kept);
+    };
+  }
   /** What the person really heard of a spoken answer is what the conversation goes on from. */
   shorten(space: string, turn: string, k: { text: string; all: boolean }) {
     const x = this.talk(this.talkKey(space, 'owner'))?.exchanges.find(e => e.turn === turn); if (!x || k.all) return;
@@ -405,9 +418,9 @@ export class Conversations {
       if (job.result === 'ok' && job.pictureFile) {
         let png: Buffer;
         try { png = fs.readFileSync(job.pictureFile); } catch { return this.say(reply, 'The picture was made, but I could not read it back to send it.'); }
-        this.pictures.delete(job.space); this.pictures.set(job.space, png); if (this.pictures.size > 20) this.pictures.delete(this.pictures.keys().next().value!);
+        this.pictures.delete(job.space); this.pictures.set(job.space, { png, id: job.id }); if (this.pictures.size > 20) this.pictures.delete(this.pictures.keys().next().value!);
         if (!reply.picture) return this.say(reply, 'Your picture is ready. This chat cannot show pictures, so look on the Atlas screens.');
-        try { await reply.picture(png, 'Here is your picture.'); }
+        try { await reply.picture(png, 'Here is your picture.', job.id); }
         catch (e) { log('channels', 'a picture could not be sent: ' + (e as Error).message.slice(0, 120)); await this.say(reply, 'Your picture is ready, but I could not send it here. Look on the Atlas screens.'); }
         return;
       }
@@ -544,7 +557,7 @@ export class Conversations {
         return this.say(reply, mine.length === 1 ? 'Stopped.' : `Stopped your ${mine.length} requests.`);
       }
       case 'ask': return rest ? this.askOrRemind(rest, person, space, reply, encrypted, direct) : this.say(reply, 'Ask me something, for example: .ask how long do I boil an egg');
-      case 'pic': { const png = this.pictures.get(space); if (!png || !reply.picture) return this.say(reply, 'I have no picture here to send again. Make one with .draw and what it should show.'); return reply.picture(png, 'Here it is again.').catch(() => this.say(reply, 'The picture could not be sent.')); }
+      case 'pic': { const last = this.pictures.get(space); if (!last || !reply.picture) return this.say(reply, 'I have no picture here to send again. Make one with .draw and what it should show.'); return reply.picture(last.png, 'Here it is again.', last.id).catch(() => this.say(reply, 'The picture could not be sent.')); }
       case 'draw': {
         if (!rest) return this.say(reply, 'Tell me what to draw, for example: .draw a lighthouse at sunset');
         if (rest.length > 2000) return this.say(reply, 'That description is too long. Please keep it under 2,000 letters.');

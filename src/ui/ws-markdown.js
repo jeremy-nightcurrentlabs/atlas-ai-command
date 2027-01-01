@@ -11,10 +11,11 @@ const langOf = word => { const w = (word || '').trim().toLowerCase().split(/\s+/
  * Inline text: `code`, **bold**, *italic*, [links](https://...), ![pictures](in-this-folder.png).
  * o.image(src) may return an address for a picture inside the workspace, or null.
  * o.code(block, pre) may wrap a piece of code, for example to put Copy above it.
+ * o.said: a line of a chat. The ends of its lines and the numbers of its lists stay as written, and a bare web address is a link.
  */
 function inline(text, o) {
   const out = [];
-  const re = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)|!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|(\*\*|__)(?=\S)([\s\S]+?\S)\7|(\*|_)(?=\S)([^*_]*?\S)\9(?![\w*])|<((?:https?:\/\/)[^\s>]+)>/g;
+  const re = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)|!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|(\*\*|__)(?=\S)([\s\S]+?\S)\7|(\*|_)(?=\S)([^*_]*?\S)\9(?![\w*])|<((?:https?:\/\/)[^\s>]+)>|(https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)*_`])/g;
   let at = 0, m;
   while ((m = re.exec(text))) {
     if (m.index > at) out.push(text.slice(at, m.index));
@@ -24,10 +25,11 @@ function inline(text, o) {
       out.push(src ? h('img', { src, alt: m[3], loading: 'lazy' }) : h('span', { class: 'md-missing', text: `[Picture: ${m[3] || m[4]}]` }));
     } else if (m[5] !== undefined) {
       const safe = /^https?:\/\//i.test(m[6]);
-      out.push(safe ? h('a', { href: m[6], target: '_blank', rel: 'noopener noreferrer' }, inline(m[5], o)) : h('span', { class: 'md-link', title: m[6] }, inline(m[5], o)));
+      out.push(safe ? h('a', { href: m[6], target: '_blank', rel: 'noopener noreferrer' }, inline(m[5], { ...o, said: false })) : h('span', { class: 'md-link', title: m[6] }, inline(m[5], o)));
     } else if (m[7]) out.push(h('strong', {}, inline(m[8], o)));
     else if (m[9]) out.push(h('em', {}, inline(m[10], o)));
     else if (m[11]) out.push(h('a', { href: m[11], target: '_blank', rel: 'noopener noreferrer', text: m[11] }));
+    else if (m[12]) out.push(o.said ? h('a', { href: m[12], target: '_blank', rel: 'noopener noreferrer', text: m[12] }) : m[12]);
     at = m.index + m[0].length;
   }
   if (at < text.length) out.push(text.slice(at));
@@ -42,22 +44,23 @@ export function renderMarkdown(text, o = {}) {
   const blocks = [];
   const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
   let i = 0;
-  const isBlank = l => !l.trim();
+  const isBlank = l => !l.trim(), br = o.said ? '\n' : ' ';
   const listRe = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
 
   const list = (indent) => {
     const first = listRe.exec(lines[i]);
     const ordered = /\d/.test(first[2]);
-    const el = h(ordered ? 'ol' : 'ul');
+    const el = h(ordered ? 'ol' : 'ul'), from = parseInt(first[2], 10);
     while (i < lines.length) {
       const m = listRe.exec(lines[i]);
       if (!m || m[1].length < indent) break;
       if (m[1].length > indent + 1) { if (el.lastChild) el.lastChild.append(list(m[1].length)); else break; continue; }
       let body = m[3]; i++;
       // lines that carry on the same item
-      while (i < lines.length && !isBlank(lines[i]) && !listRe.test(lines[i]) && /^\s+/.test(lines[i])) body += ' ' + lines[i++].trim();
+      while (i < lines.length && !isBlank(lines[i]) && !listRe.test(lines[i]) && /^\s+/.test(lines[i])) body += br + lines[i++].trim();
       const task = /^\[([ xX])\]\s+(.*)$/.exec(body);
       el.append(task ? h('li', { class: 'md-task' }, h('span', { class: 'md-box', text: task[1] === ' ' ? 'To do:' : 'Done:' }), ' ', inline(task[2], o)) : h('li', {}, inline(body, o)));
+      if (o.said && ordered && /\d/.test(m[2]) && (el.children.length === 1 || parseInt(m[2], 10) !== from)) el.lastChild.value = parseInt(m[2], 10);
       while (i < lines.length && isBlank(lines[i]) && i + 1 < lines.length && listRe.test(lines[i + 1])) i++;
     }
     return el;
@@ -95,7 +98,7 @@ export function renderMarkdown(text, o = {}) {
     else {
       const para = [];
       while (i < lines.length && !isBlank(lines[i]) && !/^\s{0,3}(```+|~~~+|#{1,6}\s|>)/.test(lines[i]) && !listRe.test(lines[i])) para.push(lines[i++].trim());
-      root.append(h('p', {}, inline(para.join(' '), o)));
+      root.append(h('p', {}, inline(para.join(br), o)));
     }
   }
   return { el: root, blocks };

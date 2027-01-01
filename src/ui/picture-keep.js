@@ -49,6 +49,7 @@ async function showInFolder(id, btn) {
  */
 export function pictureImg(id, cls, alt, gone, madeAt) {
   const img = h('img', { class: cls, src: address(id), alt: alt || 'The picture that was made' });
+  if (cls === 'pic-big') enlarges(img);
   img.addEventListener('error', () => {
     // Only a picture older than the time on the Safety screen is said to have been deleted for its age.
     const said = n => (n && (!madeAt || Date.now() - madeAt >= n * 86_400_000) ? `This picture was deleted after ${daysWords(n)}.` : 'This picture is no longer on this PC.');
@@ -57,6 +58,15 @@ export function pictureImg(id, cls, alt, gone, madeAt) {
     if (days === undefined) readDays().then(n => { words.textContent = said(n); });
     if (gone) gone();
   }, { once: true });
+  return img;
+}
+
+/** Makes a picture open large, by a click or with Enter. */
+export function enlarges(img) {
+  img.tabIndex = 0; img.classList.add('can-grow'); img.setAttribute('role', 'button'); img.title = 'Show it large';
+  const open = e => { e.stopPropagation(); modal(() => h('div', { class: 'pic-large' }, h('h2', { id: 'dialog-title', class: 'sr-only', text: 'The picture' }), h('img', { src: img.src, alt: img.alt })), { calm: true }); };
+  img.addEventListener('click', open);
+  img.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(e); } });
   return img;
 }
 

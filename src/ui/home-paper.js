@@ -98,10 +98,11 @@ function drawWatch(v) {
   p.add ||= h('input', { type: 'text', id: 'pt-add', maxlength: 9, autocomplete: 'off', spellcheck: 'false', 'data-key': 'pt-add', placeholder: 'MSFT' });
   swap(p.watch, head('Stocks you watch'), p.watchBad ? bad(p.watchBad) : null,
     v.watch.length ? h('ul', { class: 'home-list home-points' }, v.watch.map(q => h('li', {}, h('span', { class: 'grow strong', text: q.symbol }), h('span', { class: 'pt-num' }, h('span', { text: q.price ? usd(q.price) : 'No price' }), q.price && q.before ? h('span', { class: 'row-sub' + tone(q.price - q.before), text: percent((q.price - q.before) / q.before * 100) }) : null),
-      (() => { const x = button('pt-un-' + q.symbol, 'btn small ghost', 'Remove', b => watch(b, q.symbol, true)); x.setAttribute('aria-label', `Stop watching ${q.symbol}`); return x; })()))) : h('p', { class: 'empty', text: 'None yet.' }),
+      (() => { const x = button('pt-un-' + q.symbol, 'btn small ghost', 'Remove', b => watch(b, q.symbol, true).then(ok => { if (ok) toast(`${q.symbol} is off your list.`, { undo: () => watch(null, q.symbol, false, true) }); })); x.setAttribute('aria-label', `Stop watching ${q.symbol}`); return x; })()))) : h('p', { class: 'empty', text: 'None yet.' }),
     h('form', { class: 'pt-add', onsubmit: e => { e.preventDefault(); if (p.add.value.trim()) watch(e.submitter, p.add.value.trim(), false); else p.add.focus(); } }, h('div', { class: 'field' }, h('label', { for: 'pt-add', text: 'Watch another stock' }), h('div', { class: 'row' }, p.add, h('button', { type: 'submit', class: 'btn small', 'data-key': 'pt-add-go' }, h('span', { text: 'Add' }))))));
 }
-const watch = (btn, symbol, off) => act(btn, async () => { p.watchBad = ''; try { await api('/api/home-paper/watch', { method: 'POST', body: { symbol, off } }); if (!off) p.add.value = ''; } catch (e) { if (!e.cancelled) p.watchBad = e.message; } await load(); });
+/** back: put on the list again by Undo, so what is typed in the box stays. Gives true when it worked. */
+const watch = (btn, symbol, off, back = false) => act(btn, async () => { let ok = false; p.watchBad = ''; try { await api('/api/home-paper/watch', { method: 'POST', body: { symbol, off } }); ok = true; if (!off && !back) p.add.value = ''; } catch (e) { if (!e.cancelled) p.watchBad = e.message; } await load(); return ok; });
 
 function keyBox() {
   return modal(done => {
