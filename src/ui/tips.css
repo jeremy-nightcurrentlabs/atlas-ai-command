@@ -1,0 +1,23 @@
+/* Tips and the list of features (tips.js). */
+.tip-slot:empty { display: none; }
+.tip-slot { flex: none; }
+.tip { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; padding: 10px 12px; margin-bottom: 10px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--surface-2); }
+.tip-ico { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: var(--brass); background: var(--brass-wash); }
+.tip-words p { margin: 0; font-size: 13.5px; line-height: 1.4; color: var(--text-2); }
+.tip-words .tip-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-weight: 600; font-size: 14.5px; color: var(--text); }
+.tip-acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; }
+.tip-acts .linkish { min-height: 28px; margin-inline-start: auto; font-size: 13px; font-weight: 500; color: var(--text-2); }
+
+.features-btn { order: 2; }
+.ws-top > .features-btn { margin-inline: -10px; }
+dialog.confirm:has(> .feature-box) { --box-w: 680px; }
+.features { display: grid; gap: 0; margin: 12px 0 0; padding: 0; list-style: none; }
+.feature { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+.feature:first-child { border-top: 0; }
+.feature .btn { justify-self: end; }
+.feature-box .feature-why { color: var(--text-3); }
+.feature-more { padding-top: 6px; border-top: 1px solid var(--line); }
+.feature-more summary { padding: 10px 0; font-weight: 600; cursor: pointer; }
+.feature-box > .check-line { margin-top: 10px; }
+:root.le720 .feature { grid-template-columns: auto minmax(0, 1fr); }
+:root.le720 .feature .btn { grid-column: 2; justify-self: start; }

@@ -10,6 +10,7 @@ import { h, swap, api, act, confirmBox, modal, toast, repairs } from './util.js'
 import { icon } from './icons.js';
 import { REACH, WIDER, NET } from './safety.js';
 import { levels } from './heat.js';
+import { tipsOn, setTips } from './tips.js';
 
 let live = null;
 const safety = () => live.safety?.settings || {};
@@ -41,14 +42,15 @@ const ITEMS = {
   keep: { title: 'How long should pictures and videos be kept?', sub: 'They are saved on this PC. Older ones are deleted by themselves.', now: () => safety().keepPicturesDays, options: () => (safety().keepChoices || [1, 7, 30]).map(d => [d, d === 1 ? '1 day' : `${d} days`]),
     ask: to => (to < safety().keepPicturesDays && live.safety?.pictures > 0 ? [`Keep pictures and videos for ${to === 1 ? '1 day' : to + ' days'} only?`, `Saved pictures and videos older than ${to === 1 ? '1 day' : to + ' days'} will be deleted.`, 'Yes, keep them for less time', true] : null), save: to => saveSafety({ keepPicturesDays: to }) },
   heat: { title: 'Temperature limits', sub: 'Atlas warns you, or pauses the models, when this PC gets too hot.', open: ['Set limits', () => levels(live.state.heat)] },
+  tips: { title: 'Show tips?', sub: 'Now and then Atlas shows a feature that fits what you are doing. At most one a day.', now: tipsOn, options: [[true, 'Yes'], [false, 'No']], save: async to => setTips(to) },
   downloads: net('modelDownloads'), github: net('gitRemote'), connectors: net('connectors'), updates: net('updates'),
 };
 
 const PAGES = {
   dashboard: ['heat', 'idle', 'updates'],
-  workspace: ['tools', 'github', 'reach'],
+  workspace: ['tools', 'github', 'reach', 'tips'],
   try: ['tools', 'reach', 'keep'],
-  home: ['tools', 'connectors'],
+  home: ['tools', 'connectors', 'tips'],
   brains: ['run', 'idle', 'downloads', 'reach'],
   models: ['run', 'downloads'],
   people: ['others', 'reach'],

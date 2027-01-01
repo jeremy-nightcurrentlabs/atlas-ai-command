@@ -31,6 +31,7 @@ const build = () => {
     group('Other people and other PCs', at('others', own('others')), page('people', 'People and your phone', 'Invite someone, or use Atlas on your own phone.'),
       page('people/pool', 'Other PCs', 'Link another PC, and share work with it.'), page('people/limits', 'Limits', 'What this PC refuses to make for them.'))),
     h('div', {}, group('This PC', at('start', panel('start', '')), at('pin', panel('pin', '')), at('keep', own('keep')),
+      at('tips', own('tips')),
       at('look', h('div', { class: 'ps-row' }, h('div', {}, h('h3', { text: 'How Atlas looks' }), h('p', { text: 'View, text size, colours and language.' })), look)),
       page('settings/cleanup', 'Clean up', 'What Atlas keeps on this PC, and how to delete it.'))))))];
 };
