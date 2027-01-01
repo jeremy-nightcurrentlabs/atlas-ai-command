@@ -30,7 +30,7 @@
 .approval-summary {
   margin-top: 10px; padding: 10px 12px; max-height: calc(var(--vh) * .24); overflow: auto; font-size: 14.5px; line-height: 1.5; background: var(--inset); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-width: thin;
 }
-.approval-summary.mono { font: 500 13.5px/1.5 var(--font-mono); }
+.approval-summary.mono, .approval-summary .mono { font: 500 13.5px/1.5 var(--font-mono); }
 .approval-detail { margin: 6px 0 0; padding: 10px 12px; max-height: calc(var(--vh) * .26); overflow: auto; background: var(--inset); border: 0; border-radius: 8px; font: 500 13.5px/1.5 var(--font-mono); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-width: thin; }
 .approval-card .approval-detail-note { margin-top: 4px; font-size: 13.5px; color: var(--text-2); }
 .approval-card .approval-nodetail { margin-top: 8px; color: var(--text-2); }

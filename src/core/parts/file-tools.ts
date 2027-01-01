@@ -45,6 +45,8 @@ const text = (v: unknown, what: string, max: number): string => {
   return v;
 };
 const shown = (p: unknown) => String(p ?? '').replace(/\\/g, '/').replace(/^\/+/, '').slice(0, MAX_PATH);
+/** Whole sentences, one after the other: each of them has its own translation (tools/words.ts). Names stand in quotation marks, so they are never translated. */
+const said = (...all: string[]) => all.filter(Boolean).join(' ');
 const size = (n: number) => n < 1024 ? `${n} bytes` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
 const lines = (s: string) => { if (!s) return 0; const n = s.split('\n').length; return s.endsWith('\n') ? n - 1 : n; };
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -76,8 +78,8 @@ function tools(core: Core): ToolDef[] {
   };
   /** For the sentence shown to the owner: never throws, and says so when the call is going to be refused anyway. */
   const where = (args: Args, ctx: ToolCtx) => {
-    try { const w = find(args.workspace, ctx); return { name: `"${w.name}"`, w, note: w.write ? '' : ` ("${w.name}" is set to look only, so this will be refused)` }; }
-    catch { return { name: 'a workspace that could not be found', w: null, note: ' (this will be refused)' }; }
+    try { const w = find(args.workspace, ctx); return { name: w.name, w, note: w.write ? '' : `The workspace "${w.name}" is set to look only, so this will be refused.` }; }
+    catch { return { name: '?', w: null, note: 'The workspace could not be found, so this will be refused.' }; }
   };
   const exists = (w: { id: string } | null, p: unknown) => { try { return !!w && fs.existsSync(ws.resolve(ws.get(w.id), p)); } catch { return false; } };
   const isFolder = (w: { id: string } | null, p: unknown) => { try { return !!w && fs.statSync(ws.resolve(ws.get(w.id), p)).isDirectory(); } catch { return false; } };
@@ -413,8 +415,8 @@ function tools(core: Core): ToolDef[] {
       parameters: { type: 'object', required: ['path', 'content'], properties: { workspace: WORKSPACE, path: { type: 'string', description: 'The file, for example "notes/plan.md".' }, content: { type: 'string', description: 'The whole text of the file.' } } },
       summary(args, ctx) {
         const at = where(args, ctx);
-        const how = exists(at.w, args.path) ? 'This replaces the file that is there now. A copy of it is kept.' : 'This creates a new file.';
-        return `Write the file ${shown(args.path)} in ${at.name} (${count(lines(String(args.content ?? '')), 'line')}). ${how}${at.note}`;
+        const how = exists(at.w, args.path) ? ['This replaces the file that is there now.', 'A copy of it is kept.'] : ['This creates a new file.'];
+        return said(`Write the file "${shown(args.path)}" in "${at.name}" (${count(lines(String(args.content ?? '')), 'line')}).`, ...how, at.note);
       },
       detail: args => `The whole text of the file:\n\n${String(args.content ?? '')}`,
       async run(args, ctx) {
@@ -441,7 +443,8 @@ function tools(core: Core): ToolDef[] {
         find: { type: 'string', description: 'The exact text to replace. It must be in the file exactly once.' }, replace: { type: 'string', description: 'The text to put in its place. Empty to take the text out.' }, all: { type: 'boolean', description: 'true: change every place with exactly this text.' } } },
       summary(args, ctx) {
         const at = where(args, ctx);
-        return `Change the file ${shown(args.path)} in ${at.name}: ${args.all === true ? 'everywhere in it, ' : ''}replace ${count(lines(goes(args, ctx)), 'line')} of text with ${count(lines(String(args.replace ?? '')), 'line')}. A copy of the present version is kept.${at.note}`;
+        const path = shown(args.path), old = count(lines(goes(args, ctx)), 'line'), now = count(lines(String(args.replace ?? '')), 'line');
+        return said(args.all === true ? `Change the file "${path}" in "${at.name}", everywhere in it: replace ${old} of text with ${now}.` : `Change the file "${path}" in "${at.name}": replace ${old} of text with ${now}.`, 'A copy of the present version is kept.', at.note);
       },
       detail: (args, ctx) => `This text goes:\n\n${goes(args, ctx)}\n\nThis text comes in its place:\n\n${String(args.replace ?? '') || '(nothing)'}`,
       async run(args, ctx) {
@@ -502,7 +505,7 @@ function tools(core: Core): ToolDef[] {
       name: 'make_folder', title: 'Make a folder',
       description: 'Makes a new, empty folder in a workspace. Use it only when an empty folder is wanted: write_file makes missing folders by itself.',
       parameters: { type: 'object', required: ['path'], properties: { workspace: WORKSPACE, path: { type: 'string', description: 'The new folder, for example "notes/2025".' } } },
-      summary(args, ctx) { const at = where(args, ctx); return `Make the folder ${shown(args.path)} in ${at.name}.${at.note}`; },
+      summary(args, ctx) { const at = where(args, ctx); return said(`Make the folder "${shown(args.path)}" in "${at.name}".`, at.note); },
       async run(args, ctx) {
         const w = find(args.workspace, ctx);
         const r = ws.makeFolder(w.id, text(args.path, 'The path of the folder', MAX_PATH)); core.answers.madeFolder(answerOf(ctx), w.id, r.path, r.folders);
@@ -514,7 +517,7 @@ function tools(core: Core): ToolDef[] {
       name: 'rename_file', title: 'Rename or move a file',
       description: 'Gives a file or folder in a workspace a new name, or moves it to another folder of the same workspace. Use it to rename or reorganise. It refuses when something with the new name is already there.',
       parameters: { type: 'object', required: ['from', 'to'], properties: { workspace: WORKSPACE, from: { type: 'string', description: 'The file or folder as it is now.' }, to: { type: 'string', description: 'Its new path.' } } },
-      summary(args, ctx) { const at = where(args, ctx); return `Rename ${shown(args.from)} to ${shown(args.to)} in ${at.name}.${at.note}`; },
+      summary(args, ctx) { const at = where(args, ctx); return said(`Rename "${shown(args.from)}" to "${shown(args.to)}" in "${at.name}".`, at.note); },
       async run(args, ctx) {
         const w = find(args.workspace, ctx);
         const from = text(args.from, 'The present path', MAX_PATH), to = text(args.to, 'The new path', MAX_PATH);
@@ -535,7 +538,7 @@ function tools(core: Core): ToolDef[] {
       parameters: { type: 'object', required: ['path'], properties: { workspace: WORKSPACE, path: { type: 'string', description: 'The file or folder to delete.' } } },
       summary(args, ctx) {
         const at = where(args, ctx);
-        return `Delete ${isFolder(at.w, args.path) ? `the folder ${shown(args.path)} and everything in it` : `the file ${shown(args.path)}`} from ${at.name}. A copy is kept, so it can be put back.${at.note}`;
+        return said(isFolder(at.w, args.path) ? `Delete the folder "${shown(args.path)}" and everything in it from "${at.name}".` : `Delete the file "${shown(args.path)}" from "${at.name}".`, 'A copy is kept, so it can be put back.', at.note);
       },
       async run(args, ctx) {
         const w = find(args.workspace, ctx);
@@ -596,7 +599,7 @@ function tools(core: Core): ToolDef[] {
       name: 'save_version', title: 'Save a version',
       description: 'Saves a version of everything that has changed in a workspace into its version history, with a short note saying what changed (a commit of all changes). Use it when a piece of work is finished and the person wants it kept. It does not send anything anywhere. Use file_history first to see what would be saved.',
       parameters: { type: 'object', required: ['message'], properties: { workspace: WORKSPACE, message: { type: 'string', description: `A short note saying what changed, up to ${MAX_NOTE} characters.` } } },
-      summary(args, ctx) { const at = where(args, ctx); return `Save a version of everything changed in ${at.name}, with the note: "${String(args.message ?? '').slice(0, MAX_NOTE)}"${at.note}`; },
+      summary(args, ctx) { const at = where(args, ctx); return said(`Save a version of everything changed in "${at.name}", with the note: "${String(args.message ?? '').slice(0, MAX_NOTE)}".`, at.note); },
       async run(args, ctx) {
         const w = find(args.workspace, ctx);
         const note = text(args.message, 'A short note saying what changed', MAX_NOTE).trim();

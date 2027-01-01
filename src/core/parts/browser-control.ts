@@ -136,6 +136,7 @@ export const part: Part = {
     // What a question was about is kept beside the request, and nothing else is done when the page has become another one.
     type Plan = { site: string; url: string; thing?: Thing; fields: string };
     const plans = new WeakMap<object, Plan>();
+    const yesFor = (site: string) => `Your yes lets Atlas read and use ${site} for the rest of this answer.`;
     const plan = (args: Record<string, any>): Plan => {
       let p = plans.get(args);
       if (!p) { p = { site: siteOf(control.url), url: control.url, thing: control.thing(args.number), fields: control.filled() }; plans.set(args, p); }
@@ -182,7 +183,7 @@ export const part: Part = {
       description: 'Opens a website in the owner\'s real browser window, where the owner may be signed in, and tells you what it shows. Use it when something must be done on a website, or a site needs a sign-in. To search, open a search page with the words in its address.',
       parameters: { type: 'object', required: ['address'], properties: { address: { type: 'string', description: 'For example "https://example.com/".' } } },
       available: mine,
-      summary: a => { const u = address(a.address); return `Open ${u.href} in the browser window. Your yes lets Atlas read and use ${siteOf(u.href)} for the rest of this answer.`; },
+      summary: a => { const u = address(a.address); return [`Open ${u.href} in the browser window.`, yesFor(siteOf(u.href))].join(' '); },
       noAsk: (a, ctx) => {
         if (ctx.later) return true;                // what the owner did not allow beforehand is refused below: nobody is there to ask
         let site: string; try { site = siteOf(address(a.address).href); } catch { return true; }      // it is refused below: nothing to ask about
@@ -204,16 +205,21 @@ export const part: Part = {
       description: 'Tells you what the page in the browser window shows now. Everything that can be used has a number in brackets, for browser_do.',
       parameters: { type: 'object', properties: { find: { type: 'string', description: 'Only lines with these words.' }, part: { type: 'integer', description: 'Which part of a long page.' }, picture: { type: 'boolean', description: 'true: also look at a picture of it.' } } },
       available: mine,
-      summary: a => { const p = plan(a); return p.site ? `Read the page that is open in the browser window, at ${p.site}. Your yes lets Atlas read and use ${p.site} for the rest of this answer.` : 'Read the page that is open in the browser window.'; },
+      summary: a => { const p = plan(a); return p.site ? [`Read the page at ${p.site} that is open in the browser window.`, yesFor(p.site)].join(' ') : 'Read the page that is open in the browser window.'; },
       noAsk: (a, ctx) => { if (ctx.later) return true; const p = plan(a); return !isSite(p.url) || may(p.site, ctx); },
       run: (a, ctx) => counted('read', ctx, `Read the page at ${plan(a).site || 'the window'}`, async () => {
         const p = plan(a); if (!control.running || !own(ctx)) throw new Error('No page is open. Open one with browser_open.');
         same(p); if (isSite(p.url) && !ctx.later) saidYes(p.site, ctx); return show(ctx, [], a);
       }),
     });
+    /** One whole sentence for each step, so that each has its own translation. What stands in quotation marks is never translated. */
     const words = (a: Record<string, any>, p: Plan) => {
-      const t = p.thing ? `${p.thing.role === 'button' || p.thing.role === 'link' || p.thing.role === 'field' ? `the ${p.thing.role}` : 'the item'} "${p.thing.name || 'without a name'}"` : 'something that is not on the page';
-      return a.what === 'click' ? `Click ${t}` : a.what === 'type' ? `Type "${String(a.text ?? '')}" in ${t}${a.enter ? ', and press Enter' : ''}` : a.what === 'press' ? `Press ${String(a.text)}` : a.what === 'scroll' ? 'Scroll the page' : a.what === 'back' ? 'Go back one page' : 'Close the tab';
+      const on = p.site || 'the page', name = p.thing?.name || '?', role = p.thing?.role;
+      if ((a.what === 'click' || a.what === 'type') && !p.thing) return `Use something that is not on the page at ${on}.`;
+      if (a.what === 'click') return role === 'button' ? `Click the button "${name}" on ${on}.` : role === 'link' ? `Click the link "${name}" on ${on}.` : `Click "${name}" on ${on}.`;
+      if (a.what === 'type') return a.enter ? `Type "${String(a.text ?? '')}" in "${name}" on ${on}, and press Enter.` : `Type "${String(a.text ?? '')}" in "${name}" on ${on}.`;
+      if (a.what === 'press') return `Press the key "${String(a.text)}" on ${on}.`;
+      return a.what === 'scroll' ? `Scroll the page on ${on}.` : a.what === 'back' ? `Go back one page on ${on}.` : `Close the tab on ${on}.`;
     };
     const WHAT = ['click', 'type', 'press', 'scroll', 'back', 'close_tab'];
     core.tools.register({
@@ -224,9 +230,9 @@ export const part: Part = {
         text: { type: 'string', description: `For type: the text, or the choice in a list. For press: ${Object.keys(KEYS).join(', ')}. For scroll: "down" or "up".` },
         enter: { type: 'boolean', description: 'For type: press Enter afterwards.' } } },
       available: mine,
-      summary: a => { const p = plan(a); return `${words(a, p)} on ${p.site || 'the page'}.`; },
+      summary: a => { const p = plan(a); return words(a, p); },
       detail: a => { const p = plan(a); return `The page: ${p.url}${a.what === 'type' ? `\n\nWhat it types:\n${String(a.text ?? '')}` : ''}${p.fields ? `\n\nWhat stands in its fields now:\n${p.fields}` : ''}`; },
-      warn: a => (important(a.what, plan(a).thing, a.enter === true) ? 'This may send, buy, change or agree to something in your name. Look at the browser window before you say yes.' : null),
+      warn: a => (important(a.what, plan(a).thing, a.enter === true) ? ['This may send, buy, change or agree to something in your name.', 'Look at the browser window before you say yes.'].join(' ') : null),
       noAsk: (a, ctx) => {
         if (ctx.later) return true;
         const p = plan(a), s = settings();

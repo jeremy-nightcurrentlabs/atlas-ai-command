@@ -76,6 +76,23 @@ function install(d: PartDeps) {
   };
   const verb = (o: Order) => { const n = names(o.l, 40); switch (o.op) { case 'on': return o.l[0]?.kind === 'scene' ? `start ${n}` : `turn on ${n}`; case 'off': return o.l[0]?.kind === 'alarm' ? `disarm ${n}` : `turn off ${n}`; case 'dim': return `set ${n} to ${o.value}%`; case 'heat': return `set ${o.l.map(x => `${x.name} to ${o.each!.get(x.id)} ${sm.unit}`).join(', ')}`; default: return `${o.op} ${n}`; } };
 
+  /** The same as a whole sentence, for the question on the screens: each has its own translation. */
+  const question = (o: Order) => {
+    const n = names(o.l, 40), kind = o.l[0]?.kind;
+    switch (o.op) {
+      case 'on': return kind === 'scene' ? `At home: start ${n}.` : `At home: turn on ${n}.`;
+      case 'off': return kind === 'alarm' ? `At home: disarm ${n}.` : `At home: turn off ${n}.`;
+      case 'dim': return `At home: set ${n} to ${o.value}%.`;
+      case 'heat': return `At home: set the temperature, ${o.l.map(x => `${x.name} ${o.each!.get(x.id)} ${sm.unit}`).join(', ')}.`;
+      case 'open': return `At home: open ${n}.`;
+      case 'close': return `At home: close ${n}.`;
+      case 'lock': return `At home: lock ${n}.`;
+      case 'unlock': return `At home: unlock ${n}.`;
+      case 'arm': return `At home: arm ${n}.`;
+      case 'disarm': return `At home: disarm ${n}.`;
+    }
+  };
+
   /** Something that opens or guards the house waits for a second yes, for a minute, on the Home screen. */
   let sure: { until: number; o: Order } | null = null;
   const change = async (o: Order, a: Asker): Promise<string> => {
@@ -197,7 +214,7 @@ function install(d: PartDeps) {
     // What is refused anyway needs no question.
     noAsk: (args, ctx) => planOf(args, ctx) instanceof HomeError,
     each: (args, ctx) => { const p = planOf(args, ctx); return !(p instanceof HomeError) && p.l.some(x => x.guarded); },
-    summary: (args, ctx) => { const p = planOf(args, ctx); return p instanceof HomeError ? 'Change a device at home (this will be refused).' : `At home: ${p.l.length ? verb(p) : 'nothing is on'}.`; },
+    summary: (args, ctx) => { const p = planOf(args, ctx); return p instanceof HomeError ? 'Change a device at home (this will be refused).' : p.l.length ? question(p) : 'At home: nothing is on.'; },
     warn: (args, ctx) => { const p = planOf(args, ctx); return p instanceof HomeError || !p.l.some(x => x.guarded) ? null : 'This opens or guards your home. Say yes only if you asked for it just now.'; },
     async run(args, ctx) {
       await stillAlone(ctx); const p = planOf(args, ctx); if (p instanceof HomeError) { await sm.look().catch(() => {}); throw p; }

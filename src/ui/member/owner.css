@@ -77,9 +77,9 @@
 .mg-warn { display: grid; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--pause-wash); }
 .mg-ask .mg-warn p { color: var(--text); }
 .mg-what { color: var(--text-2); font-size: .875rem; overflow-wrap: anywhere; white-space: pre-wrap; }
-.mg-what.mono, .mg-detail { margin: 0; padding: 9px 12px; border-radius: 12px; background: var(--bg); color: var(--text); font: .8125rem/1.5 var(--mono); overflow-wrap: anywhere; white-space: pre-wrap; }
+.mg-what.run, .mg-detail { margin: 0; padding: 9px 12px; border-radius: 12px; background: var(--bg); color: var(--text); font: .8125rem/1.5 var(--mono); overflow-wrap: anywhere; white-space: pre-wrap; }
 .mg-detail:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.mg-what.mono { max-height: 40vh; overflow: auto; font-size: .875rem; }
+.mg-what.run { max-height: 40vh; overflow: auto; font-size: .875rem; }
 .mg-detail { max-height: 60vh; overflow: auto; }
 .mg-detail.folded { max-height: calc(5 * 1.5em + 18px); overflow: hidden; }
 .mg-detail.long { border-end-start-radius: 0; border-end-end-radius: 0; }
@@ -139,7 +139,7 @@ body[data-page="chat"] p.mg-said { top: calc(60px + var(--top)); bottom: auto; }
 .mg-tray .mg-ask .mg-buttons { margin-top: 4px; }
 .mg-tray .mg-ask .mg-tag { color: var(--risk); }
 .mg-tray .mg-ask, .mg-tray .mg-card { background: var(--bg); }
-.mg-tray .mg-what.mono, .mg-tray .mg-detail, .mg-tray .mg-more { background: var(--surface); }
+.mg-tray .mg-what.run, .mg-tray .mg-detail, .mg-tray .mg-more { background: var(--surface); }
 /* what may be done without asking */
 .mg-allowed > * + * { border-top: 1px solid var(--line); }
 .mg-allow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 0; }

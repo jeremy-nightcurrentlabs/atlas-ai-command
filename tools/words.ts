@@ -39,7 +39,19 @@ const NOT_THESE = new Set(JSON.parse(fs.readFileSync(at('tools/words-left-out.js
 /** These are mostly for a model or for a chat. Only what fits here stands on a screen: answers to a press, and what Atlas asks a yes for. */
 const PICKED: Record<string, RegExp> = {
   'home/paper': /^(?:I need the stock symbol|That does not look like a key|Paper trading needs|That was a lot|Alpaca |I found no price|You have (?:started already|no \{|not started)|Give an amount|That (?:is too little|costs)|Up to )/,
-  'parts/browser': /^(?:Open \{1\} in a closed|It runs a script of|This answer has read words|Atlas asks you each time|Your yes counts|Only for a script)/,
+  // The questions Atlas asks before it does something: each sentence by itself.
+  'access': /^(?:To open this website|To look this up|Atlas wants them for|Use the internet|Turn on|Your yes|The tool "|Tools are off for all)/,
+  'parts/devices': /^(?:At home: (?!\{1\} \()|Change a device at home)/,
+  'parts/file-tools': /^(?:(?:Write|Change|Delete) the (?:file|folder) "|This (?:replaces the file|creates a new)|A copy |Make the folder "|Rename "|Save a version of everything|The workspace "\{1\}" is set|The workspace could not)/,
+  'parts/browser-control': /^(?:Open \{1\} in the|Your yes lets|Read the page (?:that|at \{1\} that)|Use something that|Click |Type "|Press the key|Scroll the page on|Go back one page on|Close the tab on|This may send|Look at the browser window)/,
+  'parts/handy-tools': /^(?:Make a picture of "|Read the web page \{|Read a web page \(|Use "\{1\}" of the|What it sends is|It sends nothing with|This will be refused: what)/,
+  'parts/handed': /^Hand over the file "/,
+  'parts/know-how': /^(?:Read the know-how sheet "|List the know-how)/,
+  'parts/solutions': /^(?:Read an earlier solution$|Look for earlier solutions)/,
+  'parts/terminal': /^This command can read/,
+  'parts/routines': /^(?:Save a routine |It is saved for you alone|All of its steps are)/,
+  'parts/memory': /^(?:This looks like a password|Atlas will not keep|Later answers will|Say yes only when|A web page can try)/,
+  'parts/browser': /^(?:Download Chromium|Open \{1\} in a closed|It runs a script of|This answer has read words|Atlas asks you each time|Your yes counts|Only for a script)/,
   'parts/code-map': /is no longer there$/,
   'parts/email': /^(?:Save an email draft|Send (?:this email|a draft)|Mark as|Take the star|Move to|Sort: )/,
   'parts/github': /^(?:Atlas may only read|This workspace is already connected|The project was made at|Make |Write a comment in|Merge pull request|Careful: |Send (?:the )?saved versions|Get the latest versions|Move "|Switch the branch|an address that is not set)|^It is set to look only/,
@@ -197,7 +209,14 @@ export function pieces(): Map<string, string> {
   return all;
 }
 /** What people see who were invited: their page, and what the door and the line answer them. */
-function forGuests(): Piece[] { return [...html('src/ui/member/index.html'), ...read('src/ui/member/member.js'), ...read('src/ui/member/owner.js'), ...read('src/ui/member/md.js'), ...['door', 'people', 'phones', 'content', 'tools/covers', 'tools/session'].flatMap(f => read(`src/core/${f}.ts`))]; }
+function forGuests(): Piece[] { return [...html('src/ui/member/index.html'), ...read('src/ui/member/member.js'), ...read('src/ui/member/owner.js'), ...read('src/ui/member/md.js'), ...['door', 'people', 'phones', 'content', 'tools/covers', 'tools/session'].flatMap(f => read(`src/core/${f}.ts`)), ...questions()]; }
+/** The questions of Atlas: the owner answers them on the phone too. The names of the tools stand above them. */
+function questions(): Piece[] {
+  const asks = Object.entries(PICKED).filter(([f]) => !['home/paper', 'parts/code-map', 'parts/preview', 'tools/registry'].includes(f)).flatMap(([f, shown]) => read(`src/core/${f}.ts`).filter(p => shown.test(p.text)));
+  const more = ['files', 'team'].flatMap(f => read(`src/core/parts/${f}.ts`).filter(p => /^(?:Set .* from what you attached|Let the online model|Your request and files|A yes counts for)/.test(p.text)));
+  const pictures = read('src/core/project-pictures-said.ts'), names = TITLES.flatMap(f => read(`src/core/${f}.ts`, true)).filter(p => !/[.!?]$/.test(p.text) && p.text.length < 60);
+  return [...asks, ...more, ...pictures, ...names];
+}
 
 // ---------------- the translations ----------------
 

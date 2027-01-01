@@ -32,7 +32,7 @@ test('working freely: a file from before the request goes only with a yes, and w
     (core.brains.get(id) as any).chat = async (_: any, ctx: any) => { const s = steps.length > 1 ? steps.shift() : steps[0]; if (typeof s === 'string') ctx.onDelta(s); else ctx.onToolCalls([{ id: `d${++n}`, name: s[0], args: s[1] }]); };
     const run = async (content: string, ...s: any[]) => { put(); asked.length = 0; steps = [...s, 'Done.']; const j: any = await finished(core, core.jobs.submitText({ brainId: id, messages: [{ role: 'user', content }], tools: true, workspaceId: w.id, space: 'workspace' }).id, 40_000); return core.answers.changes(j.id, w.id); };
     const del = (p: string) => ['delete_file', { path: p }], cmd = (command: string) => ['run_command', { command }], there = () => fs.existsSync(page);
-    await run('clean this site up', del('index.html')); assert.equal(there(), true); assert.equal(asked.length, 1); assert.match(asked[0], /^Delete the file index\.html from "Site"\. A copy is kept/);
+    await run('clean this site up', del('index.html')); assert.equal(there(), true); assert.equal(asked.length, 1); assert.match(asked[0], /^Delete the file "index\.html" from "Site"\. A copy is kept/);
     await run('clean this site up', del('img')); assert.equal(asked.length, 1); assert.ok(fs.existsSync(path.join(dir, 'img', 'a.txt')));
     await run('clean this site up', cmd('rm index.html')); assert.equal(there(), true); assert.equal(asked.length, 1, 'a command is no way around it');
     // Whether commands run freely here depends on the PC, so the rule itself is looked at too, with a door that always says yes.

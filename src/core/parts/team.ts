@@ -104,7 +104,10 @@ function install(d: PartDeps) {
     description: 'Atlas asks you with this before a model on the internet does a part of the work in one of your projects. Models cannot use it themselves.',
     parameters: { type: 'object', required: ['model', 'company', 'part', 'project'], properties: { model: { type: 'string' }, company: { type: 'string' }, part: { type: 'string' }, project: { type: 'string' }, about: { type: 'string' } } },
     available: ctx => own.has(ctx),
-    summary: a => `Let the online model "${a.model}" ${a.part}. Your request and files of the project "${a.project}", such as its code and README, are sent to ${a.company} over the internet. A yes counts for everything it is chosen for here, until this work is finished.`,
+    summary: a => [
+      a.part === PART.plan ? `Let the online model "${a.model}" plan the work.` : a.part === PART.build ? `Let the online model "${a.model}" do the work.` : a.part === PART.check ? `Let the online model "${a.model}" check the work.`
+        : a.part === PART.expert ? `Let the online model "${a.model}" help with a hard question.` : `Let the online model "${a.model}" do part of the work.`,
+      `Your request and files of the project "${a.project}", such as its code and README, are sent to ${a.company} over the internet.`, 'A yes counts for everything it is chosen for here, until this work is finished.'].join(' '),
     detail: a => a.about ?? '',
     run: async () => 'yes',
   });

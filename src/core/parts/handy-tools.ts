@@ -250,8 +250,11 @@ function install(d: PartDeps) {
           description: `From the connector "${connector}". ${(tool.description ?? 'No description was given.').slice(0, 1500)}`,
           parameters: { type: 'object', properties, ...(required.length ? { required } : {}) },
           // One short sentence, and under it everything that would be sent, in full, for the owner to read.
-          summary: args => { const all = JSON.stringify(args); return all.length <= 280 ? `Use "${toolName}" of the connector "${connector}" with ${all}` : all.length <= SEND_LIMIT ? `Use "${toolName}" of the connector "${connector}". What it sends is shown below.` : `Use "${toolName}" of the connector "${connector}" (this will be refused: what it would send is too long to show you in full)`; },
-          detail: args => JSON.stringify(args).length <= 280 ? '' : Object.entries(args).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n'),
+          summary(args) {
+            const all = JSON.stringify(args), rest = all === '{}' ? 'It sends nothing with it.' : all.length <= SEND_LIMIT ? 'What it sends is shown below.' : 'This will be refused: what it would send is too long to show you in full.';
+            return [`Use "${toolName}" of the connector "${connector}".`, rest].join(' ');
+          },
+          detail: args => Object.entries(args).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n'),
           async run(args) {
             if (JSON.stringify(args).length > SEND_LIMIT) throw new Error(`That is more than ${SEND_LIMIT} characters, too long to show the owner in full, so it was not sent. Send less at a time.`);
             const r = await core.connectors.call(connector, toolName, args);

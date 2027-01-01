@@ -22,6 +22,28 @@ function icon(path, size = 20) {
 function named(b, key) { b.dataset.k = key; return b; }
 /** Words from a person or a model: they keep their own direction, and are never translated. */
 function own(el) { el.dir = 'auto'; el.setAttribute('translate', 'no'); return el; }
+// The same as in src/ui/command-said.js. test/command-said.test.ts keeps the two alike.
+const LEAD = /^(Run with reduced rights|Run with FULL rights|Will NOT run|Will NOT run \(reduced rights are not possible here\)) in "(.*?)": ([^]*)$/;
+const lead = (how, name) =>
+  how === 'Run with reduced rights' ? `Run with reduced rights in "${name}":` : how === 'Run with FULL rights' ? `Run with FULL rights in "${name}":` : how === 'Will NOT run' ? `Will NOT run in "${name}":` : `Will NOT run (reduced rights are not possible here) in "${name}":`;
+const PLAIN = ['Run a command (the workspace could not be found, so this will be refused)', 'Look how this project is tested (nothing will be run)', 'Read a check that cannot be carried out (nothing will be run)'];
+
+/** The parts in their order. {exact}: as it is. {text}: a sentence of Atlas. {}: a space. Together they are always the whole summary. */
+function commandSaid(tool, summary) {
+  if (PLAIN.includes(summary)) return [{ text: summary }];
+  const m = LEAD.exec(summary);
+  if (!m) {
+    // A tool the owner made: a program with its words.
+    const own = /^Run ("(?:[^"\\]|\\.)*") with ([^]*) in the workspace (\S+)$/.exec(summary);
+    return own ? [{ text: `Run a program in the workspace ${own[3]}:` }, {}, { exact: own[2] === 'nothing after it' ? own[1] : `${own[1]} ${own[2]}` }] : [{ exact: summary }];
+  }
+  const out = [{ text: lead(m[1], m[2]) }, {}], long = /^a command of (\d+) letters\. All of it is shown below\.$/.exec(m[3]);
+  if (long) return [...out, { text: `A command of ${long[1]} letters. All of it is shown below.` }];
+  const site = tool === 'try_site' ? /^([^]*) +Then open (\S+) in a closed browser, and stop the command again\.$/.exec(m[3]) : null;
+  if (site) return [...out, { exact: site[1].trimEnd() }, {}, { text: `Then open ${site[2]} in a closed browser, and stop the command again.` }];
+  const cut = /^([^]*) \.\.\. \(this command is too long to show in full, so it will be refused\)$/.exec(m[3]);
+  return cut ? [...out, { exact: `${cut[1]} ...` }, {}, { text: 'This command is too long to show in full, so it will be refused.' }] : [...out, { exact: m[3] }];
+}
 /** Short facts in a row, with a dot between them. */
 function facts(...all) {
   const p = make('p', 'mg-facts');
@@ -180,7 +202,10 @@ function card(a) {
     a.reads && 'If you say yes, it may read the files in the open workspace for the rest of this answer, and what it reads is sent to that PC.', a.warn].filter(Boolean);
   if (warn.length) parts.push(box('mg-warn', ...warn.map(w => make('p', '', w))));
   // A command is read letter for letter. Everything else is a sentence.
-  if (plain(a.summary) !== plain(a.title)) { const s = make('div', a.risk === 'run' ? 'mg-what mono' : 'mg-what', a.summary); s.dir = 'auto'; parts.push(s); }
+  if (plain(a.summary) !== plain(a.title)) {
+    const s = make('div', a.risk === 'run' ? 'mg-what run' : 'mg-what', a.risk === 'run' ? undefined : a.summary); s.dir = 'auto'; parts.push(s);
+    if (a.risk === 'run') s.append(...commandSaid(a.tool, a.summary).map(p => (p.exact ? make('span', 'mono', p.exact) : p.text ? make('span', '', p.text) : ' ')));
+  }
   if (a.detail) parts.push(...detail(a.detail));
   const from = make('p', 'small');
   if (a.by || SPACE[a.space]) from.append(make('span', 'mg-from', a.by ? `Asked by ${a.by}.` : `Asked from ${SPACE[a.space]}.`), ' ');

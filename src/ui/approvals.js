@@ -10,6 +10,7 @@
 import { h, swap, api, toast, clearToast, who } from './util.js';
 import { locale } from './words.js';
 import { icon } from './icons.js';
+import { commandSaid } from './command-said.js';
 import { isLifted, liftButton } from './guards.js';
 
 /** The four kinds of risk, in the owner's words. */
@@ -269,7 +270,7 @@ function draw(list, a = shown, asleep = false) {
     a.reads ? h('p', { class: 'approval-remote' }, icon('server', 18), h('span', {}, 'If you say yes, the model on ', h('strong', { text: a.remote }), ' may read the files in the workspace you have open for the rest of this answer, and what it reads is sent to that PC. Files that usually hold passwords or keys are never sent. Atlas asks again at the next answer.')) : null,
     a.warn ? h('p', { class: 'approval-remote warn' }, icon('warn', 18), h('strong', { text: a.warn })) : null,
     plain ? h('p', { class: 'approval-nodetail', text: 'Atlas gave no more detail than this.' })
-      : h('div', { class: `approval-summary${risk === 'run' ? ' mono' : ''}`, role: 'group', 'aria-label': 'Exactly what would be done', tabindex: '0' }, a.summary),
+      : h('div', { class: 'approval-summary', role: 'group', 'aria-label': 'Exactly what would be done', tabindex: '0' }, risk === 'run' ? commandSaid(a.tool, a.summary).map(p => (p.exact ? h('span', { class: 'mono', text: p.exact }) : p.text ? h('span', { text: p.text }) : ' ')) : a.summary),
     // Everything a tool would send, when it is more than fits in one sentence.
     a.detail ? h('pre', { class: 'approval-detail', tabindex: '0', role: 'group', 'aria-label': risk === 'outside' ? 'Everything it would send' : 'Everything it would change', 'data-key': 'approval-detail', text: a.detail }) : null,
     a.detail ? h('p', { class: 'approval-detail-note', hidden: true, text: `${risk === 'outside' ? 'What it would send' : 'What it would change'} is shown here. Scroll to read all of it.` }) : null,

@@ -52,26 +52,26 @@ test('the file tools are offered to the owner\'s brain only, and changes are ask
     assert.equal((await use(rig, 'read_file', { workspace: 'garden-club-site', path: 'README.md' })).ok, true);
     const asked = use(rig, 'write_file', { workspace: 'garden-club-site', path: 'notes/plan.md', content: 'one\ntwo\n' });
     await until(() => tools.approvals().length === 1, 5000, 'the owner to be asked');
-    assert.equal(tools.approvals()[0].summary, 'Write the file notes/plan.md in "garden-club-site" (2 lines). This creates a new file.');
+    assert.equal(tools.approvals()[0].summary, 'Write the file "notes/plan.md" in "garden-club-site" (2 lines). This creates a new file.');
     assert.ok(!fs.existsSync(path.join(dir, 'notes', 'plan.md')), 'nothing is written before the answer');
     tools.answer(tools.approvals()[0].id, false);
     assert.match((await asked).text, /did not approve/);
     assert.ok(!fs.existsSync(path.join(dir, 'notes', 'plan.md')));
     const again = use(rig, 'write_file', { workspace: 'garden-club-site', path: 'README.md', content: 'new\n' });
     await until(() => tools.approvals().length === 1, 5000, 'the owner to be asked');
-    assert.equal(tools.approvals()[0].summary, 'Write the file README.md in "garden-club-site" (1 line). This replaces the file that is there now. A copy of it is kept.');
+    assert.equal(tools.approvals()[0].summary, 'Write the file "README.md" in "garden-club-site" (1 line). This replaces the file that is there now. A copy of it is kept.');
     tools.answer(tools.approvals()[0].id, true);
     assert.equal((await again).ok, true);
     assert.equal(fs.readFileSync(path.join(dir, 'README.md'), 'utf8'), 'new\n');
 
     // What the owner is shown for the other changes.
     const sum = (name: string, args: Record<string, unknown>) => tools.get(name)!.summary!({ workspace: 'garden-club-site', ...args }, owner());
-    assert.match(sum('edit_file', { path: 'src/app.js', find: 'a\nb', replace: 'c' }), /^Change the file src\/app\.js in "garden-club-site": replace 2 lines of text with 1 line\./);
-    assert.equal(sum('make_folder', { path: 'notes/old' }), 'Make the folder notes/old in "garden-club-site".');
-    assert.equal(sum('rename_file', { from: 'README.md', to: 'docs/README.md' }), 'Rename README.md to docs/README.md in "garden-club-site".');
-    assert.equal(sum('delete_file', { path: 'src/app.js' }), 'Delete the file src/app.js from "garden-club-site". A copy is kept, so it can be put back.');
-    assert.equal(sum('delete_file', { path: 'src' }), 'Delete the folder src and everything in it from "garden-club-site". A copy is kept, so it can be put back.');
-    assert.equal(sum('save_version', { message: 'Add the plan' }), 'Save a version of everything changed in "garden-club-site", with the note: "Add the plan"');
+    assert.match(sum('edit_file', { path: 'src/app.js', find: 'a\nb', replace: 'c' }), /^Change the file "src\/app\.js" in "garden-club-site": replace 2 lines of text with 1 line\./);
+    assert.equal(sum('make_folder', { path: 'notes/old' }), 'Make the folder "notes/old" in "garden-club-site".');
+    assert.equal(sum('rename_file', { from: 'README.md', to: 'docs/README.md' }), 'Rename "README.md" to "docs/README.md" in "garden-club-site".');
+    assert.equal(sum('delete_file', { path: 'src/app.js' }), 'Delete the file "src/app.js" from "garden-club-site". A copy is kept, so it can be put back.');
+    assert.equal(sum('delete_file', { path: 'src' }), 'Delete the folder "src" and everything in it from "garden-club-site". A copy is kept, so it can be put back.');
+    assert.equal(sum('save_version', { message: 'Add the plan' }), 'Save a version of everything changed in "garden-club-site", with the note: "Add the plan".');
   } finally { await rig.close(); }
 });
 
