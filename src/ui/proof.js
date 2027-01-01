@@ -500,7 +500,7 @@ const download = (path, words, key, cls = 'btn') => h('a', { class: cls, href: u
 function opener(cls = 'btn') {
   const id = open, place = h('div', { class: 'proof-live', hidden: true }), btn = h('button', { type: 'button', class: cls, 'data-key': 'proof-open', 'aria-expanded': 'false' });
   const set = on => {
-    swap(btn, say(on ? 'cross' : 'eye', on ? 'Close the page' : 'Open')); btn.setAttribute('aria-expanded', String(on)); place.hidden = !on;
+    swap(btn, say(on ? 'cross' : 'eye', on ? 'Close the page' : 'Open it')); btn.setAttribute('aria-expanded', String(on)); place.hidden = !on;
     swap(place, on ? makePreview({ base: url(id), path: 'index.html', name: view?.title || 'the page', alone: true }).el : null);
     if (on) place.scrollIntoView({ block: 'nearest' });
   };
