@@ -40,6 +40,10 @@ export type Plan = {
   launcher?: string;
   /** Windows: the numbers of the workspaces this command is an outsider to. */
   outside?: string;
+  /** Linux and macOS: the workspace can only be looked at, because the command works in a copy of it in the scratch folder. */
+  lookOnly?: boolean;
+  /** Linux: the home folder the command is told of. */
+  home?: string;
   /** Linux and macOS: the command gets no network at all (for a model on another PC). Windows cannot do this at low integrity. */
   noNetwork?: boolean;
 };
@@ -148,7 +152,7 @@ export function withoutHidden(env: Record<string, string>, platform: NodeJS.Plat
 export function realHome(home = os.homedir()): string { try { return fs.realpathSync(home); } catch { return ''; } }
 
 /** Linux: the bubblewrap arguments. Later mounts are laid over earlier ones, so the order matters. `home` is its real path, or '' when there is none. */
-export function bwrapArgs(p: { program: string; args: string[]; cwd: string; workspace: string; scratch: string; dataDir: string; home: string; uid?: number; exists?: (p: string) => boolean; real?: (p: string) => string; noNetwork?: boolean; show?: string }): string[] {
+export function bwrapArgs(p: { program: string; args: string[]; cwd: string; workspace: string; scratch: string; dataDir: string; home: string; uid?: number; exists?: (p: string) => boolean; real?: (p: string) => string; noNetwork?: boolean; show?: string; lookOnly?: boolean; tellHome?: string }): string[] {
   const exists = p.exists ?? ((x: string) => fs.existsSync(x));
   const uid = p.uid ?? (typeof process.getuid === 'function' ? process.getuid() : 0);
   const a = ['--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp'];
@@ -164,20 +168,20 @@ export function bwrapArgs(p: { program: string; args: string[]; cwd: string; wor
   }
   a.push('--tmpfs', p.dataDir);                                            // Atlas's own data: not even seen
   if (p.show && exists(p.show)) a.push('--ro-bind', p.show, p.show);
-  a.push('--bind', p.scratch, p.scratch, '--bind', p.workspace, p.workspace);
-  a.push('--setenv', 'HOME', p.home && exists(p.home) ? p.home : '/tmp');
+  a.push('--bind', p.scratch, p.scratch, p.lookOnly ? '--ro-bind' : '--bind', p.workspace, p.workspace);
+  a.push('--setenv', 'HOME', p.tellHome ? p.tellHome : p.home && exists(p.home) ? p.home : '/tmp');
   if (p.noNetwork) a.push('--unshare-net');                                // a network of its own with nothing on it but itself
   a.push('--unshare-pid', '--die-with-parent', '--new-session', '--chdir', p.cwd, '--', p.program, ...p.args);
   return a;
 }
 
 /** In a Flatpak: what flatpak-spawn is asked for. It starts from nothing, so only what is named here can be seen. */
-export function flatpakArgs(p: { program: string; args: string[]; cwd: string; workspace: string; scratch: string; home: string; exists?: (p: string) => boolean; noNetwork?: boolean; show?: string }): string[] {
+export function flatpakArgs(p: { program: string; args: string[]; cwd: string; workspace: string; scratch: string; home: string; exists?: (p: string) => boolean; noNetwork?: boolean; show?: string; lookOnly?: boolean }): string[] {
   const exists = p.exists ?? ((x: string) => fs.existsSync(x)), a = ['--sandbox', '--watch-bus', '--clear-env', `--directory=${p.cwd}`];
   if (p.noNetwork) a.push('--no-network');
   if (p.home && p.home !== '/') for (const t of HOME_TOOLS) { const full = path.posix.join(p.home, t); if (exists(full)) a.push(`--sandbox-expose-path-ro=${full}`); }
   if (p.show && exists(p.show)) a.push(`--sandbox-expose-path-ro=${p.show}`);
-  a.push(`--sandbox-expose-path=${p.scratch}`, `--sandbox-expose-path=${p.workspace}`);
+  a.push(`--sandbox-expose-path=${p.scratch}`, `--sandbox-expose-path${p.lookOnly ? '-ro' : ''}=${p.workspace}`);
   return [...a, p.program, ...p.args];
 }
 /**
@@ -189,13 +193,13 @@ export const flatpakCall = (args: string[]) => ['-c', FLATPAK_LINE, 'atlas', pro
 
 const sbString = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 /** macOS: the sandbox profile. Later rules win over earlier ones. UNTESTED: there is no Mac here. */
-export function macProfile(p: { workspace: string; scratch: string; dataDir: string; temp?: string[]; noNetwork?: boolean }): string {
+export function macProfile(p: { workspace: string; scratch: string; dataDir: string; temp?: string[]; noNetwork?: boolean; lookOnly?: boolean }): string {
   const temp = p.temp ?? ['/private/tmp', '/private/var/folders'];
   return [
     '(version 1)',
     '(allow default)',
     '(deny file-write*)',
-    `(allow file-write* (subpath ${sbString(p.workspace)}) (subpath ${sbString(p.scratch)})${temp.map(t => ` (subpath ${sbString(t)})`).join('')} (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper") (regex #"^/dev/tty") (regex #"^/dev/fd/"))`,
+    `(allow file-write*${p.lookOnly ? '' : ` (subpath ${sbString(p.workspace)})`} (subpath ${sbString(p.scratch)})${temp.map(t => ` (subpath ${sbString(t)})`).join('')} (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper") (regex #"^/dev/tty") (regex #"^/dev/fd/"))`,
     `(deny file-read* file-write* (subpath ${sbString(p.dataDir)}))`,
     `(allow file-read* file-write* (subpath ${sbString(p.scratch)}))`,
     ...(p.noNetwork ? ['(deny network*)'] : []),
@@ -251,12 +255,12 @@ export function confine(plan: Plan, how: How = canConfine().how): Confined {
   if (!found) throw Object.assign(new Error(`The program "${plan.program.slice(0, 80)}" was not found on this PC.`), { code: 'ENOENT' });
   plan = { ...plan, program: found };
   if (how === 'bubblewrap') {
-    return { program: confineTest.breakStart ? '/nonexistent/bwrap' : 'bwrap', args: bwrapArgs({ ...plan, home: realHome() }), env, how,
+    return { program: confineTest.breakStart ? '/nonexistent/bwrap' : 'bwrap', args: bwrapArgs({ ...plan, home: realHome(), tellHome: plan.home }), env, how,
       note: `Runs in a bubblewrap box: the system is read only, the home folder is empty, and Atlas's own data is hidden.${plan.noNetwork ? ' It has no network.' : ''}` };
   }
   if (how === 'flatpak') {
     // The home folder there is empty and cannot be written to, so programs get the scratch folder for that.
-    return { program: confineTest.breakStart ? '/nonexistent/bash' : '/bin/bash', args: flatpakCall(flatpakArgs({ ...plan, home: realHome() })), env: { ...env, HOME: plan.scratch }, how,
+    return { program: confineTest.breakStart ? '/nonexistent/bash' : '/bin/bash', args: flatpakCall(flatpakArgs({ ...plan, home: realHome() })), env: { ...env, HOME: plan.home ?? plan.scratch }, how,
       note: `Runs in a box of its own made by Flatpak: only this workspace and its scratch folder are in it.${plan.noNetwork ? ' It has no network.' : ''}` };
   }
   return { program: confineTest.breakStart ? '/nonexistent/sandbox-exec' : '/usr/bin/sandbox-exec', args: ['-p', macProfile(plan), plan.program, ...plan.args], env, how,
@@ -661,6 +665,28 @@ export class Careful {
     const file = path.join(real, `${prefix}-${crypto.randomBytes(8).toString('hex')}.bundle`);
     const fd = fs.openSync(file, fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY | (fs.constants.O_NOFOLLOW ?? 0), 0o600);
     return { file, fd };
+  }
+
+  /** How the folders of trials in the temporary folder begin: each data folder of Atlas has a name of its own, so that nobody sweeps another's. */
+  private get trialName() { return `atlas-trial-${sha(Buffer.from(foldCase(realNative(this.d.dataDir)))).slice(0, 8)}-`; }
+  /**
+   * A new folder for a copy of the project, where a command with these rights can work (see parts/trials.ts). In a box on Linux only
+   * the scratch folder can be written to. Elsewhere it lies in the temporary folder: Node looks at every folder above a program, and
+   * on Windows and macOS a command with reduced rights may not look at Atlas's own.
+   */
+  async trialFolder(w: { id: string; path: string }, reduced: boolean): Promise<string> {
+    const how = canConfine().how;
+    if (reduced) await this.prepare(w, () => { /* the first time only */ });
+    if (reduced && (how === 'bubblewrap' || how === 'flatpak')) return fs.mkdtempSync(path.join(this.ownScratch(w.id), 'trial-'));
+    const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), this.trialName)));
+    // Opened while it is empty: what is copied into it gets the same marks.
+    if (reduced && WIN) { try { await run(await this.launcher(), ['--open', dir, this.takeFence(w.id)], 60_000); } catch (e) { fs.rmSync(dir, { recursive: true, force: true }); throw e; } }
+    return dir;
+  }
+  /** Folders of trials that were left when Atlas was cut off. */
+  oldTrials(): string[] {
+    const list = (dir: string, start: string) => { try { return fs.readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory() && e.name.startsWith(start)).map(e => path.join(dir, e.name)); } catch { return []; } };
+    return [...list(os.tmpdir(), this.trialName), ...list(path.join(this.root, 'scratch'), '').flatMap(d => list(d, 'trial-'))];
   }
 
   private async closeFolder(id: string, folder: string) {

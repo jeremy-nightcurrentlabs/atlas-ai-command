@@ -382,6 +382,8 @@ export class Catalog extends EventEmitter {
     try { const c = JSON.parse(fs.readFileSync(this.file(), 'utf8')); if (Array.isArray(c.entries) && c.entries.length) return { ...c, entries: this.whole(c.entries), refreshed: true }; } catch { /* use the list that came with Atlas */ }
     return { ...this.seed, refreshed: false };
   }
+  /** Every model on the list, without judging them for this computer. */
+  known(): Entry[] { return this.current().entries; }
   /** A fetched list, with what a search does not bring: picture and video models (they come with Atlas, so a newer Atlas brings newer ones), and abliterated models when none were found. */
   private whole(fetched: Entry[]): Entry[] {
     const text = fetched.filter(e => e.kind === 'text').map(e => ({ ...e, variants: e.variants.filter(v => !HELPER.test(v.file)) })).filter(e => e.variants.length);

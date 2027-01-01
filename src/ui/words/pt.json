@@ -30,7 +30,11 @@
   "Copied": "Copiado",
   "Could not copy": "Não foi possível copiar",
   "{1} byte": "{1} byte",
-  "{1} bytes": { "one": "{1} byte", "many": "{1} de bytes", "other": "{1} bytes" },
+  "{1} bytes": {
+    "one": "{1} byte",
+    "many": "{1} de bytes",
+    "other": "{1} bytes"
+  },
   "Your photo": "Sua foto",
   "Your PC is not answering. Atlas tries again by itself.": "Seu PC não está respondendo. O Atlas tenta de novo sozinho.",
   "Automatic (Atlas chooses)": "Automático (o Atlas escolhe)",
@@ -73,7 +77,11 @@
   "Kept here for one hour": "Fica aqui por uma hora",
   "Download {1}": "Baixar {1}",
   "Atlas files.zip": "Arquivos do Atlas.zip",
-  "Download all {1} files as one zip": { "one": "Baixar o {1} arquivo em um zip", "many": "Baixar todos os {1} de arquivos em um zip", "other": "Baixar todos os {1} arquivos em um zip" },
+  "Download all {1} files as one zip": {
+    "one": "Baixar o {1} arquivo em um zip",
+    "many": "Baixar todos os {1} de arquivos em um zip",
+    "other": "Baixar todos os {1} arquivos em um zip"
+  },
   "Download all": "Baixar tudo",
   "New": "Novo",
   "Changed": "Alterado",
@@ -81,7 +89,11 @@
   "Show all": "Mostrar tudo",
   "The changes of this answer were undone.": "As alterações desta resposta foram desfeitas.",
   "1 file changed": "1 arquivo alterado",
-  "{1} files changed": { "one": "{1} arquivo alterado", "many": "{1} de arquivos alterados", "other": "{1} arquivos alterados" },
+  "{1} files changed": {
+    "one": "{1} arquivo alterado",
+    "many": "{1} de arquivos alterados",
+    "other": "{1} arquivos alterados"
+  },
   "Undone": "Desfeito",
   "There is nothing to show of this file.": "Não há nada para mostrar deste arquivo.",
   "Undo these changes": "Desfazer estas alterações",
@@ -119,7 +131,11 @@
   "a computer": "um computador",
   "Press again to delete all": "Aperte de novo para apagar tudo",
   "Atlas is waiting for your answer": "O Atlas está esperando a sua resposta",
-  "{1} questions are waiting for you": { "one": "{1} pergunta está esperando você", "many": "{1} de perguntas estão esperando você", "other": "{1} perguntas estão esperando você" },
+  "{1} questions are waiting for you": {
+    "one": "{1} pergunta está esperando você",
+    "many": "{1} de perguntas estão esperando você",
+    "other": "{1} perguntas estão esperando você"
+  },
   "Began just now": "Começou agora mesmo",
   "Began {1} min ago": "Começou há {1} min",
   "Began {1} h {2} min ago": "Começou há {1} h {2} min",
@@ -160,7 +176,11 @@
   "Waiting for you": "Esperando você",
   "The PC {1} asks to be linked with yours. Answer that on your PC, where you can compare the numbers.": "O PC {1} pede para ser vinculado ao seu. Responda no seu PC, onde você pode comparar os números.",
   "({1}) Atlas": "({1}) Atlas",
-  "{1} things": { "one": "{1} coisa", "many": "{1} de coisas", "other": "{1} coisas" },
+  "{1} things": {
+    "one": "{1} coisa",
+    "many": "{1} de coisas",
+    "other": "{1} coisas"
+  },
   "1 thing": "1 coisa",
   "Nothing right now": "Nada no momento",
   "Take back": "Retirar",
@@ -330,12 +350,24 @@
   "Only the owner can make videos on this rig.": "Só o dono pode criar vídeos neste PC.",
   "Your group cannot make pictures on this rig.": "Seu grupo não pode criar imagens neste PC.",
   "Your group cannot use \"{1}\". Choose another brain.": "Seu grupo não pode usar \"{1}\". Escolha outro cérebro.",
-  "You already have {1} requests under way on this rig. Wait for one to finish.": { "one": "Você já tem {1} pedido em andamento neste PC. Espere terminar.", "many": "Você já tem {1} de pedidos em andamento neste PC. Espere um terminar.", "other": "Você já tem {1} pedidos em andamento neste PC. Espere um terminar." },
-  "You have reached today's limit of {1} requests on this rig. It starts again tomorrow.": { "one": "Você atingiu o limite de hoje: {1} pedido neste PC. Amanhã recomeça.", "many": "Você atingiu o limite de hoje: {1} de pedidos neste PC. Amanhã recomeça.", "other": "Você atingiu o limite de hoje: {1} pedidos neste PC. Amanhã recomeça." },
+  "You already have {1} requests under way on this rig. Wait for one to finish.": {
+    "one": "Você já tem {1} pedido em andamento neste PC. Espere terminar.",
+    "many": "Você já tem {1} de pedidos em andamento neste PC. Espere um terminar.",
+    "other": "Você já tem {1} pedidos em andamento neste PC. Espere um terminar."
+  },
+  "You have reached today's limit of {1} requests on this rig. It starts again tomorrow.": {
+    "one": "Você atingiu o limite de hoje: {1} pedido neste PC. Amanhã recomeça.",
+    "many": "Você atingiu o limite de hoje: {1} de pedidos neste PC. Amanhã recomeça.",
+    "other": "Você atingiu o limite de hoje: {1} pedidos neste PC. Amanhã recomeça."
+  },
   "Give the phone a name of up to 40 letters": "Dê ao celular um nome de até 40 letras",
   "Nobody can connect to this PC yet, also no phone. Allow it first, under \"How do people reach this computer?\".": "Ninguém consegue se conectar a este PC ainda, nem mesmo um celular. Primeiro permita isso, em \"Como as pessoas chegam a este computador?\".",
   "The connection to phones is not encrypted yet. Choose Tailscale, or press \"Encrypt the link\", and try again.": "A conexão com celulares ainda não está criptografada. Escolha o Tailscale, ou aperte \"Criptografar o link\", e tente de novo.",
-  "There are {1} phones already. Take one off the list first.": { "one": "Já há {1} celular. Primeiro tire um da lista.", "many": "Já há {1} de celulares. Primeiro tire um da lista.", "other": "Já há {1} celulares. Primeiro tire um da lista." },
+  "There are {1} phones already. Take one off the list first.": {
+    "one": "Já há {1} celular. Primeiro tire um da lista.",
+    "many": "Já há {1} de celulares. Primeiro tire um da lista.",
+    "other": "Já há {1} celulares. Primeiro tire um da lista."
+  },
   "That phone is not on the list": "Esse celular não está na lista",
   "owner": "dono",
   "The phone \"{1}\" can no longer manage Atlas": "O celular \"{1}\" não pode mais gerenciar o Atlas",
@@ -387,7 +419,11 @@
   "sexual content about anyone who is under 18, or who may be or looks under 18 (education, protection and reporting abuse are allowed)": "conteúdo sexual sobre qualquer pessoa com menos de 18 anos, ou que possa ter ou aparente ter menos de 18 (educação, proteção e denúncia de abuso são permitidas)",
   "There is no such kind of request": "Esse tipo de pedido não existe",
   "Write one word or phrase on each line, up to 100 letters each": "Escreva uma palavra ou frase em cada linha, com até 100 letras cada",
-  "The list holds up to {1} words or phrases": { "one": "A lista aceita até {1} palavra ou frase", "many": "A lista aceita até {1} de palavras ou frases", "other": "A lista aceita até {1} palavras ou frases" },
+  "The list holds up to {1} words or phrases": {
+    "one": "A lista aceita até {1} palavra ou frase",
+    "many": "A lista aceita até {1} de palavras ou frases",
+    "other": "A lista aceita até {1} palavras ou frases"
+  },
   "Each word needs at least two letters": "Cada palavra precisa de pelo menos duas letras",
   "This PC refuses again for other people: {1}": "Este PC voltou a recusar para outras pessoas: {1}",
   "This PC no longer refuses for other people: {1}": "Este PC não recusa mais para outras pessoas: {1}",
@@ -490,7 +526,11 @@
   "Took": "Levou",
   "Detail": "Detalhe",
   "{1} request": "{1} pedido",
-  "{1} requests": { "one": "{1} pedido", "many": "{1} de pedidos", "other": "{1} pedidos" },
+  "{1} requests": {
+    "one": "{1} pedido",
+    "many": "{1} de pedidos",
+    "other": "{1} pedidos"
+  },
   "Show older": "Mostrar mais antigos",
   "Everything here ran {1}.": "Tudo aqui rodou {1}.",
   "Everything here ran on this PC.": "Tudo aqui rodou neste PC.",
@@ -573,7 +613,11 @@
   "Some tests of this project still fail. Read what the answer says about them before you rely on this work.": "Alguns testes deste projeto ainda falham. Leia o que a resposta diz sobre eles antes de confiar neste trabalho.",
   "All tests of this project passed after the last change.": "Todos os testes deste projeto passaram depois da última alteração.",
   "It also passed tests that a helper wrote from your request alone, without seeing the code.": "Também passou em testes que um ajudante escreveu só a partir do seu pedido, sem ver o código.",
-  "Atlas stopped using tools after {1} rounds, so the answer may not be finished.": { "one": "O Atlas parou de usar ferramentas depois de {1} rodada, então a resposta pode não estar completa.", "many": "O Atlas parou de usar ferramentas depois de {1} de rodadas, então a resposta pode não estar completa.", "other": "O Atlas parou de usar ferramentas depois de {1} rodadas, então a resposta pode não estar completa." },
+  "Atlas stopped using tools after {1} rounds, so the answer may not be finished.": {
+    "one": "O Atlas parou de usar ferramentas depois de {1} rodada, então a resposta pode não estar completa.",
+    "many": "O Atlas parou de usar ferramentas depois de {1} de rodadas, então a resposta pode não estar completa.",
+    "other": "O Atlas parou de usar ferramentas depois de {1} rodadas, então a resposta pode não estar completa."
+  },
   "A model": "Um modelo",
   "Used": "Usado",
   "mark {1} of 100": "nota {1} de 100",
@@ -622,10 +666,18 @@
   "Changes are unlocked on this screen. Press to lock now.": "As alterações estão liberadas nesta tela. Aperte para bloquear agora.",
   "Changes are locked. Press to enter your PIN.": "As alterações estão bloqueadas. Aperte para digitar seu PIN.",
   "1 thing needs attention": "1 coisa precisa de atenção",
-  "{1} things need attention": { "one": "{1} coisa precisa de atenção", "many": "{1} de coisas precisam de atenção", "other": "{1} coisas precisam de atenção" },
+  "{1} things need attention": {
+    "one": "{1} coisa precisa de atenção",
+    "many": "{1} de coisas precisam de atenção",
+    "other": "{1} coisas precisam de atenção"
+  },
   "Attention": "Atenção",
   "Safety: 1 thing needs your attention. See Settings, Safety.": "Segurança: 1 coisa precisa da sua atenção. Veja em Ajustes, Segurança.",
-  "Safety: {1} things need your attention. See Settings, Safety.": { "one": "Segurança: {1} coisa precisa da sua atenção. Veja em Ajustes, Segurança.", "many": "Segurança: {1} de coisas precisam da sua atenção. Veja em Ajustes, Segurança.", "other": "Segurança: {1} coisas precisam da sua atenção. Veja em Ajustes, Segurança." },
+  "Safety: {1} things need your attention. See Settings, Safety.": {
+    "one": "Segurança: {1} coisa precisa da sua atenção. Veja em Ajustes, Segurança.",
+    "many": "Segurança: {1} de coisas precisam da sua atenção. Veja em Ajustes, Segurança.",
+    "other": "Segurança: {1} coisas precisam da sua atenção. Veja em Ajustes, Segurança."
+  },
   "Windows": "Windows",
   "this computer": "este computador",
   "Night": "Escuro",
@@ -736,7 +788,11 @@
   "That file could not be read as a picture. PNG, JPEG, WebP and GIF pictures work.": "Não foi possível ler esse arquivo como imagem. Funcionam imagens PNG, JPEG, WebP e GIF.",
   "That picture is too big even when made smaller. Try a simpler one.": "Essa imagem é grande demais, mesmo reduzida. Tente uma mais simples.",
   "Picture {1} you sent": "Imagem {1} que você enviou",
-  "At most {1} pictures go with one request.": { "one": "Cada pedido leva no máximo {1} imagem.", "many": "Cada pedido leva no máximo {1} de imagens.", "other": "Cada pedido leva no máximo {1} imagens." },
+  "At most {1} pictures go with one request.": {
+    "one": "Cada pedido leva no máximo {1} imagem.",
+    "many": "Cada pedido leva no máximo {1} de imagens.",
+    "other": "Cada pedido leva no máximo {1} imagens."
+  },
   "Only PNG, JPEG, WebP and GIF pictures can be sent.": "Só é possível enviar imagens PNG, JPEG, WebP e GIF.",
   "Pasted picture": "Imagem colada",
   "Picture": "Imagem",
@@ -779,7 +835,10 @@
   "It is for models that are too big for one PC.": "É para modelos grandes demais para um PC só.",
   "They wait or fail there until you do.": "Até você fazer isso, eles esperam ou falham lá.",
   "Requests between your PCs": "Pedidos entre seus PCs",
-  "And {1} more. They appear here when these are answered.": { "one": "E mais {1}. Aparece aqui quando estes forem respondidos.", "other": "E mais {1}. Aparecem aqui quando estes forem respondidos." },
+  "And {1} more. They appear here when these are answered.": {
+    "one": "E mais {1}. Aparece aqui quando estes forem respondidos.",
+    "other": "E mais {1}. Aparecem aqui quando estes forem respondidos."
+  },
   "Decline": "Recusar",
   "Allow...": "Permitir...",
   "It says:": "Ele diz:",
@@ -861,7 +920,11 @@
   "No model in the list needs this. What fits on one PC runs there, and is quicker.": "Nenhum modelo da lista precisa disto. O que cabe em um PC roda nele e é mais rápido.",
   "What you can run together": "O que você pode rodar em vários PCs juntos",
   "{1} model": "{1} modelo",
-  "{1} models": { "one": "{1} modelo", "many": "{1} de modelos", "other": "{1} modelos" },
+  "{1} models": {
+    "one": "{1} modelo",
+    "many": "{1} de modelos",
+    "other": "{1} modelos"
+  },
   "Already in your brains": "Já está nos seus cérebros",
   "Needs {1}": "Precisa de {1}",
   "Not possible right now": "Não é possível agora",
@@ -1014,7 +1077,11 @@
   "Freeing room": "Liberação de espaço",
   "Type a number of minutes.": "Digite um número de minutos.",
   "Models will stay ready until you unload them.": "Os modelos ficam prontos até você descarregá-los.",
-  "Saved. Unused models are unloaded after {1} minutes.": { "one": "Salvo. Modelos sem uso são descarregados depois de {1} minuto.", "many": "Salvo. Modelos sem uso são descarregados depois de {1} de minutos.", "other": "Salvo. Modelos sem uso são descarregados depois de {1} minutos." },
+  "Saved. Unused models are unloaded after {1} minutes.": {
+    "one": "Salvo. Modelos sem uso são descarregados depois de {1} minuto.",
+    "many": "Salvo. Modelos sem uso são descarregados depois de {1} de minutos.",
+    "other": "Salvo. Modelos sem uso são descarregados depois de {1} minutos."
+  },
   "Free the graphics card after a pause of": "Liberar a placa de vídeo após uma pausa de",
   "minutes": "minutos",
   "0 means never. The model starts again when it is needed.": "0 significa nunca. O modelo inicia de novo quando for preciso.",
@@ -1143,7 +1210,11 @@
   "Nothing found for \"{1}\".": "Nada encontrado para \"{1}\".",
   "Everything here is added.": "Tudo o que há aqui já foi adicionado.",
   "{1} connector": "{1} conector",
-  "{1} connectors": { "one": "{1} conector", "many": "{1} de conectores", "other": "{1} conectores" },
+  "{1} connectors": {
+    "one": "{1} conector",
+    "many": "{1} de conectores",
+    "other": "{1} conectores"
+  },
   "Not added": "Não adicionado",
   "Needs attention": "Precisa de atenção",
   "Sign-in needed": "Precisa entrar na conta",
@@ -1245,19 +1316,39 @@
   "Another PC with Atlas?": "Outro PC com Atlas?",
   "Press this on both PCs, then Accept on one. They can then use each other's models.": "Aperte isto nos dois PCs e depois Aceitar em um deles. Assim eles podem usar os modelos um do outro.",
   "{1} answer": "{1} resposta",
-  "{1} answers": { "one": "{1} resposta", "many": "{1} de respostas", "other": "{1} respostas" },
+  "{1} answers": {
+    "one": "{1} resposta",
+    "many": "{1} de respostas",
+    "other": "{1} respostas"
+  },
   "{1} picture": "{1} imagem",
-  "{1} pictures": { "one": "{1} imagem", "many": "{1} de imagens", "other": "{1} imagens" },
+  "{1} pictures": {
+    "one": "{1} imagem",
+    "many": "{1} de imagens",
+    "other": "{1} imagens"
+  },
   "{1} video": "{1} vídeo",
-  "{1} videos": { "one": "{1} vídeo", "many": "{1} de vídeos", "other": "{1} vídeos" },
+  "{1} videos": {
+    "one": "{1} vídeo",
+    "many": "{1} de vídeos",
+    "other": "{1} vídeos"
+  },
   "{1} job": "{1} tarefa",
-  "{1} jobs": { "one": "{1} tarefa", "many": "{1} de tarefas", "other": "{1} tarefas" },
+  "{1} jobs": {
+    "one": "{1} tarefa",
+    "many": "{1} de tarefas",
+    "other": "{1} tarefas"
+  },
   "Paused {1}.": "Em pausa: {1}.",
   "Ended {1}.": "Encerrado: {1}.",
   "Stopped {1}.": "Parado: {1}.",
   "{1} of work": "{1} de trabalho",
   "{1} piece": "{1} item",
-  "{1} pieces": { "one": "{1} item", "many": "{1} de itens", "other": "{1} itens" },
+  "{1} pieces": {
+    "one": "{1} item",
+    "many": "{1} de itens",
+    "other": "{1} itens"
+  },
   "{1} waiting.": "{1} esperando.",
   "Nothing was running.": "Nada estava rodando.",
   "Nothing was running, nothing to pause.": "Nada estava rodando, nada para pausar.",
@@ -1315,13 +1406,25 @@
   "Right now": "Agora mesmo",
   "Running on {1}": "Rodando em {1}",
   "Atlas is working on 1 thing": "O Atlas está trabalhando em 1 coisa",
-  "Atlas is working on {1} things": { "one": "O Atlas está trabalhando em {1} coisa", "many": "O Atlas está trabalhando em {1} de coisas", "other": "O Atlas está trabalhando em {1} coisas" },
+  "Atlas is working on {1} things": {
+    "one": "O Atlas está trabalhando em {1} coisa",
+    "many": "O Atlas está trabalhando em {1} de coisas",
+    "other": "O Atlas está trabalhando em {1} coisas"
+  },
   "1 thing is paused, with the place saved": "1 coisa está em pausa, com o ponto guardado",
-  "{1} things are paused, with the place saved": { "one": "{1} coisa está em pausa, com o ponto guardado", "many": "{1} de coisas estão em pausa, com o ponto guardado", "other": "{1} coisas estão em pausa, com o ponto guardado" },
+  "{1} things are paused, with the place saved": {
+    "one": "{1} coisa está em pausa, com o ponto guardado",
+    "many": "{1} de coisas estão em pausa, com o ponto guardado",
+    "other": "{1} coisas estão em pausa, com o ponto guardado"
+  },
   "Atlas is resting until you press Open": "O Atlas está descansando até você apertar Abrir",
   "Atlas is ready. Nothing is running.": "O Atlas está pronto. Nada está rodando.",
   "1 more is waiting in line.": "Mais 1 está esperando na fila.",
-  "{1} more are waiting in line.": { "one": "Mais {1} está esperando na fila.", "many": "Mais {1} de pedidos estão esperando na fila.", "other": "Mais {1} estão esperando na fila." },
+  "{1} more are waiting in line.": {
+    "one": "Mais {1} está esperando na fila.",
+    "many": "Mais {1} de pedidos estão esperando na fila.",
+    "other": "Mais {1} estão esperando na fila."
+  },
   "Nobody else is waiting.": "Ninguém mais está esperando.",
   "Ask something on the Try it screen and it will show here.": "Pergunte algo na tela Experimentar e vai aparecer aqui.",
   "{1} running": "{1} rodando",
@@ -1431,7 +1534,11 @@
   "An address to trust": "Um endereço de confiança",
   "Trust it": "Confiar",
   "{1} address": "{1} endereço",
-  "{1} addresses": { "one": "{1} endereço", "many": "{1} de endereços", "other": "{1} endereços" },
+  "{1} addresses": {
+    "one": "{1} endereço",
+    "many": "{1} de endereços",
+    "other": "{1} endereços"
+  },
   "Atlas sends email to these addresses and to nobody else, whoever asks. Only you can change this list.": "O Atlas envia e-mail para estes endereços e para mais ninguém, seja quem for que peça. Só você pode mudar esta lista.",
   "Nobody yet, so nothing can be sent.": "Ninguém ainda, então nada pode ser enviado.",
   "No drafts. Write an email above, or ask a brain on \"Try it\", with tools on: \"Answer the last email from Nick.\"": "Não há rascunhos. Escreva um e-mail acima ou peça a um cérebro em \"Experimentar\", com as ferramentas ligadas: \"Responda o último e-mail do Nick.\"",
@@ -1475,13 +1582,29 @@
   "until you put it back": "até você religar",
   "ending now": "terminando agora",
   "1 second left": "falta 1 segundo",
-  "{1} seconds left": { "one": "falta {1} segundo", "many": "faltam {1} de segundos", "other": "faltam {1} segundos" },
+  "{1} seconds left": {
+    "one": "falta {1} segundo",
+    "many": "faltam {1} de segundos",
+    "other": "faltam {1} segundos"
+  },
   "1 minute left": "falta 1 minuto",
-  "{1} minutes left": { "one": "falta {1} minuto", "many": "faltam {1} de minutos", "other": "faltam {1} minutos" },
+  "{1} minutes left": {
+    "one": "falta {1} minuto",
+    "many": "faltam {1} de minutos",
+    "other": "faltam {1} minutos"
+  },
   "1 hour {1} min left": "falta 1 hora e {1} min",
   "1 hour left": "falta 1 hora",
-  "{1} hours {2} min left": { "one": "falta {1} hora e {2} min", "many": "faltam {1} de horas e {2} min", "other": "faltam {1} horas e {2} min" },
-  "{1} hours left": { "one": "falta {1} hora", "many": "faltam {1} de horas", "other": "faltam {1} horas" },
+  "{1} hours {2} min left": {
+    "one": "falta {1} hora e {2} min",
+    "many": "faltam {1} de horas e {2} min",
+    "other": "faltam {1} horas e {2} min"
+  },
+  "{1} hours left": {
+    "one": "falta {1} hora",
+    "many": "faltam {1} de horas",
+    "other": "faltam {1} horas"
+  },
   "Back on: {1}.": "Ligado de novo: {1}.",
   "Every safeguard is back on.": "Todas as proteções estão ligadas de novo.",
   "For how long?": "Por quanto tempo?",
@@ -1502,7 +1625,11 @@
   "Hide the list": "Ocultar a lista",
   "Show each": "Mostrar cada uma",
   "Off for now:": "Desligadas por agora:",
-  "{1} safeguards": { "one": "{1} proteção", "many": "{1} de proteções", "other": "{1} proteções" },
+  "{1} safeguards": {
+    "one": "{1} proteção",
+    "many": "{1} de proteções",
+    "other": "{1} proteções"
+  },
   "Put back: {1}": "Religar: {1}",
   "Show more": "Mostrar mais",
   "Atlas asks you first": "O Atlas pergunta a você antes",
@@ -1657,7 +1784,11 @@
   "Lights, plugs, heating and sensors in your home, by a button or a word to Atlas. It works through the Home Assistant app, a free program that connects the devices of a home (": "Luzes, tomadas, aquecimento e sensores da sua casa, com um botão ou uma palavra ao Atlas. Funciona pelo app Home Assistant, um programa gratuito que conecta os aparelhos de uma casa (",
   "Atlas may use {1} of {2}": "O Atlas pode usar {1} de {2}",
   "{1} device": "{1} aparelho",
-  "{1} devices": { "one": "{1} aparelho", "many": "{1} de aparelhos", "other": "{1} aparelhos" },
+  "{1} devices": {
+    "one": "{1} aparelho",
+    "many": "{1} de aparelhos",
+    "other": "{1} aparelhos"
+  },
   "No room": "Sem cômodo",
   "Devices": "Aparelhos",
   "Atlas sees no device yet. Choose some below.": "O Atlas ainda não vê nenhum aparelho. Escolha alguns abaixo.",
@@ -1894,7 +2025,11 @@
   "Teach Atlas a job once, in your own words. Then run it by its name, or at set times. The result comes in the Home chat.": "Ensine uma tarefa ao Atlas uma vez, com as suas palavras. Depois execute-a pelo nome ou em horários definidos. O resultado aparece no bate-papo da tela Início.",
   "No routines yet. Write one, or add a ready-made one and change it.": "Ainda não há rotinas. Escreva uma, ou adicione uma pronta e mude-a.",
   "{1} example": "{1} exemplo",
-  "{1} examples": { "one": "{1} exemplo", "many": "{1} de exemplos", "other": "{1} exemplos" },
+  "{1} examples": {
+    "one": "{1} exemplo",
+    "many": "{1} de exemplos",
+    "other": "{1} exemplos"
+  },
   "Added: {1}. Change it as you like.": "Adicionada: {1}. Mude como quiser.",
   "Only me": "Só eu",
   "Everyone I know": "Todos que eu conheço",
@@ -1908,7 +2043,11 @@
   "Its steps are wiped from this PC.": "Os passos dela são apagados deste PC.",
   "It is set for {1}. That is deleted too.": "Ela está agendada para {1}. Isso também é apagado.",
   "{1} time": "{1} vez",
-  "{1} times": { "one": "{1} vez", "many": "{1} de vezes", "other": "{1} vezes" },
+  "{1} times": {
+    "one": "{1} vez",
+    "many": "{1} de vezes",
+    "other": "{1} vezes"
+  },
   "This came from a file. Read it before you turn it on.": "Isto veio de um arquivo. Leia antes de ligar.",
   "It does nothing while it is off.": "Ela não faz nada enquanto está desligada.",
   "Run": "Executar",
@@ -2109,11 +2248,19 @@
   "One moment: your file is still being read.": "Um momento: seu arquivo ainda está sendo lido.",
   "Take the picture off first, or add a model that can see it.": "Primeiro tire a imagem, ou adicione um modelo que consiga vê-la.",
   "That file could not be read.": "Não foi possível ler esse arquivo.",
-  "At most {1} files go with one message.": { "one": "Cada mensagem leva no máximo {1} arquivo.", "many": "Cada mensagem leva no máximo {1} de arquivos.", "other": "Cada mensagem leva no máximo {1} arquivos." },
+  "At most {1} files go with one message.": {
+    "one": "Cada mensagem leva no máximo {1} arquivo.",
+    "many": "Cada mensagem leva no máximo {1} de arquivos.",
+    "other": "Cada mensagem leva no máximo {1} arquivos."
+  },
   "This file is too big. I read PDFs of up to 25 MB.": "Este arquivo é grande demais. Eu leio PDFs de até 25 MB.",
   "What goes with your message": "O que vai com a sua mensagem",
   "{1} page": "{1} página",
-  "{1} pages": { "one": "{1} página", "many": "{1} de páginas", "other": "{1} páginas" },
+  "{1} pages": {
+    "one": "{1} página",
+    "many": "{1} de páginas",
+    "other": "{1} páginas"
+  },
   "Take this off": "Tirar isto",
   "Take {1} off": "Tirar {1}",
   "Only the name of this file was kept.": "Só o nome deste arquivo foi guardado.",
@@ -2143,7 +2290,11 @@
   "On your phone": "No seu celular",
   "Atlas is in {1}. Everything here works there too, with the same words. Send .help for the list.": "O Atlas está em {1}. Tudo o que há aqui também funciona lá, com as mesmas palavras. Envie .help para ver a lista.",
   "{1} chat room": "{1} sala de bate-papo",
-  "{1} chat rooms": { "one": "{1} sala de bate-papo", "many": "{1} de salas de bate-papo", "other": "{1} salas de bate-papo" },
+  "{1} chat rooms": {
+    "one": "{1} sala de bate-papo",
+    "many": "{1} de salas de bate-papo",
+    "other": "{1} salas de bate-papo"
+  },
   "Chat is on. Invite Atlas to a room in your chat app, and everything here works there too.": "O bate-papo está ligado. Convide o Atlas para uma sala no seu app de bate-papo, e tudo o que há aqui funciona lá também.",
   "The same assistant can answer in a chat app on your phone. It needs an account of its own there, once.": "O mesmo assistente pode responder em um app de bate-papo no seu celular. Ele precisa de uma conta própria lá, uma única vez.",
   "Set up chat": "Configurar o bate-papo",
@@ -2187,7 +2338,11 @@
   "Nothing for {1}": "Nada para {1}",
   "{1} for {2}": "{1} para {2}",
   "{1} result": "{1} resultado",
-  "{1} results": { "one": "{1} resultado", "many": "{1} de resultados", "other": "{1} resultados" },
+  "{1} results": {
+    "one": "{1} resultado",
+    "many": "{1} de resultados",
+    "other": "{1} resultados"
+  },
   "Ready to open: {1}": "Pronto para abrir: {1}",
   "Not everything worked. {1}": "Nem tudo funcionou. {1}",
   "Atlas found nothing with a price it could check. Try fewer words, or a higher price.": "O Atlas não encontrou nada com um preço que pudesse conferir. Tente menos palavras ou um preço maior.",
@@ -2198,7 +2353,11 @@
   "Atlas watches that page.": "O Atlas acompanha essa página.",
   "{1} found.": "Encontrados: {1}.",
   "{1} new thing": "{1} coisa nova",
-  "{1} new things": { "one": "{1} coisa nova", "many": "{1} de coisas novas", "other": "{1} coisas novas" },
+  "{1} new things": {
+    "one": "{1} coisa nova",
+    "many": "{1} de coisas novas",
+    "other": "{1} coisas novas"
+  },
   "Nothing new.": "Nada novo.",
   "looking now": "procurando agora",
   "last looked {1}": "última procura: {1}",
@@ -2220,7 +2379,11 @@
   "within {1} miles of {2}": "a até {1} milhas de {2}",
   "Atlas keeps looking for": "O Atlas continua procurando",
   "{1} search": "{1} pesquisa",
-  "{1} searches": { "one": "{1} pesquisa", "many": "{1} de pesquisas", "other": "{1} pesquisas" },
+  "{1} searches": {
+    "one": "{1} pesquisa",
+    "many": "{1} de pesquisas",
+    "other": "{1} pesquisas"
+  },
   "Nothing yet. Type a search above and press \"Keep looking\".": "Nada ainda. Digite uma busca acima e aperte \"Continuar procurando\".",
   "Your key for {1}": "Sua chave para {1}",
   "Make an account and a key on": "Crie uma conta e uma chave em",
@@ -2251,7 +2414,11 @@
   "{1}: {2} on themselves": "{1}: {2} na própria vitória",
   "{1}: {2} on {3} to win": "{1}: {2} na vitória de {3}",
   "{1} bet": "{1} aposta",
-  "{1} bets": { "one": "{1} aposta", "many": "{1} de apostas", "other": "{1} apostas" },
+  "{1} bets": {
+    "one": "{1} aposta",
+    "many": "{1} de apostas",
+    "other": "{1} apostas"
+  },
   "Bet on this game": "Apostar neste jogo",
   "Who wins?": "Quem ganha?",
   "How many Atlas Bucks?": "Quantos Atlas Bucks?",
@@ -2263,7 +2430,11 @@
   "One choice on each line, up to 10.": "Uma opção em cada linha, até 10.",
   "Start the poll": "Começar a enquete",
   "{1} vote": "{1} voto",
-  "{1} votes": { "one": "{1} voto", "many": "{1} de votos", "other": "{1} votos" },
+  "{1} votes": {
+    "one": "{1} voto",
+    "many": "{1} de votos",
+    "other": "{1} votos"
+  },
   "Who is voting?": "Quem está votando?",
   "End the poll": "Encerrar a enquete",
   "Who is answering?": "Quem está respondendo?",
@@ -2331,7 +2502,11 @@
   "{1} can be found for {2}. Waiting for the other PC...": "{1} pode ser encontrado por {2}. Esperando o outro PC...",
   "The time is up, so this PC can no longer be found. Press \"Refresh\" when the other PC is ready.": "O tempo acabou, então este PC não pode mais ser encontrado. Aperte \"Atualizar\" quando o outro PC estiver pronto.",
   "{1} more minute": "mais {1} minuto",
-  "{1} more minutes": { "one": "mais {1} minuto", "many": "mais {1} de minutos", "other": "mais {1} minutos" },
+  "{1} more minutes": {
+    "one": "mais {1} minuto",
+    "many": "mais {1} de minutos",
+    "other": "mais {1} minutos"
+  },
   "The address of the other PC": "O endereço do outro PC",
   "Ask this PC": "Pedir a este PC",
   "They do not find each other?": "Eles não se encontram?",
@@ -2432,7 +2607,11 @@
   "{1} PC": "{1} PC",
   "{1} PCs": "{1} PCs",
   "{1} of {2} other answering": "{1} de {2} outro respondendo",
-  "{1} of {2} others answering": { "one": "{1} de {2} outros respondendo", "many": "{1} de {2} outros respondendo", "other": "{1} de {2} outros respondendo" },
+  "{1} of {2} others answering": {
+    "one": "{1} de {2} outros respondendo",
+    "many": "{1} de {2} outros respondendo",
+    "other": "{1} de {2} outros respondendo"
+  },
   "nothing running": "nada rodando",
   "nothing waiting": "nada esperando",
   "Sharing work is off, so the other PCs are not asked for anything.": "A divisão de trabalho está desligada, então nada é pedido aos outros PCs.",
@@ -2540,7 +2719,11 @@
   "No model does this kind of task yet.": "Nenhum modelo faz este tipo de tarefa ainda.",
   "give {1} {2}": "dar {2} a {1}",
   "{1} star": "{1} estrela",
-  "{1} stars": { "one": "{1} estrela", "many": "{1} de estrelas", "other": "{1} estrelas" },
+  "{1} stars": {
+    "one": "{1} estrela",
+    "many": "{1} de estrelas",
+    "other": "{1} estrelas"
+  },
   "clear the stars of {1}": "apagar as estrelas de {1}",
   "Saved: {1} for {2}.": "Salvo: {1} para {2}.",
   "Saved: your stars for {1} are cleared.": "Salvo: suas estrelas de {1} foram apagadas.",
@@ -2549,7 +2732,11 @@
   "Good:": "Boas:",
   "Not good:": "Não boas:",
   "{1} run": "{1} execução",
-  "{1} runs": { "one": "{1} execução", "many": "{1} de execuções", "other": "{1} execuções" },
+  "{1} runs": {
+    "one": "{1} execução",
+    "many": "{1} de execuções",
+    "other": "{1} execuções"
+  },
   "Your stars for {1}: {2} of 5": "Suas estrelas para {1}: {2} de 5",
   "Your stars for {1}: none": "Suas estrelas para {1}: nenhuma",
   "Clear": "Apagar",
@@ -2612,7 +2799,11 @@
   "Memory: {1}, {2} free now": "Memória: {1}, {2} livres agora",
   "Processor: {1}": "Processador: {1}",
   "{1} core": "{1} núcleo",
-  "{1} cores": { "one": "{1} núcleo", "many": "{1} de núcleos", "other": "{1} núcleos" },
+  "{1} cores": {
+    "one": "{1} núcleo",
+    "many": "{1} de núcleos",
+    "other": "{1} núcleos"
+  },
   "Free disk space: {1}": "Espaço livre no disco: {1}",
   "Other programs are using much of your graphics card right now. You can still download models. They start when there is room on the card again.": "Outros programas estão usando grande parte da sua placa de vídeo agora. Você ainda pode baixar modelos. Eles iniciam quando houver espaço na placa de novo.",
   "Saved: {1}. The advice below has been worked out again.": "Salvo: {1}. Os conselhos abaixo foram recalculados.",
@@ -2630,11 +2821,19 @@
   "Licence:": "Licença:",
   "not stated": "não informada",
   "Size of the model:": "Tamanho do modelo:",
-  "{1} billion parameters": { "one": "{1} bilhão de parâmetros", "many": "{1} bilhões de parâmetros", "other": "{1} bilhões de parâmetros" },
+  "{1} billion parameters": {
+    "one": "{1} bilhão de parâmetros",
+    "many": "{1} bilhões de parâmetros",
+    "other": "{1} bilhões de parâmetros"
+  },
   "See it on Hugging Face": "Ver no Hugging Face",
   "All {1} of this model": "Todos os {1} deste modelo",
   "{1} file": "{1} arquivo",
-  "{1} files": { "one": "{1} arquivo", "many": "{1} de arquivos", "other": "{1} arquivos" },
+  "{1} files": {
+    "one": "{1} arquivo",
+    "many": "{1} de arquivos",
+    "other": "{1} arquivos"
+  },
   "Show": "Mostrar",
   "Suggested": "Sugerido",
   "Needs {1}, {2}% on the graphics card.": "Precisa de {1}, {2}% na placa de vídeo.",
@@ -2673,7 +2872,11 @@
   "This is the list that came with Atlas. Looking for new models asks Hugging Face for its newest list. It can take up to a minute. New picture and video models come with updates of Atlas.": "Esta é a lista que veio com o Atlas. Procurar novos modelos pede ao Hugging Face a lista mais recente. Pode levar até um minuto. Novos modelos de imagens e vídeos chegam com as atualizações do Atlas.",
   "Looking for new models. This can take up to a minute...": "Procurando novos modelos. Isso pode levar até um minuto...",
   "Suggestions are based on what fits your computer and what many people use. Atlas has not tested every model.": "As sugestões se baseiam no que cabe no seu computador e no que muita gente usa. O Atlas não testou todos os modelos.",
-  "{1} million": { "one": "{1} milhão", "many": "{1} milhões", "other": "{1} milhões" },
+  "{1} million": {
+    "one": "{1} milhão",
+    "many": "{1} milhões",
+    "other": "{1} milhões"
+  },
   "Atlas does not know its price. Look at the price list of the company first.": "O Atlas não sabe o preço dele. Veja antes a tabela de preços da empresa.",
   "Free at the moment, usually with a low limit for each day.": "Grátis no momento, geralmente com um limite baixo por dia.",
   "About {1} for a million tokens it reads and {2} for a million it writes. A token is about three quarters of a word. Work on a project reads far more than it writes.": "Cerca de {1} por um milhão de tokens que ele lê e {2} por um milhão que ele escreve. Um token é cerca de três quartos de uma palavra. Trabalhar em um projeto lê muito mais do que escreve.",
@@ -2882,7 +3085,11 @@
   "How long should pictures and videos be kept?": "Por quanto tempo guardar imagens e vídeos?",
   "They are saved on this PC. Older ones are deleted by themselves.": "Elas são salvas neste PC. As mais antigas são apagadas sozinhas.",
   "1 day": "1 dia",
-  "{1} days": { "one": "{1} dia", "many": "{1} de dias", "other": "{1} dias" },
+  "{1} days": {
+    "one": "{1} dia",
+    "many": "{1} de dias",
+    "other": "{1} dias"
+  },
   "Keep pictures and videos for 1 day only?": "Guardar imagens e vídeos só por 1 dia?",
   "Keep pictures and videos for {1} days only?": "Guardar imagens e vídeos só por {1} dias?",
   "Saved pictures and videos older than 1 day will be deleted.": "Imagens e vídeos salvos com mais de 1 dia serão apagados.",
@@ -2960,7 +3167,11 @@
   "Turn {1} on first, so that Atlas hears the code.": "Primeiro ligue o {1}, para que o Atlas receba o código.",
   "Atlas knows {1} there. What works in each one is set below, under \"Rooms and voice\".": "Ali o Atlas conhece {1}. O que funciona em cada um é definido abaixo, em \"Salas e voz\".",
   "{1} chat": "{1} conversa",
-  "{1} chats": { "one": "{1} conversa", "many": "{1} de conversas", "other": "{1} conversas" },
+  "{1} chats": {
+    "one": "{1} conversa",
+    "many": "{1} de conversas",
+    "other": "{1} conversas"
+  },
   "Disconnect {1}": "Desconectar {1}",
   "Disconnect {1}?": "Desconectar {1}?",
   "Atlas then no longer answers them on {1}.": "O Atlas então não responde mais a essa pessoa no {1}.",
@@ -2980,7 +3191,11 @@
   "Saved: Matrix is on. Atlas is signing in.": "Salvo: o Matrix está ligado. O Atlas está entrando.",
   "Saved: Matrix is off. Atlas has left the chat server.": "Salvo: o Matrix está desligado. O Atlas saiu do servidor de bate-papo.",
   "{1} room": "{1} sala",
-  "{1} rooms": { "one": "{1} sala", "many": "{1} de salas", "other": "{1} salas" },
+  "{1} rooms": {
+    "one": "{1} sala",
+    "many": "{1} de salas",
+    "other": "{1} salas"
+  },
   "Messages in encrypted rooms are encrypted end to end": "As mensagens em salas criptografadas são criptografadas de ponta a ponta",
   "Encryption is not set up": "A criptografia não está configurada",
   "Talk to Atlas from Matrix?": "Falar com o Atlas pelo Matrix?",
@@ -3007,7 +3222,11 @@
   "Someone in a chat can still ask for another brain they are allowed to use.": "Alguém em um bate-papo ainda pode pedir outro cérebro que tenha permissão para usar.",
   "Atlas answers in {1} only. Switch to Detailed to change them.": "O Atlas responde só em {1}. Mude para Detalhada para alterar.",
   "{1} chosen room": "{1} sala escolhida",
-  "{1} chosen rooms": { "one": "{1} sala escolhida", "many": "{1} de salas escolhidas", "other": "{1} salas escolhidas" },
+  "{1} chosen rooms": {
+    "one": "{1} sala escolhida",
+    "many": "{1} de salas escolhidas",
+    "other": "{1} salas escolhidas"
+  },
   "Atlas answers in any room it was invited to by someone it knows.": "O Atlas responde em qualquer sala para a qual alguém que ele conhece o tenha convidado.",
   "Matrix rooms Atlas may answer in": "Salas do Matrix em que o Atlas pode responder",
   "One room id on each line. Leave it empty to answer in every room Atlas was invited to by someone it knows. Your chat app shows a room's id in the room settings, under Advanced.": "Um ID de sala em cada linha. Deixe em branco para responder em todas as salas para as quais alguém que ele conhece o tenha convidado. Seu app de bate-papo mostra o ID da sala nos ajustes dela, em Avançado.",
@@ -3295,7 +3514,11 @@
   "People you invite can ask questions, make pictures and download files a model writes for them. They cannot see or change files on this PC, and they never see your settings, your work, or each other.": "As pessoas que você convida podem fazer perguntas, criar imagens e baixar arquivos que um modelo escreve para elas. Elas não podem ver nem alterar arquivos neste PC, e nunca veem seus ajustes, seu trabalho nem umas às outras.",
   "Any brain on this PC": "Qualquer cérebro neste PC",
   "{1} chosen brain": "{1} cérebro escolhido",
-  "{1} chosen brains": { "one": "{1} cérebro escolhido", "many": "{1} de cérebros escolhidos", "other": "{1} cérebros escolhidos" },
+  "{1} chosen brains": {
+    "one": "{1} cérebro escolhido",
+    "many": "{1} de cérebros escolhidos",
+    "other": "{1} cérebros escolhidos"
+  },
   "No brain yet": "Nenhum cérebro ainda",
   "{1}. Up to {2} a day. May make pictures.": "{1}. Até {2} por dia. Pode criar imagens.",
   "{1}. Up to {2} a day. No pictures.": "{1}. Até {2} por dia. Sem imagens.",
@@ -3332,7 +3555,11 @@
   "The group was deleted.": "O grupo foi apagado.",
   "a brain that was removed": "um cérebro que foi removido",
   "{1} person": "{1} pessoa",
-  "{1} people": { "one": "{1} pessoa", "many": "{1} de pessoas", "other": "{1} pessoas" },
+  "{1} people": {
+    "one": "{1} pessoa",
+    "many": "{1} de pessoas",
+    "other": "{1} pessoas"
+  },
   "nobody yet": "ninguém ainda",
   "Brains: {1}. Priority {2} of 8.": "Cérebros: {1}. Prioridade {2} de 8.",
   "Priority {1} of 8.": "Prioridade {1} de 8.",
@@ -3483,7 +3710,11 @@
   "A script stopped: {1}": "Um script parou: {1}",
   "A script stopped: the browser did not say why{1}": "Um script parou: o navegador não disse por quê{1}",
   "the page ran into these problems while the person looked at it.": "a página teve estes problemas enquanto a pessoa olhava.",
-  "- {1} ({2} times)": { "one": "- {1} ({2} vezes)", "many": "- {1} ({2} vezes)", "other": "- {1} ({2} vezes)" },
+  "- {1} ({2} times)": {
+    "one": "- {1} ({2} vezes)",
+    "many": "- {1} ({2} vezes)",
+    "other": "- {1} ({2} vezes)"
+  },
   "- and {1} more": "- e mais {1}",
   "A small game": "Um joguinho",
   "A game where I steer a basket with the arrow keys and catch falling apples. Show the score. Three missed apples and the game is over, with a button to play again.": "Um jogo em que eu movo um cesto com as setas do teclado e pego maçãs que caem. Mostre a pontuação. Três maçãs perdidas e o jogo acaba, com um botão para jogar de novo.",
@@ -3513,7 +3744,11 @@
   ", done": ", concluída",
   "Untitled": "Sem título",
   "{1} try": "{1} tentativa",
-  "{1} tries": { "one": "{1} tentativa", "many": "{1} de tentativas", "other": "{1} tentativas" },
+  "{1} tries": {
+    "one": "{1} tentativa",
+    "many": "{1} de tentativas",
+    "other": "{1} tentativas"
+  },
   "No proof has these words in its name.": "Nenhuma prova tem essas palavras no nome.",
   "Nothing yet. What you ask for is listed here.": "Nada ainda. O que você pedir aparece aqui.",
   "For example: a page where I type two dates and it tells me how many days are between them": "Por exemplo: uma página em que digito duas datas e ela diz quantos dias há entre elas",
@@ -3603,7 +3838,11 @@
   "{1} stay secret until the end. Locked {2}, before the first try. A change would change the fingerprint.": "{1} continuam em segredo até o fim. Trancados em {2}, antes da primeira tentativa. Uma mudança alteraria a impressão digital.",
   "Locked {1}, before the first try. A change would change the fingerprint.": "Trancado em {1}, antes da primeira tentativa. Uma mudança alteraria a impressão digital.",
   "{1} check": "{1} verificação",
-  "{1} checks": { "one": "{1} verificação", "many": "{1} de verificações", "other": "{1} verificações" },
+  "{1} checks": {
+    "one": "{1} verificação",
+    "many": "{1} de verificações",
+    "other": "{1} verificações"
+  },
   "It is locked before the first try, so nobody can change it afterwards.": "Ele é trancado antes da primeira tentativa, então ninguém pode mudá-lo depois.",
   "Fingerprint": "Impressão digital",
   "Checks the worker is shown": "Verificações mostradas a quem trabalha",
@@ -3825,7 +4064,11 @@
   "Atlas answers this": "O Atlas responde isto",
   "From {1}": "De {1}",
   "{1} reminder": "{1} lembrete",
-  "{1} reminders": { "one": "{1} lembrete", "many": "{1} de lembretes", "other": "{1} lembretes" },
+  "{1} reminders": {
+    "one": "{1} lembrete",
+    "many": "{1} de lembretes",
+    "other": "{1} lembretes"
+  },
   "Nothing is waiting. Add a reminder with the form, or ask a brain to set one with \"Let Atlas use tools\" switched on.": "Nada esperando. Adicione um lembrete pelo formulário ou peça a um cérebro que crie um com \"Deixar o Atlas usar ferramentas\" ligado.",
   "Kept until you delete them.": "Guardados até você apagar.",
   "Delivered lately": "Entregues recentemente",
@@ -3865,7 +4108,11 @@
   "What Atlas keeps on this PC, and how to delete it.": "O que o Atlas guarda neste PC e como apagar.",
   "Atlas is not answering, so the Safety picture could not be read.": "O Atlas não está respondendo, então não foi possível ler a situação de segurança.",
   "1 safeguard is off for now": "1 proteção está desligada por agora",
-  "{1} safeguards are off for now": { "one": "{1} proteção está desligada por agora", "many": "{1} de proteções estão desligadas por agora", "other": "{1} proteções estão desligadas por agora" },
+  "{1} safeguards are off for now": {
+    "one": "{1} proteção está desligada por agora",
+    "many": "{1} de proteções estão desligadas por agora",
+    "other": "{1} proteções estão desligadas por agora"
+  },
   "You turned off: {1}. Everything else is good.": "Você desligou: {1}. Todo o resto está bem.",
   "Sharing is on: people you invited can reach Atlas, and Atlas answers in your chat rooms.": "O compartilhamento está ligado: as pessoas que você convidou conseguem acessar o Atlas, e o Atlas responde nas suas salas de bate-papo.",
   "Sharing is on: people you invited can reach Atlas.": "O compartilhamento está ligado: as pessoas que você convidou conseguem acessar o Atlas.",
@@ -3875,7 +4122,11 @@
   "Every check is good. There is nothing you need to do.": "Todas as verificações estão boas. Você não precisa fazer nada.",
   "Atlas is protected": "O Atlas está protegido",
   "1 thing needs your attention": "1 coisa precisa da sua atenção",
-  "{1} things need your attention": { "one": "{1} coisa precisa da sua atenção", "many": "{1} de coisas precisam da sua atenção", "other": "{1} coisas precisam da sua atenção" },
+  "{1} things need your attention": {
+    "one": "{1} coisa precisa da sua atenção",
+    "many": "{1} de coisas precisam da sua atenção",
+    "other": "{1} coisas precisam da sua atenção"
+  },
   "They are marked in the list below.": "Elas estão marcadas na lista abaixo.",
   "{1} and {2}": "{1} e {2}",
   "model downloads": "downloads de modelos",
@@ -3885,7 +4136,11 @@
   "Allowed when you ask": "Permitido quando você pede",
   "Nothing on the internet": "Nada na internet",
   "PIN before changes": "PIN antes de alterações",
-  "{1} of {2} off for now": { "one": "{1} de {2} desligada por agora", "many": "{1} de {2} desligadas por agora", "other": "{1} de {2} desligadas por agora" },
+  "{1} of {2} off for now": {
+    "one": "{1} de {2} desligada por agora",
+    "many": "{1} de {2} desligadas por agora",
+    "other": "{1} de {2} desligadas por agora"
+  },
   "All {1} on": "Todas as {1} ligadas",
   "Harmful requests from others": "Pedidos nocivos de outras pessoas",
   "Not checked for now": "Não verificados por agora",
@@ -4002,7 +4257,11 @@
   "Delete all saved pictures and videos": "Apagar todas as imagens e vídeos salvos",
   "{1} saved on this PC now.": "Salvos neste PC agora: {1}.",
   "{1} picture or video": "{1} imagem ou vídeo",
-  "{1} pictures and videos": { "one": "{1} imagem ou vídeo", "many": "{1} de imagens e vídeos", "other": "{1} imagens e vídeos" },
+  "{1} pictures and videos": {
+    "one": "{1} imagem ou vídeo",
+    "many": "{1} de imagens e vídeos",
+    "other": "{1} imagens e vídeos"
+  },
   "No pictures or videos are saved now.": "Nenhuma imagem ou vídeo salvo agora.",
   "Delete all saved pictures and videos?": "Apagar todas as imagens e vídeos salvos?",
   "{1} will be deleted from this PC. This cannot be undone.": "Serão apagados deste PC: {1}. Isso não pode ser desfeito.",
@@ -4013,7 +4272,11 @@
   "Delete activity records": "Apagar registros de atividade",
   "{1} of what was done and when, shown on the Activity screen.": "{1} do que foi feito e quando, mostrados na tela Atividade.",
   "{1} record": "{1} registro",
-  "{1} records": { "one": "{1} registro", "many": "{1} de registros", "other": "{1} registros" },
+  "{1} records": {
+    "one": "{1} registro",
+    "many": "{1} de registros",
+    "other": "{1} registros"
+  },
   "There are no activity records now.": "Não há registros de atividade agora.",
   "Delete activity records?": "Apagar os registros de atividade?",
   "Activity and Usage will not show them any more. This cannot be undone.": "Atividade e Uso não vão mais mostrá-los. Não dá para desfazer.",
@@ -4111,8 +4374,16 @@
   "add {1} connectors": "adicionar {1} conectores",
   "Nothing more was added, because the PIN was not entered.": "Nada mais foi adicionado, porque o PIN não foi digitado.",
   "One could not be added. The reason is on its row.": "Um não pôde ser adicionado. O motivo está na linha dele.",
-  "{1} could not be added. The reasons are on their rows.": { "one": "{1} não pôde ser adicionado. O motivo está na linha dele.", "many": "{1} de conectores não puderam ser adicionados. Os motivos estão nas linhas deles.", "other": "{1} não puderam ser adicionados. Os motivos estão nas linhas deles." },
-  "Added {1} connectors.": { "one": "{1} conector adicionado.", "many": "{1} de conectores adicionados.", "other": "{1} conectores adicionados." },
+  "{1} could not be added. The reasons are on their rows.": {
+    "one": "{1} não pôde ser adicionado. O motivo está na linha dele.",
+    "many": "{1} de conectores não puderam ser adicionados. Os motivos estão nas linhas deles.",
+    "other": "{1} não puderam ser adicionados. Os motivos estão nas linhas deles."
+  },
+  "Added {1} connectors.": {
+    "one": "{1} conector adicionado.",
+    "many": "{1} de conectores adicionados.",
+    "other": "{1} conectores adicionados."
+  },
   "If this stays here, Atlas is not answering. You can close setup with the button at the top.": "Se isto continuar aqui, o Atlas não está respondendo. Você pode fechar a configuração pelo botão no alto.",
   "Start Atlas when I sign in to this computer": "Iniciar o Atlas quando eu entrar neste computador",
   "Atlas then waits quietly near the clock, ready when you need it. You can change this in Settings.": "Assim o Atlas espera quietinho perto do relógio, pronto quando você precisar. Você pode mudar isso em Ajustes.",
@@ -4173,7 +4444,11 @@
   "You already have a brain: {1}.": "Você já tem um cérebro: {1}.",
   "You already have {1}: {2}.": "Você já tem {1}: {2}.",
   "{1} brain": "{1} cérebro",
-  "{1} brains": { "one": "{1} cérebro", "many": "{1} de cérebros", "other": "{1} cérebros" },
+  "{1} brains": {
+    "one": "{1} cérebro",
+    "many": "{1} de cérebros",
+    "other": "{1} cérebros"
+  },
   "Nothing more is needed here. Press Next.": "Não é preciso mais nada aqui. Aperte Avançar.",
   "Atlas needs a brain to think with.": "O Atlas precisa de um cérebro para pensar.",
   "A brain is an AI model. It is downloaded once, and from then on it runs on this computer.": "Um cérebro é um modelo de IA. Ele é baixado uma vez e, a partir daí, roda neste computador.",
@@ -4370,10 +4645,22 @@
   "Saved: the {1} tools are on, each with its usual choice.": "Salvo: as ferramentas de {1} estão ligadas, cada uma com a escolha de costume.",
   "Saved: the {1} tools are off.": "Salvo: as ferramentas de {1} estão desligadas.",
   "All off.": "Todas desligadas.",
-  "{1} off": { "one": "{1} desligada", "many": "{1} de desligadas", "other": "{1} desligadas" },
+  "{1} off": {
+    "one": "{1} desligada",
+    "many": "{1} de desligadas",
+    "other": "{1} desligadas"
+  },
   "{1} tool": "{1} ferramenta",
-  "{1} tools": { "one": "{1} ferramenta", "many": "{1} de ferramentas", "other": "{1} ferramentas" },
-  "{1} allowed without asking": { "one": "{1} permitida sem perguntar", "many": "{1} de permitidas sem perguntar", "other": "{1} permitidas sem perguntar" },
+  "{1} tools": {
+    "one": "{1} ferramenta",
+    "many": "{1} de ferramentas",
+    "other": "{1} ferramentas"
+  },
+  "{1} allowed without asking": {
+    "one": "{1} permitida sem perguntar",
+    "many": "{1} de permitidas sem perguntar",
+    "other": "{1} permitidas sem perguntar"
+  },
   "{1} asks you first": "{1} pergunta a você antes",
   "{1} ask you first": "{1} perguntam a você antes",
   "Tools that came with something you added.": "Ferramentas que vieram com algo que você adicionou.",
@@ -4555,13 +4842,29 @@
   "{1} min": "{1} min",
   "{1} h {2} min": "{1} h {2} min",
   "just now": "agora mesmo",
-  "{1} seconds ago": { "one": "há {1} segundo", "many": "há {1} de segundos", "other": "há {1} segundos" },
+  "{1} seconds ago": {
+    "one": "há {1} segundo",
+    "many": "há {1} de segundos",
+    "other": "há {1} segundos"
+  },
   "1 minute ago": "há 1 minuto",
-  "{1} minutes ago": { "one": "há {1} minuto", "many": "há {1} de minutos", "other": "há {1} minutos" },
+  "{1} minutes ago": {
+    "one": "há {1} minuto",
+    "many": "há {1} de minutos",
+    "other": "há {1} minutos"
+  },
   "1 hour ago": "há 1 hora",
-  "{1} hours ago": { "one": "há {1} hora", "many": "há {1} de horas", "other": "há {1} horas" },
+  "{1} hours ago": {
+    "one": "há {1} hora",
+    "many": "há {1} de horas",
+    "other": "há {1} horas"
+  },
   "yesterday": "ontem",
-  "{1} days ago": { "one": "há {1} dia", "many": "há {1} de dias", "other": "há {1} dias" },
+  "{1} days ago": {
+    "one": "há {1} dia",
+    "many": "há {1} de dias",
+    "other": "há {1} dias"
+  },
   "loading the model": "carregando o modelo",
   "reading the description": "lendo a descrição",
   "finishing the picture": "finalizando a imagem",
@@ -4601,7 +4904,11 @@
   "The video was stopped.": "O vídeo foi parado.",
   "The video could not be made.": "Não foi possível criar o vídeo.",
   "Your video will appear here.": "Seu vídeo vai aparecer aqui.",
-  "{1} seconds long": { "one": "{1} segundo de duração", "many": "{1} de segundos de duração", "other": "{1} segundos de duração" },
+  "{1} seconds long": {
+    "one": "{1} segundo de duração",
+    "many": "{1} de segundos de duração",
+    "other": "{1} segundos de duração"
+  },
   "Seed {1}: use the same number and the same words to get the same video again": "Semente {1}: use o mesmo número e as mesmas palavras para obter o mesmo vídeo de novo",
   "Atlas may work freely here": "O Atlas pode trabalhar livremente aqui",
   "Look at and work on the files in a folder you choose. Atlas sees no folder until you add it here.": "Veja e trabalhe nos arquivos de uma pasta que você escolher. O Atlas não vê nenhuma pasta até você adicioná-la aqui.",
@@ -4698,7 +5005,11 @@
   "Getting the project. This can take a minute...": "Buscando o projeto. Isso pode levar um minuto...",
   "\"{1}\" is ready.": "\"{1}\" está pronto.",
   "Changes": "Alterações",
-  "{1} changed": { "one": "{1} alterado", "many": "{1} de alterados", "other": "{1} alterados" },
+  "{1} changed": {
+    "one": "{1} alterado",
+    "many": "{1} de alterados",
+    "other": "{1} alterados"
+  },
   "Closed by a safeguard": "Fechado por uma proteção",
   "Waiting for your permission": "Esperando a sua permissão",
   "Search in the files of this workspace": "Buscar nos arquivos deste espaço de trabalho",
@@ -4721,7 +5032,11 @@
   "Atlas may only read here. To change files, press Permissions above.": "O Atlas só pode ler aqui. Para mudar arquivos, aperte Permissões acima.",
   "Selected: {1}": "Selecionados: {1}",
   "{1} item": "{1} item",
-  "{1} items": { "one": "{1} item", "many": "{1} itens", "other": "{1} itens" },
+  "{1} items": {
+    "one": "{1} item",
+    "many": "{1} itens",
+    "other": "{1} itens"
+  },
   "Project notes": "Notas do projeto",
   "What Atlas reads about this project before every task": "O que o Atlas lê sobre este projeto antes de cada tarefa",
   "Older copies of files": "Cópias antigas de arquivos",
@@ -4754,7 +5069,11 @@
   "\"{1}\": {2} in {3}": "\"{1}\": {2} em {3}",
   "\"{1}\": {2} in {3}. The search stopped early, so there may be more.": "\"{1}\": {2} em {3}. A busca parou antes, então pode haver mais.",
   "{1} line": "{1} linha",
-  "{1} lines": { "one": "{1} linha", "many": "{1} de linhas", "other": "{1} linhas" },
+  "{1} lines": {
+    "one": "{1} linha",
+    "many": "{1} de linhas",
+    "other": "{1} linhas"
+  },
   "Files with this in their name": "Arquivos com isto no nome",
   "Line {1}": "Linha {1}",
   "and {1} more in this file": "e mais {1} neste arquivo",
@@ -4808,7 +5127,10 @@
   "Wrap long lines": "Quebrar linhas longas",
   "Find in this file": "Localizar neste arquivo",
   "Replace with": "Substituir por",
-  "{1} replaced": { "one": "{1} substituído", "other": "{1} substituídos" },
+  "{1} replaced": {
+    "one": "{1} substituído",
+    "other": "{1} substituídos"
+  },
   "Previous": "Anterior",
   "Replace": "Substituir",
   "Replace all": "Substituir tudo",
@@ -4873,11 +5195,19 @@
   "Add remote": "Adicionar remoto",
   "{1} not sent yet": "Ainda não enviado: {1}",
   "{1} saved version": "{1} versão salva",
-  "{1} saved versions": { "one": "{1} versão salva", "many": "{1} de versões salvas", "other": "{1} versões salvas" },
+  "{1} saved versions": {
+    "one": "{1} versão salva",
+    "many": "{1} de versões salvas",
+    "other": "{1} versões salvas"
+  },
   "{1} ahead": "{1} à frente",
   "{1} to get": "{1} para buscar",
   "{1} newer version": "{1} versão mais nova",
-  "{1} newer versions": { "one": "{1} versão mais nova", "many": "{1} de versões mais novas", "other": "{1} versões mais novas" },
+  "{1} newer versions": {
+    "one": "{1} versão mais nova",
+    "many": "{1} de versões mais novas",
+    "other": "{1} versões mais novas"
+  },
   "{1} behind": "{1} atrás",
   "Everything is sent and up to date, as far as Atlas knows.": "Tudo foi enviado e está em dia, até onde o Atlas sabe.",
   "Up to date with {1}": "Em dia com {1}",
@@ -4975,7 +5305,11 @@
   "\"{1}\" is not made in this project. It may come from a package, or it is a word of the language.": "\"{1}\" não é criado neste projeto. Pode vir de um pacote, ou é uma palavra da linguagem.",
   "\"{1}\" is made in {2}": "\"{1}\" é criado em {2}",
   "{1} place": "{1} lugar",
-  "{1} places": { "one": "{1} lugar", "many": "{1} de lugares", "other": "{1} lugares" },
+  "{1} places": {
+    "one": "{1} lugar",
+    "many": "{1} de lugares",
+    "other": "{1} lugares"
+  },
   "\"{1}\" is used in {2}": "\"{1}\" é usado em {2}",
   "Where \"{1}\" is used": "Onde \"{1}\" é usado",
   "\"{1}\" is not used anywhere else in this project.": "\"{1}\" não é usado em nenhum outro lugar deste projeto.",
@@ -5258,7 +5592,11 @@
   "New {1}": "Criar: {1}",
   "(no title)": "(sem título)",
   "{1} comment": "{1} comentário",
-  "{1} comments": { "one": "{1} comentário", "many": "{1} de comentários", "other": "{1} comentários" },
+  "{1} comments": {
+    "one": "{1} comentário",
+    "many": "{1} de comentários",
+    "other": "{1} comentários"
+  },
   "{1} into {2}": "{1} em {2}",
   "There are no {1} {2}.": "Não há {2} ({1}).",
   "See them on GitHub": "Ver no GitHub",
@@ -5283,7 +5621,11 @@
   "There are no automatic checks.": "Não há verificações automáticas.",
   "{1} of {2} failed.": "{1} de {2} falharam.",
   "{1} automatic check": "{1} verificação automática",
-  "{1} automatic checks": { "one": "{1} verificação automática", "many": "{1} de verificações automáticas", "other": "{1} verificações automáticas" },
+  "{1} automatic checks": {
+    "one": "{1} verificação automática",
+    "many": "{1} de verificações automáticas",
+    "other": "{1} verificações automáticas"
+  },
   "{1} of {2} still running.": "{1} de {2} ainda rodando.",
   "No automatic check failed.": "Nenhuma verificação automática falhou.",
   "{1}, now {2}": "{1}, agora {2}",
@@ -5383,14 +5725,22 @@
   "Click something to ask about it": "Clique em algo para perguntar sobre isso",
   "Click one thing on the page, then say what should change": "Clique em uma coisa na página e diga o que deve mudar",
   "{1} problem": "{1} problema",
-  "{1} problems": { "one": "{1} problema", "many": "{1} de problemas", "other": "{1} problemas" },
+  "{1} problems": {
+    "one": "{1} problema",
+    "many": "{1} de problemas",
+    "other": "{1} problemas"
+  },
   "Stop pointing": "Parar de apontar",
   "Click the thing you mean on the page. Press Escape to leave.": "Clique na página na coisa de que você está falando. Aperte Escape para sair.",
   "{1} in this page, or more.": "{1} nesta página, ou mais.",
   "{1} in this page.": "{1} nesta página.",
   "Puts a request with these problems in the Ask Atlas box. You send it.": "Coloca um pedido com estes problemas na caixa Perguntar ao Atlas. Você envia.",
   "Ask Atlas to fix it": "Pedir ao Atlas para consertar",
-  "({1} times)": { "one": "({1} vez)", "many": "({1} vezes)", "other": "({1} vezes)" },
+  "({1} times)": {
+    "one": "({1} vez)",
+    "many": "({1} vezes)",
+    "other": "({1} vezes)"
+  },
   "Start the page again": "Iniciar a página de novo",
   "Closed in: no internet, and nothing the page saves is kept.": "Fechado: sem internet, e nada que a página salvar é mantido.",
   "This updates by itself. The page has no internet here.": "Atualiza sozinho. A página não tem internet aqui.",
@@ -5401,7 +5751,11 @@
   "Look at this change": "Ver esta alteração",
   "And {1}.": "E {1}.",
   "{1} more file": "mais {1} arquivo",
-  "{1} more files": { "one": "mais {1} arquivo", "many": "mais {1} de arquivos", "other": "mais {1} arquivos" },
+  "{1} more files": {
+    "one": "mais {1} arquivo",
+    "many": "mais {1} de arquivos",
+    "other": "mais {1} arquivos"
+  },
   "These changed too while Atlas worked:": "Isto também mudou enquanto o Atlas trabalhava:",
   "Commands ran as well. Files they changed may not be listed here.": "Também foram executados comandos. Os arquivos que eles alteraram podem não estar listados aqui.",
   "How the work stands, as Atlas saw it": "Como está o trabalho, pelo que o Atlas viu",
@@ -5482,10 +5836,18 @@
   "What the project says about itself": "O que o projeto diz sobre si mesmo",
   "{1}. {2} blacked out": "{1}. Ocultado: {2}",
   "{1} password or key": "{1} senha ou chave",
-  "{1} passwords or keys": { "one": "{1} senha ou chave", "many": "{1} de senhas ou chaves", "other": "{1} senhas ou chaves" },
+  "{1} passwords or keys": {
+    "one": "{1} senha ou chave",
+    "many": "{1} de senhas ou chaves",
+    "other": "{1} senhas ou chaves"
+  },
   "{1} found {2}": "{1} encontrou {2}",
   "{1} fault": "{1} falha",
-  "{1} faults": { "one": "{1} falha", "many": "{1} de falhas", "other": "{1} falhas" },
+  "{1} faults": {
+    "one": "{1} falha",
+    "many": "{1} de falhas",
+    "other": "{1} falhas"
+  },
   "{1} found nothing wrong": "{1} não encontrou nada errado",
   "{1} thinks something is missing": "{1} acha que falta algo",
   "{1} gave no clear answer": "{1} não deu uma resposta clara",
@@ -5556,7 +5918,11 @@
   "Atlas makes {1} itself, word for word. The checker checks them and does the rest.": "O Atlas faz {1} sozinho, palavra por palavra. O verificador os checa e faz o resto.",
   "Atlas makes {1} itself, word for word. Your model checks them and does the rest.": "O próprio Atlas faz {1}, palavra por palavra. Seu modelo confere e faz o resto.",
   "{1} change": "{1} alteração",
-  "{1} changes": { "one": "{1} alteração", "many": "{1} de alterações", "other": "{1} alterações" },
+  "{1} changes": {
+    "one": "{1} alteração",
+    "many": "{1} de alterações",
+    "other": "{1} alterações"
+  },
   "It cost {1}.": "Custou {1}.",
   "This is the opinion of a model, not a proof.": "Esta é a opinião de um modelo, não uma prova.",
   "What was sent": "O que foi enviado",
@@ -5742,10 +6108,18 @@
   "The tests are running...": "Os testes estão em execução...",
   "The tests passed": "Os testes passaram",
   "The one test passed": "O único teste passou",
-  "All {1} tests passed": { "one": "O teste passou ({1})", "many": "Todos os {1} de testes passaram", "other": "Todos os {1} testes passaram" },
+  "All {1} tests passed": {
+    "one": "O teste passou ({1})",
+    "many": "Todos os {1} de testes passaram",
+    "other": "Todos os {1} testes passaram"
+  },
   "{1} failed": "{1} falhou",
   "{1} test": "{1} teste",
-  "{1} tests": { "one": "{1} teste", "many": "{1} de testes", "other": "{1} testes" },
+  "{1} tests": {
+    "one": "{1} teste",
+    "many": "{1} de testes",
+    "other": "{1} testes"
+  },
   "{1} found": "Encontrados: {1}",
   "The tests did not run": "Os testes não foram executados",
   "The tests could not be finished": "Não foi possível terminar os testes",
@@ -5823,7 +6197,11 @@
   "Open Atlas to allow or decline.": "Abra o Atlas para permitir ou recusar.",
   "Open Atlas to see it.": "Abra o Atlas para ver.",
   "{1} running, {2} waiting, {3} model loaded": "{1} rodando, {2} esperando, {3} modelo carregado",
-  "{1} running, {2} waiting, {3} models loaded": { "one": "{1} rodando, {2} esperando, {3} modelos carregados", "many": "{1} rodando, {2} esperando, {3} modelos carregados", "other": "{1} rodando, {2} esperando, {3} modelos carregados" },
+  "{1} running, {2} waiting, {3} models loaded": {
+    "one": "{1} rodando, {2} esperando, {3} modelos carregados",
+    "many": "{1} rodando, {2} esperando, {3} modelos carregados",
+    "other": "{1} rodando, {2} esperando, {3} modelos carregados"
+  },
   "Open (work normally)": "Abrir (trabalhar normalmente)",
   "Pause (stop for now and free the graphics card)": "Pausar (parar por enquanto e liberar a placa de vídeo)",
   "Stop (end running work now)": "Parar (encerrar agora o trabalho em andamento)",
@@ -5835,7 +6213,11 @@
   "Mesh - {1}": "Malha - {1}",
   "No folders are waiting for permission.": "Nenhuma pasta está esperando permissão.",
   "{1} more folder is waiting for permission.": "Mais {1} pasta está esperando permissão.",
-  "{1} more folders are waiting for permission.": { "one": "Mais {1} pasta está esperando permissão.", "many": "Mais {1} de pastas estão esperando permissão.", "other": "Mais {1} pastas estão esperando permissão." },
+  "{1} more folders are waiting for permission.": {
+    "one": "Mais {1} pasta está esperando permissão.",
+    "many": "Mais {1} de pastas estão esperando permissão.",
+    "other": "Mais {1} pastas estão esperando permissão."
+  },
   "Atlas will not ask about more folders by itself. When you are ready, click the Atlas icon near the clock and choose \"Folders waiting for permission\".": "O Atlas não vai perguntar sozinho sobre mais pastas. Quando quiser, clique no ícone do Atlas perto do relógio e escolha \"Pastas esperando permissão\".",
   "Atlas cannot be given the folder {1}.": "Não é possível dar ao Atlas a pasta {1}.",
   "{1} You can remove it from your workspaces.": "{1} Você pode removê-la dos seus espaços de trabalho.",
@@ -6162,7 +6544,11 @@
   "This draft is being sent right now.": "Este rascunho está sendo enviado agora.",
   "the sender": "o remetente",
   "Say who it goes to: an address in \"to\", or in \"answer\" the short name of the email it answers.": "Diga para quem vai: um endereço em \"to\" ou, em \"answer\", o nome curto do e-mail que ele responde.",
-  "One email goes to {1} addresses at the most.": { "one": "Um e-mail vai para no máximo {1} endereço.", "many": "Um e-mail vai para no máximo {1} de endereços.", "other": "Um e-mail vai para no máximo {1} endereços." },
+  "One email goes to {1} addresses at the most.": {
+    "one": "Um e-mail vai para no máximo {1} endereço.",
+    "many": "Um e-mail vai para no máximo {1} de endereços.",
+    "other": "Um e-mail vai para no máximo {1} endereços."
+  },
   "Its mailbox is not in Atlas any more.": "A caixa de e-mail dele não está mais no Atlas.",
   "{1} is not on the list of trusted addresses. Only the owner can add an address, under Tools, Email.": "{1} não está na lista de endereços de confiança. Só o dono pode adicionar um endereço, em Ferramentas, E-mail.",
   "Nobody is not on the list of trusted addresses. Only the owner can add an address, under Tools, Email.": "Ninguém não está na lista de endereços de confiança. Só o dono pode adicionar um endereço, em Ferramentas, E-mail.",
@@ -6233,7 +6619,11 @@
   "waiting: does not fit right now, because another program is using the graphics card (this model needs about {1} GB, {2} GB is free). It starts by itself when there is room": "esperando: não cabe agora, porque outro programa está usando a placa de vídeo (este modelo precisa de cerca de {1} GB, há {2} GB livres). Ele começa sozinho quando houver espaço",
   "This model needs at least {1} MB of graphics memory and the card has {2} MB. The system and other programs use a part of that, so there was no room for it. Choose a smaller model": "Este modelo precisa de pelo menos {1} MB de memória de vídeo, e a placa tem {2} MB. O sistema e outros programas usam uma parte disso, por isso não havia espaço para ele. Escolha um modelo menor",
   "This model needs about {1} MB of graphics memory and the card has {2} MB. The system and other programs use a part of that, so there was no room for it. Choose a smaller model": "Este modelo precisa de cerca de {1} MB de memória de vídeo, e a placa tem {2} MB. O sistema e outros programas usam uma parte disso, por isso não havia espaço para ele. Escolha um modelo menor",
-  "Asked {1} other model servers to give graphics memory back": { "one": "Foi pedido a {1} outro servidor de modelos que devolvesse memória de vídeo", "many": "Foi pedido a {1} de outros servidores de modelos que devolvessem memória de vídeo", "other": "Foi pedido a {1} outros servidores de modelos que devolvessem memória de vídeo" },
+  "Asked {1} other model servers to give graphics memory back": {
+    "one": "Foi pedido a {1} outro servidor de modelos que devolvesse memória de vídeo",
+    "many": "Foi pedido a {1} de outros servidores de modelos que devolvessem memória de vídeo",
+    "other": "Foi pedido a {1} outros servidores de modelos que devolvessem memória de vídeo"
+  },
   "Asked {1} other model server to give graphics memory back": "Foi pedido a {1} outro servidor de modelos que devolvesse memória de vídeo",
   "waiting: another model is using this machine": "esperando: outro modelo está usando esta máquina",
   "waiting: the graphics card is busy with another model": "esperando: a placa de vídeo está ocupada com outro modelo",
@@ -6329,7 +6719,11 @@
   "the check of the work did not finish": "a verificação do trabalho não terminou",
   "the last check found problems, and nobody has checked since": "a última verificação encontrou problemas, e ninguém conferiu desde então",
   "reached the length limit": "atingiu o limite de tamanho",
-  "stopped using tools after {1} rounds": { "one": "parou de usar ferramentas depois de {1} rodada", "many": "parou de usar ferramentas depois de {1} de rodadas", "other": "parou de usar ferramentas depois de {1} rodadas" },
+  "stopped using tools after {1} rounds": {
+    "one": "parou de usar ferramentas depois de {1} rodada",
+    "many": "parou de usar ferramentas depois de {1} de rodadas",
+    "other": "parou de usar ferramentas depois de {1} rodadas"
+  },
   "You can use tools one more time in this answer. Use them for what is broken or unfinished, the worst first. Take out only what you made to look for a fault, such as trial files. Tests that belong to the work stay. Then finish with a short answer in words.": "Você pode usar ferramentas mais uma vez nesta resposta. Use-as para o que está quebrado ou sem terminar, começando pelo pior. Tire só o que você criou para procurar uma falha, como arquivos de tentativa. Testes que fazem parte do trabalho ficam. Depois termine com uma resposta curta em palavras.",
   "You can use tools {1} more times in this answer. Use them for what is broken or unfinished, the worst first. Take out only what you made to look for a fault, such as trial files. Tests that belong to the work stay. Then finish with a short answer in words.": "Você pode usar ferramentas mais {1} vezes nesta resposta. Use-as para o que está quebrado ou sem terminar, começando pelo pior. Tire só o que você criou para procurar uma falha, como arquivos de tentativa. Testes que fazem parte do trabalho ficam. Depois termine com uma resposta curta em palavras.",
   "You cannot use tools any more in this answer, so do not write a request for one. Tell the person in a few plain sentences what was wrong or asked, what you changed, what you tried and saw, and anything that is unfinished, such as trial files that are still there.": "Você não pode mais usar ferramentas nesta resposta, então não escreva um pedido para uma. Diga à pessoa em poucas frases simples o que estava errado ou foi pedido, o que você mudou, o que testou e viu, e tudo o que ficou sem terminar, como arquivos de tentativa que ainda estão lá.",
@@ -6390,13 +6784,25 @@
   "There is no tool called \"{1}\" available here.": "Não há uma ferramenta chamada \"{1}\" disponível aqui.",
   "it changed code after it last tried it": "ele mudou o código depois de testá-lo pela última vez",
   "{1} of the {2} things on its list was not confirmed": "{1} das {2} coisas da lista não foi confirmada",
-  "{1} of the {2} things on its list were not confirmed": { "one": "{1} das {2} coisas da lista não foi confirmada", "many": "{1} das {2} coisas da lista não foram confirmadas", "other": "{1} das {2} coisas da lista não foram confirmadas" },
+  "{1} of the {2} things on its list were not confirmed": {
+    "one": "{1} das {2} coisas da lista não foi confirmada",
+    "many": "{1} das {2} coisas da lista não foram confirmadas",
+    "other": "{1} das {2} coisas da lista não foram confirmadas"
+  },
   "ran on {1}": "rodou em {1}",
   "a step of work of the program that asked": "um passo de trabalho do programa que pediu",
   "a step of work on the PC that asked": "um passo de trabalho no PC que pediu",
-  "used tools in {1} steps": { "one": "usou ferramentas em {1} passo", "many": "usou ferramentas em {1} de passos", "other": "usou ferramentas em {1} passos" },
+  "used tools in {1} steps": {
+    "one": "usou ferramentas em {1} passo",
+    "many": "usou ferramentas em {1} de passos",
+    "other": "usou ferramentas em {1} passos"
+  },
   "used tools in {1} step": "usou ferramentas em {1} passo",
-  "paused {1} times": { "one": "pausado {1} vez", "many": "pausado {1} de vezes", "other": "pausado {1} vezes" },
+  "paused {1} times": {
+    "one": "pausado {1} vez",
+    "many": "pausado {1} de vezes",
+    "other": "pausado {1} vezes"
+  },
   "paused {1} time": "pausado {1} vez",
   "continued where it stopped": "continuou de onde parou",
   "restarted after pause": "reiniciado depois da pausa",
@@ -6477,10 +6883,18 @@
   "To keep a key, also give the name of the header that carries it.": "Para guardar uma chave, informe também o nome do cabeçalho que a leva.",
   "That does not look like a key: it must be one line of up to 4,000 letters.": "Isso não parece uma chave: ela precisa ser uma linha com até 4.000 letras.",
   "A tool is on or off.": "Uma ferramenta fica ligada ou desligada.",
-  "You have {1} tools of your own. Remove one first.": { "one": "Você tem {1} ferramenta sua. Remova uma primeiro.", "many": "Você tem {1} de ferramentas suas. Remova uma primeiro.", "other": "Você tem {1} ferramentas suas. Remova uma primeiro." },
+  "You have {1} tools of your own. Remove one first.": {
+    "one": "Você tem {1} ferramenta sua. Remova uma primeiro.",
+    "many": "Você tem {1} de ferramentas suas. Remova uma primeiro.",
+    "other": "Você tem {1} ferramentas suas. Remova uma primeiro."
+  },
   "This tool was suggested by a brain. Approve it before switching it on or off.": "Esta ferramenta foi sugerida por um cérebro. Aprove-a antes de ligar ou desligar.",
   "That tool is already approved.": "Essa ferramenta já foi aprovada.",
-  "There are already {1} suggested tools waiting for the owner to look at. No more can be suggested until some are approved or removed.": { "one": "Já há {1} ferramenta sugerida esperando o dono olhar. Não dá para sugerir mais até que algumas sejam aprovadas ou removidas.", "many": "Já há {1} de ferramentas sugeridas esperando o dono olhar. Não dá para sugerir mais até que algumas sejam aprovadas ou removidas.", "other": "Já há {1} ferramentas sugeridas esperando o dono olhar. Não dá para sugerir mais até que algumas sejam aprovadas ou removidas." },
+  "There are already {1} suggested tools waiting for the owner to look at. No more can be suggested until some are approved or removed.": {
+    "one": "Já há {1} ferramenta sugerida esperando o dono olhar. Não dá para sugerir mais até que algumas sejam aprovadas ou removidas.",
+    "many": "Já há {1} de ferramentas sugeridas esperando o dono olhar. Não dá para sugerir mais até que algumas sejam aprovadas ou removidas.",
+    "other": "Já há {1} ferramentas sugeridas esperando o dono olhar. Não dá para sugerir mais até que algumas sejam aprovadas ou removidas."
+  },
   "The owner already has as many tools as Atlas keeps.": "O dono já tem o máximo de ferramentas que o Atlas guarda.",
   "This tool was suggested by a brain and has not been approved. Approve it before trying it.": "Esta ferramenta foi sugerida por um cérebro e não foi aprovada. Aprove antes de experimentar.",
   "The details must be given as named values.": "Os detalhes precisam ser informados como valores com nome.",
@@ -6594,7 +7008,11 @@
   "That person does not exist.": "Essa pessoa não existe.",
   "I do not know that time zone.": "Não conheço esse fuso horário.",
   "{1} before that has already passed.": "Já é tarde para avisar {1} antes.",
-  "There are already {1} reminders waiting. Cancel some first.": { "one": "Já há {1} lembrete esperando. Cancele alguns primeiro.", "many": "Já há {1} de lembretes esperando. Cancele alguns primeiro.", "other": "Já há {1} lembretes esperando. Cancele alguns primeiro." },
+  "There are already {1} reminders waiting. Cancel some first.": {
+    "one": "Já há {1} lembrete esperando. Cancele alguns primeiro.",
+    "many": "Já há {1} de lembretes esperando. Cancele alguns primeiro.",
+    "other": "Já há {1} lembretes esperando. Cancele alguns primeiro."
+  },
   "That reminder does not exist.": "Esse lembrete não existe.",
   "Give it a new time first: its time has already passed.": "Primeiro dê um novo horário: o horário dele já passou.",
   "Its last time has passed while it was paused. Take it off the list, or give it a new time and end.": "A última vez dele passou enquanto estava em pausa. Tire-o da lista ou dê a ele um novo horário e um novo fim.",
@@ -6661,7 +7079,11 @@
   "\"{1}\" sends your work to the internet, and your safety setting allows {2}. Nothing was sent.": "\"{1}\" envia seu trabalho para a internet, e seu ajuste de segurança permite {2}. Nada foi enviado.",
   "\"{1}\" has no proper address. Nothing was sent.": "\"{1}\" não tem um endereço correto. Nada foi enviado.",
   "\"{1}\" is not on this PC, and your safety setting allows {2}. Nothing was sent.": "\"{1}\" não está neste PC, e seu ajuste de segurança permite {2}. Nada foi enviado.",
-  "Too many wrong tries. Wait {1} seconds and try again.": { "one": "Muitas tentativas erradas. Espere {1} segundo e tente de novo.", "many": "Muitas tentativas erradas. Espere {1} de segundos e tente de novo.", "other": "Muitas tentativas erradas. Espere {1} segundos e tente de novo." },
+  "Too many wrong tries. Wait {1} seconds and try again.": {
+    "one": "Muitas tentativas erradas. Espere {1} segundo e tente de novo.",
+    "many": "Muitas tentativas erradas. Espere {1} de segundos e tente de novo.",
+    "other": "Muitas tentativas erradas. Espere {1} segundos e tente de novo."
+  },
   "That PIN is not right. Too many wrong tries: wait a minute before trying again.": "Esse PIN não está certo. Muitas tentativas erradas: espere um minuto antes de tentar de novo.",
   "That PIN is not right.": "Esse PIN não está certo.",
   "Enter your PIN to make changes.": "Digite seu PIN para fazer alterações.",
@@ -6740,7 +7162,11 @@
   "{1} are on this PC now. You can delete it in Settings, under Clean up.": "{1} estão neste PC agora. Você pode apagá-la em Ajustes, em Limpeza.",
   "{1} are on this PC now. You can delete them in Settings, under Clean up.": "{1} estão neste PC agora. Você pode apagá-las em Ajustes, em Limpeza.",
   "One brain is outside what you allow": "Um cérebro está fora do que você permite",
-  "{1} brains are outside what you allow": { "one": "{1} cérebro está fora do que você permite", "many": "{1} de cérebros estão fora do que você permite", "other": "{1} cérebros estão fora do que você permite" },
+  "{1} brains are outside what you allow": {
+    "one": "{1} cérebro está fora do que você permite",
+    "many": "{1} de cérebros estão fora do que você permite",
+    "other": "{1} cérebros estão fora do que você permite"
+  },
   "Your work stays on this PC": "Seu trabalho fica neste PC",
   "Work may be sent to {1}": "O trabalho pode ser enviado para {1}",
   "{1} is outside what you allow, so Atlas will not use it.": "{1} está fora do que você permite, então o Atlas não vai usá-lo.",
@@ -6763,8 +7189,16 @@
   "The model programs are unchanged": "Os programas dos modelos não mudaram",
   "A model program has changed since it was installed": "Um programa de modelos mudou desde que foi instalado",
   "Each download is compared with a known fingerprint and refused if it differs. Press \"Check now\" to check the installed files again.": "Cada download é comparado com uma impressão digital conhecida e recusado se for diferente. Aperte \"Verificar agora\" para conferir de novo os arquivos instalados.",
-  "A record of {1} installed files was made just now. From now on \"Check now\" will notice any file that changes.": { "one": "Um registro de {1} arquivo instalado foi feito agora há pouco. De agora em diante, \"Verificar agora\" vai notar qualquer arquivo que mude.", "many": "Um registro de {1} de arquivos instalados foi feito agora há pouco. De agora em diante, \"Verificar agora\" vai notar qualquer arquivo que mude.", "other": "Um registro de {1} arquivos instalados foi feito agora há pouco. De agora em diante, \"Verificar agora\" vai notar qualquer arquivo que mude." },
-  "{1} files match the record made when they were installed.": { "one": "{1} arquivo confere com o registro feito quando foi instalado.", "many": "{1} de arquivos conferem com o registro feito quando foram instalados.", "other": "{1} arquivos conferem com o registro feito quando foram instalados." },
+  "A record of {1} installed files was made just now. From now on \"Check now\" will notice any file that changes.": {
+    "one": "Um registro de {1} arquivo instalado foi feito agora há pouco. De agora em diante, \"Verificar agora\" vai notar qualquer arquivo que mude.",
+    "many": "Um registro de {1} de arquivos instalados foi feito agora há pouco. De agora em diante, \"Verificar agora\" vai notar qualquer arquivo que mude.",
+    "other": "Um registro de {1} arquivos instalados foi feito agora há pouco. De agora em diante, \"Verificar agora\" vai notar qualquer arquivo que mude."
+  },
+  "{1} files match the record made when they were installed.": {
+    "one": "{1} arquivo confere com o registro feito quando foi instalado.",
+    "many": "{1} de arquivos conferem com o registro feito quando foram instalados.",
+    "other": "{1} arquivos conferem com o registro feito quando foram instalados."
+  },
   "Changed: {1}. Do not use Atlas until this is understood; ask for help.": "Mudaram: {1}. Não use o Atlas até isso ser entendido; peça ajuda.",
   "A PIN is asked for before changes": "Um PIN é pedido antes de alterações",
   "No PIN is set": "Nenhum PIN definido",
@@ -6947,7 +7381,11 @@
   "Type a command": "Digite um comando",
   "A command can be up to {1} characters long": "Um comando pode ter até {1} caracteres",
   "That command has a character in it that cannot be used": "Esse comando tem um caractere que não pode ser usado",
-  "{1} commands are already running. Wait for one to end, or stop one.": { "one": "{1} comando já está rodando. Espere um terminar ou pare um.", "many": "{1} de comandos já estão rodando. Espere um terminar ou pare um.", "other": "{1} comandos já estão rodando. Espere um terminar ou pare um." },
+  "{1} commands are already running. Wait for one to end, or stop one.": {
+    "one": "{1} comando já está rodando. Espere um terminar ou pare um.",
+    "many": "{1} de comandos já estão rodando. Espere um terminar ou pare um.",
+    "other": "{1} comandos já estão rodando. Espere um terminar ou pare um."
+  },
   "The command could not be started: {1}": "Não foi possível iniciar o comando: {1}",
   "The command could not be started": "Não foi possível iniciar o comando",
   "The command was not run, because Atlas could not set up reduced rights for it: {1}": "O comando não foi executado, porque o Atlas não conseguiu preparar os direitos reduzidos para ele: {1}",
@@ -7294,7 +7732,11 @@
   "That is too long.": "Isso é longo demais.",
   "all conversations deleted ({1})": "todas as conversas apagadas ({1})",
   "Atlas is paused. It loads when you press Open.": "O Atlas está em pausa. O modelo é carregado quando você apertar Aberto.",
-  "Choose up to {1} models": { "one": "Escolha até {1} modelo", "many": "Escolha até {1} de modelos", "other": "Escolha até {1} modelos" },
+  "Choose up to {1} models": {
+    "one": "Escolha até {1} modelo",
+    "many": "Escolha até {1} de modelos",
+    "other": "Escolha até {1} modelos"
+  },
   "One of these models cannot be kept loaded, because Atlas does not run it on this graphics card": "Um destes modelos não pode ser mantido carregado, porque o Atlas não o executa nesta placa de vídeo",
   "These models need about {1} GB together, and {2} GB can be used. Choose fewer or smaller ones.": "Estes modelos precisam de cerca de {1} GB juntos, e {2} GB podem ser usados. Escolha menos modelos ou modelos menores.",
   "The test ended because Atlas was paused. Nothing was changed.": "O teste terminou porque o Atlas foi pausado. Nada foi alterado.",
@@ -7402,8 +7844,16 @@
   "Slow to answer": "Demorando para responder",
   "Connected (an older Atlas, asked every 15 seconds)": "Conectado (um Atlas antigo, consultado a cada 15 segundos)",
   "{1} second": "{1} segundo",
-  "{1} seconds": { "one": "{1} segundo", "many": "{1} de segundos", "other": "{1} segundos" },
-  "{1} minutes": { "one": "{1} minuto", "many": "{1} de minutos", "other": "{1} minutos" },
+  "{1} seconds": {
+    "one": "{1} segundo",
+    "many": "{1} de segundos",
+    "other": "{1} segundos"
+  },
+  "{1} minutes": {
+    "one": "{1} minuto",
+    "many": "{1} de minutos",
+    "other": "{1} minutos"
+  },
   "{1}: {2} on {3}": "{1}: {2} em {3}",
   "{1}, the only one that can take this right now.": "{1}, o único que pode receber isto agora.",
   "free sooner than the same model on {1}": "livre antes do mesmo modelo em {1}",
@@ -7436,8 +7886,16 @@
   "how much the exam notices is not right": "o quanto o exame percebe não está certo",
   "The owner took out one check as wrong. What it asked for was not checked": "O dono retirou uma verificação por estar errada. O que ela pedia não foi verificado",
   "The owner took out one check as wrong. What they asked for was not checked": "O dono retirou uma verificação por estar errada. O que elas pediam não foi verificado",
-  "The owner took out {1} checks as wrong. What it asked for was not checked": { "one": "O dono retirou {1} verificação por estar errada. O que ela pedia não foi verificado", "many": "O dono retirou {1} de verificações por estarem erradas. O que elas pediam não foi verificado", "other": "O dono retirou {1} verificações por estarem erradas. O que elas pediam não foi verificado" },
-  "The owner took out {1} checks as wrong. What they asked for was not checked": { "one": "O dono retirou {1} verificação por estar errada. O que ela pedia não foi verificado", "many": "O dono retirou {1} de verificações por estarem erradas. O que elas pediam não foi verificado", "other": "O dono retirou {1} verificações por estarem erradas. O que elas pediam não foi verificado" },
+  "The owner took out {1} checks as wrong. What it asked for was not checked": {
+    "one": "O dono retirou {1} verificação por estar errada. O que ela pedia não foi verificado",
+    "many": "O dono retirou {1} de verificações por estarem erradas. O que elas pediam não foi verificado",
+    "other": "O dono retirou {1} verificações por estarem erradas. O que elas pediam não foi verificado"
+  },
+  "The owner took out {1} checks as wrong. What they asked for was not checked": {
+    "one": "O dono retirou {1} verificação por estar errada. O que ela pedia não foi verificado",
+    "many": "O dono retirou {1} de verificações por estarem erradas. O que elas pediam não foi verificado",
+    "other": "O dono retirou {1} verificações por estarem erradas. O que elas pediam não foi verificado"
+  },
   "The examiner named no check for point {1} of the agreed list": "O examinador não indicou nenhuma verificação para o ponto {1} da lista combinada",
   "The examiner named no check for point {1} and {2} of the agreed list": "O examinador não indicou nenhuma verificação para os pontos {1} e {2} da lista combinada",
   "The examiner named no check for points {1} of the agreed list": "O examinador não indicou nenhuma verificação para os pontos {1} da lista combinada",
@@ -7520,7 +7978,11 @@
   "That proof does not exist": "Essa prova não existe",
   "Say what you want made": "Diga o que você quer que seja feito",
   "That is too long. Use up to {1} letters": "É longo demais. Use até {1} letras",
-  "There are {1} proofs already. Delete some first": { "one": "Já há {1} prova. Apague algumas primeiro", "many": "Já há {1} de provas. Apague algumas primeiro", "other": "Já há {1} provas. Apague algumas primeiro" },
+  "There are {1} proofs already. Delete some first": {
+    "one": "Já há {1} prova. Apague algumas primeiro",
+    "many": "Já há {1} de provas. Apague algumas primeiro",
+    "other": "Já há {1} provas. Apague algumas primeiro"
+  },
   "a brain": "um cérebro",
   "There is no brain that can write yet. Add one on the Models screen": "Ainda não há um cérebro que saiba escrever. Adicione um na tela Modelos",
   "Choose between 1 and 200 tries": "Escolha entre 1 e 200 tentativas",
@@ -7594,9 +8056,21 @@
   "The tests that failed before pass now.": "Os testes que falhavam antes agora passam.",
   "The tests passed.": "Os testes passaram.",
   "Some of the tests passed.": "Alguns dos testes passaram.",
-  "{1} passed.": { "one": "{1} passou.", "many": "{1} passaram.", "other": "{1} passaram." },
-  "{1} passed, and {2} was skipped.": { "one": "{1} passou, e {2} foi ignorado.", "many": "{1} passaram, e {2} foi ignorado.", "other": "{1} passaram, e {2} foi ignorado." },
-  "{1} passed, and {2} were skipped.": { "one": "{1} passou, e {2} foram ignorados.", "many": "{1} passaram, e {2} foram ignorados.", "other": "{1} passaram, e {2} foram ignorados." },
+  "{1} passed.": {
+    "one": "{1} passou.",
+    "many": "{1} passaram.",
+    "other": "{1} passaram."
+  },
+  "{1} passed, and {2} was skipped.": {
+    "one": "{1} passou, e {2} foi ignorado.",
+    "many": "{1} passaram, e {2} foi ignorado.",
+    "other": "{1} passaram, e {2} foi ignorado."
+  },
+  "{1} passed, and {2} were skipped.": {
+    "one": "{1} passou, e {2} foram ignorados.",
+    "many": "{1} passaram, e {2} foram ignorados.",
+    "other": "{1} passaram, e {2} foram ignorados."
+  },
   "The only test passed.": "O único teste passou.",
   "Both tests passed.": "Os dois testes passaram.",
   "All {1} tests passed.": "Todos os {1} testes passaram.",
@@ -7614,7 +8088,11 @@
   "A test that failed was taken out, and it has not passed since.": "Um teste que falhava foi retirado, e ele não passou desde então.",
   "{1}: passed.": "{1}: com sucesso.",
   "{1}: never came to an end.": "{1}: não chegou ao fim.",
-  "{1}: {2} found.": { "one": "{1}: {2} encontrado.", "many": "{1}: {2} encontrados.", "other": "{1}: {2} encontrados." },
+  "{1}: {2} found.": {
+    "one": "{1}: {2} encontrado.",
+    "many": "{1}: {2} encontrados.",
+    "other": "{1}: {2} encontrados."
+  },
   "{1}: failed.": "{1}: com falha.",
   "{1}: {2} of {3} on the list.": "{1}: {2} de {3} da lista.",
   "Atlas tried it and it works": "O Atlas testou e funciona",
@@ -7958,7 +8436,11 @@
   "Not set, because {1}: (nothing)": "Não definido, porque {1}: (nada)",
   "Set reminders from a file": "Definir lembretes a partir de um arquivo",
   "Set one reminder from what you attached": "Criar um lembrete a partir do que você anexou",
-  "Set {1} reminders from what you attached": { "one": "Criar {1} lembrete a partir do que você anexou", "many": "Criar {1} de lembretes a partir do que você anexou", "other": "Criar {1} lembretes a partir do que você anexou" },
+  "Set {1} reminders from what you attached": {
+    "one": "Criar {1} lembrete a partir do que você anexou",
+    "many": "Criar {1} de lembretes a partir do que você anexou",
+    "other": "Criar {1} lembretes a partir do que você anexou"
+  },
   "None was set.": "Nenhum foi definido.",
   "Atlas was closed since this plan was made. Read it again before you say go.": "O Atlas foi fechado desde que este plano foi feito. Leia-o de novo antes de dar o seu ok.",
   "Atlas may only read here, so nothing can be changed. Allow changes first, or choose \"Review my changes\" or \"Explain this project\".": "O Atlas só pode ler aqui, então nada pode ser mudado. Primeiro permita mudanças, ou escolha \"Revisar minhas alterações\" ou \"Explicar este projeto\".",
@@ -8049,7 +8531,11 @@
   "Files changed since this was put together, so nothing was sent. Look at it once more, then send it.": "Arquivos mudaram desde que isto foi preparado, então nada foi enviado. Olhe mais uma vez e depois envie.",
   "No changed file is left in it, so there is nothing to look at.": "Não resta nenhum arquivo alterado, então não há nada para olhar.",
   "{1} file of the project \"{2}\" sent to \"{3}\" ({4}) for a second opinion": "{1} arquivo do projeto \"{2}\" enviado para \"{3}\" ({4}) para uma segunda opinião",
-  "{1} files of the project \"{2}\" sent to \"{3}\" ({4}) for a second opinion": { "one": "{1} arquivo do projeto \"{2}\" enviado para \"{3}\" ({4}) para uma segunda opinião", "many": "{1} de arquivos do projeto \"{2}\" enviados para \"{3}\" ({4}) para uma segunda opinião", "other": "{1} arquivos do projeto \"{2}\" enviados para \"{3}\" ({4}) para uma segunda opinião" },
+  "{1} files of the project \"{2}\" sent to \"{3}\" ({4}) for a second opinion": {
+    "one": "{1} arquivo do projeto \"{2}\" enviado para \"{3}\" ({4}) para uma segunda opinião",
+    "many": "{1} de arquivos do projeto \"{2}\" enviados para \"{3}\" ({4}) para uma segunda opinião",
+    "other": "{1} arquivos do projeto \"{2}\" enviados para \"{3}\" ({4}) para uma segunda opinião"
+  },
   "Stopped. What was sent before that cannot be taken back.": "Interrompido. O que foi enviado antes disso não pode ser recolhido.",
   "The work stays as the first model left it.": "O trabalho fica como o primeiro modelo deixou.",
   "Atlas did not begin the repair by itself: {1}": "O Atlas não começou o conserto por conta própria: {1}",
@@ -8504,5 +8990,124 @@
   "Facebook Marketplace, cars there, and events of a town. The words you search for, your price limits and roughly where you are, are sent to ScrapeCreators. Know this first: the rules of Facebook do not allow programs to collect its pages, and this service does that for you. It is off until you add a key, and that is your decision.": "Facebook Marketplace, os carros de lá e os eventos de uma cidade. As palavras que procuras, os teus limites de preço e mais ou menos onde estás são enviados ao ScrapeCreators. Fica a saber primeiro: as regras do Facebook não permitem que programas recolham as suas páginas, e este serviço faz isso por ti. Está desligado até adicionares uma chave, e a decisão é tua.",
   "Your credits at {1} are used up. What needs them does not work until you add more there.": "Os teus créditos em {1} acabaram. O que precisa deles não funciona até adicionares mais lá.",
   "Only {1} credit is left at {2}. Add more there, or what needs them stops.": "Resta só {1} crédito em {2}. Adiciona mais lá, ou o que precisa deles para.",
-  "Only {1} credits are left at {2}. Add more there, or what needs them stops.": "Restam só {1} créditos em {2}. Adiciona mais lá, ou o que precisa deles para."
+  "Only {1} credits are left at {2}. Add more there, or what needs them stops.": "Restam só {1} créditos em {2}. Adiciona mais lá, ou o que precisa deles para.",
+  "Part {1} of {2}: {3}": "Parte {1} de {2}: {3}",
+  "Only background, nothing to do: {1}": "Só contexto, nada a fazer: {1}",
+  "The pictures of this project": "As imagens deste projeto",
+  "Look at the pictures of this project, or have one made anew": "Veja as imagens deste projeto ou peça para refazer uma",
+  "Look at the pictures of this project": "Ver as imagens deste projeto",
+  "{1} to be made when the work is built": "{1}: a fazer quando o trabalho estiver construído",
+  "{1} for your photos": "{1} para suas fotos",
+  "Downloading a picture model": "Baixando um modelo de imagens",
+  "Loading {1}, which makes the pictures": "Carregando {1}, que faz as imagens",
+  "{1} is making the picture": "{1} está fazendo a imagem",
+  "Making picture {1} of {2}": "Fazendo a imagem {1} de {2}",
+  "{1} ready. Loading {2} again": "Pronto: {1}. Carregando {2} de novo",
+  "Stopped after {1}": "Parado depois de: {1}",
+  "No pictures were made, because this was stopped": "Nenhuma imagem foi feita, porque isto foi parado",
+  "The pictures could not be made": "Não foi possível fazer as imagens",
+  "{1} of {2} pictures made": "{1} de {2} imagens feitas",
+  "{1} made with {2}": "{1}, com {2}",
+  "The first time, so Atlas does not know yet how long it takes": "É a primeira vez, então o Atlas ainda não sabe quanto tempo leva",
+  "Almost ready": "Quase pronto",
+  "About {1} seconds left": "Faltam cerca de {1} segundos",
+  "About {1} minutes left": "Faltam cerca de {1} minutos",
+  "They are made together at the end, so that the models change places only once. Until then plain grey pictures stand in for them.": "Elas são feitas juntas no final, para que os modelos troquem de lugar só uma vez. Até lá, imagens cinza simples ficam no lugar delas.",
+  "This happens once. The model stays on this PC for the next pictures.": "Isto acontece uma vez só. O modelo fica neste PC para as próximas imagens.",
+  "{1} leaves the graphics card for a moment, to make room. It comes back when all pictures are there.": "{1} sai da placa de vídeo por um momento para abrir espaço. Ele volta quando todas as imagens estiverem prontas.",
+  "{1} goes on when all pictures are there.": "{1} continua quando todas as imagens estiverem prontas.",
+  "Waits": "Esperando",
+  "Being made": "Sendo feita",
+  "Not made": "Não foi feita",
+  "Your photo goes here": "Sua foto entra aqui",
+  "A plain grey picture that keeps the place": "Uma imagem cinza simples que guarda o lugar",
+  "Your own picture": "Sua própria imagem",
+  "Stop this picture": "Parar esta imagem",
+  "Stop the pictures": "Parar as imagens",
+  "How far the pictures are": "Andamento das imagens",
+  "Pictures for this project": "Imagens para este projeto",
+  "A grey place for your photo": "Um lugar cinza para sua foto",
+  "The people in these pictures are made up.": "As pessoas nestas imagens são inventadas.",
+  "The grey ones keep the place for photos of real people. Press one to put your photo there.": "As cinza guardam o lugar para fotos de pessoas reais. Aperte uma para colocar sua foto ali.",
+  "Look at the pictures": "Ver as imagens",
+  "put the earlier picture back": "colocar de volta a imagem anterior",
+  "The earlier picture is back.": "A imagem anterior está de volta.",
+  "make a new picture": "fazer uma nova imagem",
+  "Atlas cannot open that picture. Choose a JPG, PNG or WebP file.": "O Atlas não consegue abrir essa imagem. Escolha um arquivo JPG, PNG ou WebP.",
+  "put your picture into the project": "colocar sua imagem no projeto",
+  "Your picture is in the project now.": "Sua imagem agora está no projeto.",
+  "Not made yet": "Ainda não foi feita",
+  "Made-up people": "Pessoas inventadas",
+  "choose the picture model": "escolher o modelo de imagens",
+  "Atlas chooses ({1})": "O Atlas escolhe ({1})",
+  "Made with": "Feito com",
+  "Open source, free for private use and business.": "Código aberto, grátis para uso pessoal e comercial.",
+  "Read the terms of this model before you use its pictures in public.": "Leia os termos deste modelo antes de usar as imagens dele em público.",
+  "Made at the end": "Será feita no final",
+  "Being made anew": "Sendo refeita",
+  "Being made...": "Sendo feita...",
+  "Make this picture": "Fazer esta imagem",
+  "Make a new one": "Fazer uma nova",
+  "Use my own photo...": "Usar minha própria foto...",
+  "All pictures": "Todas as imagens",
+  "This picture is of a real person, so Atlas does not make up a face. Put their own photo here.": "Esta imagem é de uma pessoa real, então o Atlas não inventa um rosto. Coloque aqui uma foto dela.",
+  "This workspace is look only. To change its pictures, press Change at the top.": "Este espaço de trabalho é só para olhar. Para mudar as imagens, aperte \"Alterar\" no alto.",
+  "What belongs here": "O que entra aqui",
+  "What the picture shows": "O que a imagem mostra",
+  "If you have a picture made here, it shows a made-up person. Do not present it as somebody real.": "Se você pedir uma imagem aqui, ela mostrará uma pessoa inventada. Não a apresente como alguém real.",
+  "Change the words, or leave them as they are to get another try. The earlier picture is kept.": "Mude as palavras, ou deixe como estão para tentar outra vez. A imagem anterior fica guardada.",
+  "There is no model on this PC that can make pictures.": "Não há neste PC um modelo que faça imagens.",
+  "Get one on the Models screen": "Obtenha um na tela \"Modelos\"",
+  "Put the earlier one back": "Colocar a anterior de volta",
+  "Looking for the pictures...": "Procurando as imagens...",
+  "No pictures yet": "Nenhuma imagem ainda",
+  "When you ask for a page or an app, Atlas has its pictures made here on your PC and shows them in this tab.": "Quando você pede uma página ou um aplicativo, o Atlas manda fazer as imagens aqui no seu PC e as mostra nesta aba.",
+  "This workspace is look only. To have pictures made, press Change at the top.": "Este espaço de trabalho é só para olhar. Para mandar fazer imagens, aperte \"Alterar\" no alto.",
+  "Ask for pictures": "Pedir imagens",
+  "Give this project fitting pictures, and put them where they belong.": "Dê a este projeto imagens adequadas e coloque-as onde devem ficar.",
+  "No picture model yet": "Nenhum modelo de imagens ainda",
+  "There is no model on this PC that can make pictures. Atlas offers you one when a project needs pictures, or you can choose one yourself.": "Não há neste PC um modelo que faça imagens. O Atlas oferece um quando um projeto precisa de imagens, ou você mesmo pode escolher.",
+  "Open the Models screen": "Abrir a tela \"Modelos\"",
+  "stopped building because one answer had taken too long": "parou de construir porque uma resposta demorou demais",
+  "This takes about {1} seconds.": "Isto leva cerca de {1} segundos.",
+  "This takes about {1} minutes.": "Isto leva cerca de {1} minutos.",
+  "Make 1 picture with {1} in \"{2}\".": "A fazer: 1 imagem com {1} em \"{2}\".",
+  "Make {1} pictures with {2} in \"{3}\".": {
+    "one": "A fazer: {1} imagem com {2} em \"{3}\".",
+    "many": "A fazer: {1} de imagens com {2} em \"{3}\".",
+    "other": "A fazer: {1} imagens com {2} em \"{3}\"."
+  },
+  "Places for photos of real people in \"{1}\": {2}.": "Lugares para fotos de pessoas reais em \"{1}\": {2}.",
+  "Atlas does not make up their faces.": "O Atlas não inventa o rosto delas.",
+  "They are made when all parts of the work are built.": "Elas são feitas quando todas as partes do trabalho estiverem construídas.",
+  "{1} makes room on the graphics card and is loaded again afterwards.": "{1} abre espaço na placa de vídeo e é carregado de novo depois.",
+  "Pictures that are there now and will be replaced: {1}.": "Imagens que estão lá agora e serão substituídas: {1}.",
+  "A copy of each is kept.": "Uma cópia de cada uma é guardada.",
+  "This project needs 1 picture, and there is no model on this PC that can make it.": "Este projeto precisa de 1 imagem, e não há neste PC um modelo que faça imagens.",
+  "This project needs {1} pictures, and there is no model on this PC that can make them.": {
+    "one": "Este projeto precisa de {1} imagem, e não há neste PC um modelo que faça imagens.",
+    "many": "Este projeto precisa de {1} de imagens, e não há neste PC um modelo que faça imagens.",
+    "other": "Este projeto precisa de {1} imagens, e não há neste PC um modelo que faça imagens."
+  },
+  "Your yes downloads {1} ({2}) from Hugging Face, makes the pictures on this PC and saves them in \"{3}\".": "Se você disser sim, {1} ({2}) é baixado do Hugging Face, e as imagens são feitas neste PC e salvas em \"{3}\".",
+  "It is free and open source, for private use and for business.": "É grátis e de código aberto, para uso pessoal e comercial.",
+  "Licence: {1}.": "Licença: {1}.",
+  "If you say no, the pictures are drawn in a simple way instead.": "Se você disser não, as imagens são desenhadas de um jeito simples.",
+  "Yes, download it": "Sim, baixar",
+  "it was stopped": "foi parado",
+  "it could not be made": "não foi possível fazer",
+  "Atlas does not know that picture any more.": "O Atlas não conhece mais essa imagem.",
+  "There is no model on this PC that can make pictures. Get one on the Models screen first.": "Não há neste PC um modelo que faça imagens. Obtenha um primeiro na tela \"Modelos\".",
+  "This picture is being made already.": "Esta imagem já está sendo feita.",
+  "Say in a few more words what the picture should show.": "Diga com mais algumas palavras o que a imagem deve mostrar.",
+  "There is no earlier version of this picture.": "Não há uma versão anterior desta imagem.",
+  "That has ended already.": "Isso já terminou.",
+  "That model cannot make pictures here.": "Esse modelo não consegue fazer imagens aqui.",
+  "That picture is too large.": "Essa imagem é grande demais.",
+  "Everything on the list works. Atlas tried it.": "Tudo o que está na lista funciona. O Atlas testou.",
+  "Make pictures for the project": "Fazer imagens para o projeto",
+  "Has real pictures (photos, illustrations, backgrounds) made by a picture model and saved as PNG files in the workspace.": "Manda um modelo de imagens fazer imagens de verdade (fotos, ilustrações, fundos) e as salva como arquivos PNG no espaço de trabalho.",
+  "Get a picture model": "Obter um modelo de imagens",
+  "Try a program or a server": "Experimentar um programa ou um servidor",
+  "Tries a command line program or a server in a fresh copy of the workspace, which is thrown away afterwards, and tells you what really came out.": "Experimenta um programa de linha de comando ou um servidor numa cópia nova do espaço de trabalho, que depois é apagada, e diz o que realmente saiu."
 }

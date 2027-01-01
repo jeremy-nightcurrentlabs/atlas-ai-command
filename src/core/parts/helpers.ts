@@ -20,8 +20,8 @@ const REPORT = 5000;                  // letters of a report that reach the mode
 const LOOK = ['list_files', 'read_file', 'search_files', 'code_find', 'code_outline'];
 const TOOLS: Record<HelperRole, string[]> = {
   looker: LOOK,
-  builder: [...LOOK, 'how_to', 'write_file', 'edit_file', 'make_folder', 'try_page', 'run_command', 'check_project', 'try_site'],
-  checker: [...LOOK, 'show_changes', 'calculate', 'try_page', 'run_command', 'check_project', 'try_site'],
+  builder: [...LOOK, 'how_to', 'write_file', 'edit_file', 'make_folder', 'try_page', 'run_command', 'check_project', 'try_site', 'try_program'],
+  checker: [...LOOK, 'show_changes', 'calculate', 'try_page', 'run_command', 'check_project', 'try_site', 'try_program'],
   tester: [],
 };
 /** Files worth a check: something that runs or is shown. Notes and lists are not. */
@@ -51,8 +51,8 @@ function stamps(root: string): Map<string, string> {
   return out;
 }
 
-type Done = Pick<Job, 'result' | 'detail' | 'partial' | 'changed' | 'touchedBy' | 'ranOn' | 'messages'>;
-type Want = { role: HelperRole; task: string; files: string[]; /** Only Atlas asks for this: a checker that gets the finished page and the request, and never sees the code. */ hands?: boolean };
+type Done = Pick<Job, 'result' | 'detail' | 'partial' | 'changed' | 'touchedBy' | 'ranOn' | 'messages'> & { id?: string; toolSteps?: number };
+type Want = { role: HelperRole; task: string; files: string[]; /** Only Atlas asks for this: a checker that gets the finished page and the request, and never sees the code. */ hands?: boolean; /** A part of large work (conduct.ts): how many rounds it has. It stays on this PC. */ rounds?: number };
 const HANDS = ['try_page', 'calculate'];
 const HANDS_ORDER = 'Your part is to use a finished web page the way the person will, and to find what does not work. You did not make it and you cannot see its code. First write, from the request alone, 6 to 12 things to do on the page, each with exactly what must come out. Take the request sentence by sentence. Where it says "or", "any", "every", "again" or "another", each meaning is a case of its own. Think of where a hand really goes: the edge of a thing and not only its middle or its word, the empty space beside or below it, upwards as well as downwards, the first and the last one, twice in a row, after a reload, and with nothing there. '
   + 'Then open the page with try_page and do them, a few in each trial, each beginning on the freshly opened page. Use the mouse and the keys as a person does: click, double click, drag, type, press. Never use "js" to do something, only to read a value that the page does not show. Name things by the words you see on the page, or by what the request itself says about them. Look at what the page shows after each step. If a step did not reach what you meant, name it in another way and try again: that is no fault of the page. Before you report a fault, do it once more on a fresh page, by itself. '
@@ -127,7 +127,7 @@ function install(d: PartDeps) {
     let job: Job;
     try { job = jobs.submitText({ userId: parent.userId, space: parent.space, brainId: chosen, priority: parent.priority, workspaceId: ctx.workspaceId, tools: names.length ? names : false, seed: parent.seed, here: picked,
       messages: [{ role: 'system', own: true, content: order }, { role: 'user', content: task }],
-      helper: { of: parent, role: h.role, mayChange: h.role === 'builder' && h.files.length ? h.files.map(plainPath) : undefined, stay: page || picked || h.role === 'tester' } }); }
+      helper: { of: parent, role: h.role, mayChange: h.role === 'builder' && h.files.length ? h.files.map(plainPath) : undefined, stay: page || picked || h.role === 'tester' || !!h.rounds, rounds: h.rounds } }); }
     catch (e) { if (picked && !brain) return instead(); return { result: 'failed', detail: (e as Error).message, partial: '' }; }
     if (page) pages.add(job.id);
     const seen: HelperView = { id: job.id, role: h.role, state: job.state, model: job.brainName };
@@ -142,7 +142,7 @@ function install(d: PartDeps) {
         if (!j.result) { if (picked && !cut && !team.still(ctx.workspaceId, chosen, ctx)) { cut = true; stop(); } return; }
         pages.delete(job.id); jobs.off('job', look); unwatch?.(); ctx.signal.removeEventListener('abort', stop);
         // Kept now: a finished job is emptied after a few minutes, and on one card the others may still be at work by then.
-        resolve({ result: j.result, detail: j.detail, partial: j.partial, changed: j.changed, touchedBy: j.touchedBy, ranOn: j.ranOn, messages: j.messages });
+        resolve({ result: j.result, detail: j.detail, partial: j.partial, changed: j.changed, touchedBy: j.touchedBy, ranOn: j.ranOn, messages: j.messages, id: j.id, toolSteps: j.toolSteps });
       };
       const stop = () => { void jobs.stopJob(job.id); };
       const unwatch = picked ? team.onChange(() => look(job)) : undefined;
@@ -159,7 +159,7 @@ function install(d: PartDeps) {
     const quiet = own && !core.guards.lifted('askRun', ctx) && !(w?.free && core.guards.mayBeFree(ctx) && core.parts.terminal?.rights(w.id, ctx) === 'reduced');
     // Builders working side by side get no commands either: a command could change the files of the others.
     const checking = wants.every(h => h.role === 'checker') && !!w, before = checking ? stamps(w.path) : null;
-    const done = await ctx.aside!(() => Promise.all(wants.map(h => start(h, parent, ctx, (h.hands ? HANDS : TOOLS[h.role]).filter(n => !((quiet || (h.role === 'builder' && wants.length > 1)) && (n === 'run_command' || n === 'check_project' || n === 'try_site')))))));
+    const done = await ctx.aside!(() => Promise.all(wants.map(h => start(h, parent, ctx, (h.hands ? HANDS : TOOLS[h.role]).filter(n => !((quiet || (h.role === 'builder' && wants.length > 1)) && (n === 'run_command' || n === 'check_project' || n === 'try_site' || n === 'try_program')))))));
     if (ctx.signal.aborted) throw new Error('Stopped.');
     const out: string[] = [];
     done.forEach((j, i) => {
@@ -233,7 +233,9 @@ function install(d: PartDeps) {
   const tester = async (order: string, task: string, parent: Job, ctx: ToolCtx): Promise<string> => { const j = await ctx.aside!(() => start({ role: 'tester', task, files: [] }, parent, ctx, [], order)); return j.result === 'ok' ? j.partial : ''; };
   /** One question to the model the owner chose as the expert (see team.ts, which asked the owner first). It has no tools. */
   const expert = (order: string, task: string, brainId: string, parent: Job, ctx: ToolCtx): Promise<Done> => start({ role: 'looker', task, files: [] }, parent, ctx, [], order, brainId);
-  core.parts.helpers = { check, nudge, tester, expert };
+  /** One piece of a large request (parts/conduct.ts), which has given the turn of its answer away already. */
+  const piece = (h: Pick<Want, 'role' | 'task' | 'rounds'>, order: string, names: string[], parent: Job, ctx: ToolCtx): Promise<Done> => start({ ...h, files: [] }, parent, ctx, names, order);
+  core.parts.helpers = { check, nudge, tester, expert, piece };
 }
 
 export const part: Part = { name: 'helpers', install };

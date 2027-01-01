@@ -30,7 +30,12 @@
   "Copied": "Zkopírováno",
   "Could not copy": "Zkopírovat se nepodařilo",
   "{1} byte": "{1} bajt",
-  "{1} bytes": { "one": "{1} bajt", "few": "{1} bajty", "many": "{1} bajtu", "other": "{1} bajtů" },
+  "{1} bytes": {
+    "one": "{1} bajt",
+    "few": "{1} bajty",
+    "many": "{1} bajtu",
+    "other": "{1} bajtů"
+  },
   "Your photo": "Vaše fotka",
   "Your PC is not answering. Atlas tries again by itself.": "Váš počítač neodpovídá. Atlas to sám zkusí znovu.",
   "Automatic (Atlas chooses)": "Automaticky (vybírá Atlas)",
@@ -73,7 +78,12 @@
   "Kept here for one hour": "Uchovává se hodinu",
   "Download {1}": "Stáhnout {1}",
   "Atlas files.zip": "Soubory Atlas.zip",
-  "Download all {1} files as one zip": { "one": "Stáhnout {1} soubor v jednom zipu", "few": "Stáhnout všechny {1} soubory v jednom zipu", "many": "Stáhnout všech {1} souboru v jednom zipu", "other": "Stáhnout všech {1} souborů v jednom zipu" },
+  "Download all {1} files as one zip": {
+    "one": "Stáhnout {1} soubor v jednom zipu",
+    "few": "Stáhnout všechny {1} soubory v jednom zipu",
+    "many": "Stáhnout všech {1} souboru v jednom zipu",
+    "other": "Stáhnout všech {1} souborů v jednom zipu"
+  },
   "Download all": "Stáhnout vše",
   "New": "Nový",
   "Changed": "Změněný",
@@ -81,7 +91,12 @@
   "Show all": "Ukázat vše",
   "The changes of this answer were undone.": "Změny z této odpovědi byly vráceny.",
   "1 file changed": "Změněn 1 soubor",
-  "{1} files changed": { "one": "Změněn {1} soubor", "few": "Změněny {1} soubory", "many": "Změněno {1} souboru", "other": "Změněno {1} souborů" },
+  "{1} files changed": {
+    "one": "Změněn {1} soubor",
+    "few": "Změněny {1} soubory",
+    "many": "Změněno {1} souboru",
+    "other": "Změněno {1} souborů"
+  },
   "Undone": "Vráceno",
   "There is nothing to show of this file.": "V tomto souboru není co ukázat.",
   "Undo these changes": "Vrátit tyto změny",
@@ -119,7 +134,12 @@
   "a computer": "počítač",
   "Press again to delete all": "Vše smažete dalším stisknutím",
   "Atlas is waiting for your answer": "Atlas čeká na vaši odpověď",
-  "{1} questions are waiting for you": { "one": "Čeká na vás {1} otázka", "few": "Čekají na vás {1} otázky", "many": "Čeká na vás {1} otázky", "other": "Čeká na vás {1} otázek" },
+  "{1} questions are waiting for you": {
+    "one": "Čeká na vás {1} otázka",
+    "few": "Čekají na vás {1} otázky",
+    "many": "Čeká na vás {1} otázky",
+    "other": "Čeká na vás {1} otázek"
+  },
   "Began just now": "Začalo právě teď",
   "Began {1} min ago": "Začalo před {1} min",
   "Began {1} h {2} min ago": "Začalo před {1} h {2} min",
@@ -160,7 +180,12 @@
   "Waiting for you": "Čeká se na vás",
   "The PC {1} asks to be linked with yours. Answer that on your PC, where you can compare the numbers.": "Počítač {1} žádá o propojení s vaším. Odpovězte na svém počítači, kde můžete porovnat čísla.",
   "({1}) Atlas": "({1}) Atlas",
-  "{1} things": { "one": "{1} činnost", "few": "{1} činnosti", "many": "{1} činnosti", "other": "{1} činností" },
+  "{1} things": {
+    "one": "{1} činnost",
+    "few": "{1} činnosti",
+    "many": "{1} činnosti",
+    "other": "{1} činností"
+  },
   "1 thing": "1 činnost",
   "Nothing right now": "Teď nic",
   "Take back": "Odvolat",
@@ -335,7 +360,12 @@
   "Give the phone a name of up to 40 letters": "Dejte telefonu název do 40 písmen",
   "Nobody can connect to this PC yet, also no phone. Allow it first, under \"How do people reach this computer?\".": "K tomuto počítači se zatím nikdo nepřipojí, ani žádný telefon. Nejdřív to povolte v části „Jak se lidé dostanou k tomuto počítači?“.",
   "The connection to phones is not encrypted yet. Choose Tailscale, or press \"Encrypt the link\", and try again.": "Spojení s telefony ještě není šifrované. Vyberte Tailscale, nebo stiskněte „Zašifrovat spojení“ a zkuste to znovu.",
-  "There are {1} phones already. Take one off the list first.": { "one": "Už je tu {1} telefon. Nejdřív ho odeberte ze seznamu.", "few": "Už jsou tu {1} telefony. Nejdřív jeden odeberte ze seznamu.", "many": "Už je tu {1} telefonu. Nejdřív jeden odeberte ze seznamu.", "other": "Už je tu {1} telefonů. Nejdřív jeden odeberte ze seznamu." },
+  "There are {1} phones already. Take one off the list first.": {
+    "one": "Už je tu {1} telefon. Nejdřív ho odeberte ze seznamu.",
+    "few": "Už jsou tu {1} telefony. Nejdřív jeden odeberte ze seznamu.",
+    "many": "Už je tu {1} telefonu. Nejdřív jeden odeberte ze seznamu.",
+    "other": "Už je tu {1} telefonů. Nejdřív jeden odeberte ze seznamu."
+  },
   "That phone is not on the list": "Tento telefon na seznamu není",
   "owner": "vlastník",
   "The phone \"{1}\" can no longer manage Atlas": "Telefon „{1}“ už nemůže spravovat Atlas",
@@ -490,7 +520,12 @@
   "Took": "Trvání",
   "Detail": "Podrobnosti",
   "{1} request": "{1} požadavek",
-  "{1} requests": { "one": "{1} požadavek", "few": "{1} požadavky", "many": "{1} požadavku", "other": "{1} požadavků" },
+  "{1} requests": {
+    "one": "{1} požadavek",
+    "few": "{1} požadavky",
+    "many": "{1} požadavku",
+    "other": "{1} požadavků"
+  },
   "Show older": "Ukázat starší",
   "Everything here ran {1}.": "Všechno tady běželo na {1}.",
   "Everything here ran on this PC.": "Všechno tady běželo na tomto počítači.",
@@ -573,7 +608,12 @@
   "Some tests of this project still fail. Read what the answer says about them before you rely on this work.": "Některé testy tohoto projektu stále selhávají. Než se na tuto práci spolehnete, přečtěte si, co o nich odpověď říká.",
   "All tests of this project passed after the last change.": "Všechny testy tohoto projektu po poslední změně prošly.",
   "It also passed tests that a helper wrote from your request alone, without seeing the code.": "Prošlo to i testy, které pomocník napsal jen podle vašeho zadání, aniž by viděl kód.",
-  "Atlas stopped using tools after {1} rounds, so the answer may not be finished.": { "one": "Atlas po {1} kole přestal používat nástroje, takže odpověď nemusí být dokončená.", "few": "Atlas po {1} kolech přestal používat nástroje, takže odpověď nemusí být dokončená.", "many": "Atlas po {1} kola přestal používat nástroje, takže odpověď nemusí být dokončená.", "other": "Atlas po {1} kolech přestal používat nástroje, takže odpověď nemusí být dokončená." },
+  "Atlas stopped using tools after {1} rounds, so the answer may not be finished.": {
+    "one": "Atlas po {1} kole přestal používat nástroje, takže odpověď nemusí být dokončená.",
+    "few": "Atlas po {1} kolech přestal používat nástroje, takže odpověď nemusí být dokončená.",
+    "many": "Atlas po {1} kola přestal používat nástroje, takže odpověď nemusí být dokončená.",
+    "other": "Atlas po {1} kolech přestal používat nástroje, takže odpověď nemusí být dokončená."
+  },
   "A model": "Model",
   "Used": "Použit",
   "mark {1} of 100": "známka {1} ze 100",
@@ -622,10 +662,20 @@
   "Changes are unlocked on this screen. Press to lock now.": "Na této obrazovce jsou změny odemčené. Stisknutím je hned zamknete.",
   "Changes are locked. Press to enter your PIN.": "Změny jsou zamčené. Stisknutím zadáte svůj PIN.",
   "1 thing needs attention": "1 věc vyžaduje pozornost",
-  "{1} things need attention": { "one": "{1} věc vyžaduje pozornost", "few": "{1} věci vyžadují pozornost", "many": "{1} věci vyžaduje pozornost", "other": "{1} věcí vyžaduje pozornost" },
+  "{1} things need attention": {
+    "one": "{1} věc vyžaduje pozornost",
+    "few": "{1} věci vyžadují pozornost",
+    "many": "{1} věci vyžaduje pozornost",
+    "other": "{1} věcí vyžaduje pozornost"
+  },
   "Attention": "Pozor",
   "Safety: 1 thing needs your attention. See Settings, Safety.": "Bezpečnost: 1 věc vyžaduje vaši pozornost. Podívejte se do Nastavení, do části Bezpečnost.",
-  "Safety: {1} things need your attention. See Settings, Safety.": { "one": "Bezpečnost: {1} věc vyžaduje vaši pozornost. Podívejte se do Nastavení, do části Bezpečnost.", "few": "Bezpečnost: {1} věci vyžadují vaši pozornost. Podívejte se do Nastavení, do části Bezpečnost.", "many": "Bezpečnost: {1} věci vyžaduje vaši pozornost. Podívejte se do Nastavení, do části Bezpečnost.", "other": "Bezpečnost: {1} věcí vyžaduje vaši pozornost. Podívejte se do Nastavení, do části Bezpečnost." },
+  "Safety: {1} things need your attention. See Settings, Safety.": {
+    "one": "Bezpečnost: {1} věc vyžaduje vaši pozornost. Podívejte se do Nastavení, do části Bezpečnost.",
+    "few": "Bezpečnost: {1} věci vyžadují vaši pozornost. Podívejte se do Nastavení, do části Bezpečnost.",
+    "many": "Bezpečnost: {1} věci vyžaduje vaši pozornost. Podívejte se do Nastavení, do části Bezpečnost.",
+    "other": "Bezpečnost: {1} věcí vyžaduje vaši pozornost. Podívejte se do Nastavení, do části Bezpečnost."
+  },
   "Windows": "Windows",
   "this computer": "tento počítač",
   "Night": "Noc",
@@ -779,7 +829,12 @@
   "It is for models that are too big for one PC.": "Je to pro modely, které jsou pro jeden počítač příliš velké.",
   "They wait or fail there until you do.": "Do té doby tam čekají nebo selžou.",
   "Requests between your PCs": "Požadavky mezi vašimi počítači",
-  "And {1} more. They appear here when these are answered.": { "one": "A ještě {1}. Objeví se tady, až na tyto odpovíte.", "few": "A ještě {1}. Objeví se tady, až na tyto odpovíte.", "many": "A ještě {1}. Objeví se tady, až na tyto odpovíte.", "other": "A ještě {1}. Objeví se tady, až na tyto odpovíte." },
+  "And {1} more. They appear here when these are answered.": {
+    "one": "A ještě {1}. Objeví se tady, až na tyto odpovíte.",
+    "few": "A ještě {1}. Objeví se tady, až na tyto odpovíte.",
+    "many": "A ještě {1}. Objeví se tady, až na tyto odpovíte.",
+    "other": "A ještě {1}. Objeví se tady, až na tyto odpovíte."
+  },
   "Decline": "Odmítnout",
   "Allow...": "Povolit...",
   "It says:": "Vzkaz:",
@@ -861,7 +916,12 @@
   "No model in the list needs this. What fits on one PC runs there, and is quicker.": "Žádný model v seznamu to nepotřebuje. Co se vejde na jeden počítač, běží tam a je rychlejší.",
   "What you can run together": "Co můžete spustit společně",
   "{1} model": "{1} model",
-  "{1} models": { "one": "{1} model", "few": "{1} modely", "many": "{1} modelu", "other": "{1} modelů" },
+  "{1} models": {
+    "one": "{1} model",
+    "few": "{1} modely",
+    "many": "{1} modelu",
+    "other": "{1} modelů"
+  },
   "Already in your brains": "Už je mezi vašimi mozky",
   "Needs {1}": "Potřebuje {1}",
   "Not possible right now": "Teď to nejde",
@@ -1014,7 +1074,12 @@
   "Freeing room": "Uvolňování místa",
   "Type a number of minutes.": "Napište počet minut.",
   "Models will stay ready until you unload them.": "Modely zůstanou připravené, dokud je neuvolníte.",
-  "Saved. Unused models are unloaded after {1} minutes.": { "one": "Uloženo. Nepoužívané modely se uvolní po {1} minutě.", "few": "Uloženo. Nepoužívané modely se uvolní po {1} minutách.", "many": "Uloženo. Nepoužívané modely se uvolní po {1} minuty.", "other": "Uloženo. Nepoužívané modely se uvolní po {1} minutách." },
+  "Saved. Unused models are unloaded after {1} minutes.": {
+    "one": "Uloženo. Nepoužívané modely se uvolní po {1} minutě.",
+    "few": "Uloženo. Nepoužívané modely se uvolní po {1} minutách.",
+    "many": "Uloženo. Nepoužívané modely se uvolní po {1} minuty.",
+    "other": "Uloženo. Nepoužívané modely se uvolní po {1} minutách."
+  },
   "Free the graphics card after a pause of": "Uvolnit grafickou kartu po přestávce dlouhé",
   "minutes": "minut",
   "0 means never. The model starts again when it is needed.": "0 znamená nikdy. Model se znovu spustí, až bude potřeba.",
@@ -1143,7 +1208,12 @@
   "Nothing found for \"{1}\".": "Pro „{1}“ se nic nenašlo.",
   "Everything here is added.": "Všechno odsud už je přidané.",
   "{1} connector": "{1} konektor",
-  "{1} connectors": { "one": "{1} konektor", "few": "{1} konektory", "many": "{1} konektoru", "other": "{1} konektorů" },
+  "{1} connectors": {
+    "one": "{1} konektor",
+    "few": "{1} konektory",
+    "many": "{1} konektoru",
+    "other": "{1} konektorů"
+  },
   "Not added": "Nepřidáno",
   "Needs attention": "Vyžaduje pozornost",
   "Sign-in needed": "Je potřeba přihlášení",
@@ -1245,19 +1315,44 @@
   "Another PC with Atlas?": "Máte další počítač s Atlasem?",
   "Press this on both PCs, then Accept on one. They can then use each other's models.": "Stiskněte to na obou počítačích a potom na jednom dejte Přijmout. Pak můžou používat modely toho druhého.",
   "{1} answer": "{1} odpověď",
-  "{1} answers": { "one": "{1} odpověď", "few": "{1} odpovědi", "many": "{1} odpovědi", "other": "{1} odpovědí" },
+  "{1} answers": {
+    "one": "{1} odpověď",
+    "few": "{1} odpovědi",
+    "many": "{1} odpovědi",
+    "other": "{1} odpovědí"
+  },
   "{1} picture": "{1} obrázek",
-  "{1} pictures": { "one": "{1} obrázek", "few": "{1} obrázky", "many": "{1} obrázku", "other": "{1} obrázků" },
+  "{1} pictures": {
+    "one": "{1} obrázek",
+    "few": "{1} obrázky",
+    "many": "{1} obrázku",
+    "other": "{1} obrázků"
+  },
   "{1} video": "{1} video",
-  "{1} videos": { "one": "{1} video", "few": "{1} videa", "many": "{1} videa", "other": "{1} videí" },
+  "{1} videos": {
+    "one": "{1} video",
+    "few": "{1} videa",
+    "many": "{1} videa",
+    "other": "{1} videí"
+  },
   "{1} job": "{1} úloha",
-  "{1} jobs": { "one": "{1} úloha", "few": "{1} úlohy", "many": "{1} úlohy", "other": "{1} úloh" },
+  "{1} jobs": {
+    "one": "{1} úloha",
+    "few": "{1} úlohy",
+    "many": "{1} úlohy",
+    "other": "{1} úloh"
+  },
   "Paused {1}.": "Pozastaveno: {1}.",
   "Ended {1}.": "Ukončeno: {1}.",
   "Stopped {1}.": "Zastaveno: {1}.",
   "{1} of work": "{1} práce",
   "{1} piece": "{1} kus",
-  "{1} pieces": { "one": "{1} kus", "few": "{1} kusy", "many": "{1} kusu", "other": "{1} kusů" },
+  "{1} pieces": {
+    "one": "{1} kus",
+    "few": "{1} kusy",
+    "many": "{1} kusu",
+    "other": "{1} kusů"
+  },
   "{1} waiting.": "Čeká: {1}.",
   "Nothing was running.": "Nic neběželo.",
   "Nothing was running, nothing to pause.": "Nic neběželo, nebylo co pozastavit.",
@@ -1315,13 +1410,28 @@
   "Right now": "Právě teď",
   "Running on {1}": "Běží na {1}",
   "Atlas is working on 1 thing": "Atlas pracuje na 1 věci",
-  "Atlas is working on {1} things": { "one": "Atlas pracuje na {1} věci", "few": "Atlas pracuje na {1} věcech", "many": "Atlas pracuje na {1} věci", "other": "Atlas pracuje na {1} věcech" },
+  "Atlas is working on {1} things": {
+    "one": "Atlas pracuje na {1} věci",
+    "few": "Atlas pracuje na {1} věcech",
+    "many": "Atlas pracuje na {1} věci",
+    "other": "Atlas pracuje na {1} věcech"
+  },
   "1 thing is paused, with the place saved": "1 věc je pozastavená, stav je uložený",
-  "{1} things are paused, with the place saved": { "one": "{1} věc je pozastavená, stav je uložený", "few": "{1} věci jsou pozastavené, stav je uložený", "many": "{1} věci je pozastaveno, stav je uložený", "other": "{1} věcí je pozastaveno, stav je uložený" },
+  "{1} things are paused, with the place saved": {
+    "one": "{1} věc je pozastavená, stav je uložený",
+    "few": "{1} věci jsou pozastavené, stav je uložený",
+    "many": "{1} věci je pozastaveno, stav je uložený",
+    "other": "{1} věcí je pozastaveno, stav je uložený"
+  },
   "Atlas is resting until you press Open": "Atlas odpočívá, dokud nestisknete Otevřeno",
   "Atlas is ready. Nothing is running.": "Atlas je připravený. Nic neběží.",
   "1 more is waiting in line.": "Ve frontě čeká ještě 1.",
-  "{1} more are waiting in line.": { "one": "Ve frontě čeká ještě {1}.", "few": "Ve frontě čekají ještě {1}.", "many": "Ve frontě čeká ještě {1}.", "other": "Ve frontě čeká ještě {1}." },
+  "{1} more are waiting in line.": {
+    "one": "Ve frontě čeká ještě {1}.",
+    "few": "Ve frontě čekají ještě {1}.",
+    "many": "Ve frontě čeká ještě {1}.",
+    "other": "Ve frontě čeká ještě {1}."
+  },
   "Nobody else is waiting.": "Nikdo další nečeká.",
   "Ask something on the Try it screen and it will show here.": "Zeptejte se na něco na obrazovce Vyzkoušet a ukáže se to tady.",
   "{1} running": "Běží: {1}",
@@ -1377,8 +1487,18 @@
   "This email has no words.": "Tento e-mail nemá žádný text.",
   "Attached files": "Přiložené soubory",
   "To open a file, use your usual email program.": "K otevření souboru použijte svůj obvyklý poštovní program.",
-  "{1} link": { "one": "{1} odkaz", "few": "{1} odkazy", "many": "{1} odkazu", "other": "{1} odkazů" },
-  "{1} links": { "one": "{1} odkaz", "few": "{1} odkazy", "many": "{1} odkazu", "other": "{1} odkazů" },
+  "{1} link": {
+    "one": "{1} odkaz",
+    "few": "{1} odkazy",
+    "many": "{1} odkazu",
+    "other": "{1} odkazů"
+  },
+  "{1} links": {
+    "one": "{1} odkaz",
+    "few": "{1} odkazy",
+    "many": "{1} odkazu",
+    "other": "{1} odkazů"
+  },
   "The address shows where each link really goes.": "Adresa ukazuje, kam každý odkaz opravdu vede.",
   "Older mail below this": "Starší pošta pod tímto",
   "Reading an email here does not mark it as read in your mailbox, and no brain sees it.": "Když si e-mail přečtete tady, ve schránce se neoznačí jako přečtený a žádný mozek ho nevidí.",
@@ -1431,7 +1551,12 @@
   "An address to trust": "Adresa, které chcete důvěřovat",
   "Trust it": "Důvěřovat",
   "{1} address": "{1} adresa",
-  "{1} addresses": { "one": "{1} adresa", "few": "{1} adresy", "many": "{1} adresy", "other": "{1} adres" },
+  "{1} addresses": {
+    "one": "{1} adresa",
+    "few": "{1} adresy",
+    "many": "{1} adresy",
+    "other": "{1} adres"
+  },
   "Atlas sends email to these addresses and to nobody else, whoever asks. Only you can change this list.": "Atlas posílá e-maily jen na tyto adresy a nikam jinam, ať o to žádá kdokoli. Tento seznam můžete měnit jen vy.",
   "Nobody yet, so nothing can be sent.": "Zatím nikdo, takže nic nelze odeslat.",
   "No drafts. Write an email above, or ask a brain on \"Try it\", with tools on: \"Answer the last email from Nick.\"": "Žádné koncepty. Napište e-mail výše, nebo na obrazovce „Vyzkoušet“ se zapnutými nástroji požádejte mozek: „Odpověz na poslední e-mail od Nicka.“",
@@ -1475,13 +1600,33 @@
   "until you put it back": "dokud ji nevrátíte",
   "ending now": "právě končí",
   "1 second left": "zbývá 1 sekunda",
-  "{1} seconds left": { "one": "zbývá {1} sekunda", "few": "zbývají {1} sekundy", "many": "zbývá {1} sekundy", "other": "zbývá {1} sekund" },
+  "{1} seconds left": {
+    "one": "zbývá {1} sekunda",
+    "few": "zbývají {1} sekundy",
+    "many": "zbývá {1} sekundy",
+    "other": "zbývá {1} sekund"
+  },
   "1 minute left": "zbývá 1 minuta",
-  "{1} minutes left": { "one": "zbývá {1} minuta", "few": "zbývají {1} minuty", "many": "zbývá {1} minuty", "other": "zbývá {1} minut" },
+  "{1} minutes left": {
+    "one": "zbývá {1} minuta",
+    "few": "zbývají {1} minuty",
+    "many": "zbývá {1} minuty",
+    "other": "zbývá {1} minut"
+  },
   "1 hour {1} min left": "zbývá 1 hodina {1} min",
   "1 hour left": "zbývá 1 hodina",
-  "{1} hours {2} min left": { "one": "zbývá {1} hodina {2} min", "few": "zbývají {1} hodiny {2} min", "many": "zbývá {1} hodiny {2} min", "other": "zbývá {1} hodin {2} min" },
-  "{1} hours left": { "one": "zbývá {1} hodina", "few": "zbývají {1} hodiny", "many": "zbývá {1} hodiny", "other": "zbývá {1} hodin" },
+  "{1} hours {2} min left": {
+    "one": "zbývá {1} hodina {2} min",
+    "few": "zbývají {1} hodiny {2} min",
+    "many": "zbývá {1} hodiny {2} min",
+    "other": "zbývá {1} hodin {2} min"
+  },
+  "{1} hours left": {
+    "one": "zbývá {1} hodina",
+    "few": "zbývají {1} hodiny",
+    "many": "zbývá {1} hodiny",
+    "other": "zbývá {1} hodin"
+  },
   "Back on: {1}.": "Znovu zapnuto: {1}.",
   "Every safeguard is back on.": "Všechny pojistky jsou znovu zapnuté.",
   "For how long?": "Na jak dlouho?",
@@ -1502,7 +1647,12 @@
   "Hide the list": "Skrýt seznam",
   "Show each": "Ukázat jednotlivě",
   "Off for now:": "Teď vypnuto:",
-  "{1} safeguards": { "one": "{1} pojistka", "few": "{1} pojistky", "many": "{1} pojistky", "other": "{1} pojistek" },
+  "{1} safeguards": {
+    "one": "{1} pojistka",
+    "few": "{1} pojistky",
+    "many": "{1} pojistky",
+    "other": "{1} pojistek"
+  },
   "Put back: {1}": "Vrátit: {1}",
   "Show more": "Ukázat víc",
   "Atlas asks you first": "Atlas se nejdřív zeptá",
@@ -1657,7 +1807,12 @@
   "Lights, plugs, heating and sensors in your home, by a button or a word to Atlas. It works through the Home Assistant app, a free program that connects the devices of a home (": "Světla, zásuvky, topení a čidla ve vaší domácnosti, tlačítkem nebo slovem pro Atlas. Funguje to přes aplikaci Home Assistant, bezplatný program, který propojuje zařízení v domácnosti (",
   "Atlas may use {1} of {2}": "Atlas smí používat {1} z {2}",
   "{1} device": "{1} zařízení",
-  "{1} devices": { "one": "{1} zařízení", "few": "{1} zařízení", "many": "{1} zařízení", "other": "{1} zařízení" },
+  "{1} devices": {
+    "one": "{1} zařízení",
+    "few": "{1} zařízení",
+    "many": "{1} zařízení",
+    "other": "{1} zařízení"
+  },
   "No room": "Bez místnosti",
   "Devices": "Zařízení",
   "Atlas sees no device yet. Choose some below.": "Atlas zatím nevidí žádné zařízení. Níže nějaká vyberte.",
@@ -1834,8 +1989,18 @@
   "Every trade happens at the last price paid. When the market is closed, that is the last one of the day.": "Každý obchod proběhne za poslední zaplacenou cenu. Když je burza zavřená, je to poslední cena toho dne.",
   "What you hold": "Co držíte",
   "Put {1} in the form": "Vložit {1} do formuláře",
-  "{1} shares, no price right now": { "one": "{1} akcie, teď bez ceny", "few": "{1} akcie, teď bez ceny", "many": "{1} akcie, teď bez ceny", "other": "{1} akcií, teď bez ceny" },
-  "{1} shares at {2}": { "one": "{1} akcie po {2}", "few": "{1} akcie po {2}", "many": "{1} akcie po {2}", "other": "{1} akcií po {2}" },
+  "{1} shares, no price right now": {
+    "one": "{1} akcie, teď bez ceny",
+    "few": "{1} akcie, teď bez ceny",
+    "many": "{1} akcie, teď bez ceny",
+    "other": "{1} akcií, teď bez ceny"
+  },
+  "{1} shares at {2}": {
+    "one": "{1} akcie po {2}",
+    "few": "{1} akcie po {2}",
+    "many": "{1} akcie po {2}",
+    "other": "{1} akcií po {2}"
+  },
   "Sell all": "Prodat vše",
   "Sell all your {1}?": "Prodat všechny vaše akcie {1}?",
   "It is sold at the last price, for pretend money.": "Prodají se za poslední cenu, za hrané peníze.",
@@ -1894,7 +2059,12 @@
   "Teach Atlas a job once, in your own words. Then run it by its name, or at set times. The result comes in the Home chat.": "Naučte Atlas úkol jednou, vlastními slovy. Potom ho spouštějte jménem nebo v nastavený čas. Výsledek přijde do chatu na obrazovce Domů.",
   "No routines yet. Write one, or add a ready-made one and change it.": "Zatím žádné rutiny. Napište vlastní, nebo přidejte hotovou a upravte ji.",
   "{1} example": "{1} příklad",
-  "{1} examples": { "one": "{1} příklad", "few": "{1} příklady", "many": "{1} příkladu", "other": "{1} příkladů" },
+  "{1} examples": {
+    "one": "{1} příklad",
+    "few": "{1} příklady",
+    "many": "{1} příkladu",
+    "other": "{1} příkladů"
+  },
   "Added: {1}. Change it as you like.": "Přidáno: {1}. Upravte si ji, jak chcete.",
   "Only me": "Jen já",
   "Everyone I know": "Všichni, které znám",
@@ -2076,7 +2246,12 @@
   "Your voice is written down by a model on this PC. The sound is not saved and not sent anywhere. A spoken yes never answers a question Atlas asks you: use the buttons for that.": "Váš hlas zapisuje model na tomto počítači. Zvuk se neukládá a nikam se neposílá. Vyslovené ano nikdy neodpoví na otázku, kterou vám Atlas položí: k tomu použijte tlačítka.",
   "Talk to Atlas with a microphone, here and in the Workspace, and hear the answers of your assistant.": "Mluvte s Atlasem přes mikrofon, tady i v pracovním prostoru, a poslouchejte odpovědi svého asistenta.",
   "{1}, for {2}": "{1}, pro {2}",
-  "And {1} more. They are on the Home screen, under Searches.": { "one": "A ještě {1}. Najdete je na obrazovce Domů v části Vyhledávání.", "few": "A ještě {1}. Najdete je na obrazovce Domů v části Vyhledávání.", "many": "A ještě {1}. Najdete je na obrazovce Domů v části Vyhledávání.", "other": "A ještě {1}. Najdete je na obrazovce Domů v části Vyhledávání." },
+  "And {1} more. They are on the Home screen, under Searches.": {
+    "one": "A ještě {1}. Najdete je na obrazovce Domů v části Vyhledávání.",
+    "few": "A ještě {1}. Najdete je na obrazovce Domů v části Vyhledávání.",
+    "many": "A ještě {1}. Najdete je na obrazovce Domů v části Vyhledávání.",
+    "other": "A ještě {1}. Najdete je na obrazovce Domů v části Vyhledávání."
+  },
   "See it on the Home screen, under Searches.": "Najdete to na obrazovce Domů v části Vyhledávání.",
   "January": "Leden",
   "February": "Únor",
@@ -2113,7 +2288,12 @@
   "This file is too big. I read PDFs of up to 25 MB.": "Tento soubor je příliš velký. Čtu PDF do 25 MB.",
   "What goes with your message": "Co se pošle s vaší zprávou",
   "{1} page": "{1} stránka",
-  "{1} pages": { "one": "{1} stránka", "few": "{1} stránky", "many": "{1} stránky", "other": "{1} stránek" },
+  "{1} pages": {
+    "one": "{1} stránka",
+    "few": "{1} stránky",
+    "many": "{1} stránky",
+    "other": "{1} stránek"
+  },
   "Take this off": "Odebrat to",
   "Take {1} off": "Odebrat {1}",
   "Only the name of this file was kept.": "Zachoval se jen název tohoto souboru.",
@@ -2143,7 +2323,12 @@
   "On your phone": "V telefonu",
   "Atlas is in {1}. Everything here works there too, with the same words. Send .help for the list.": "Atlas je tady: {1}. Všechno odtud funguje i tam, stejnými slovy. Seznam získáte zprávou .help.",
   "{1} chat room": "{1} chatovací místnost",
-  "{1} chat rooms": { "one": "{1} chatovací místnost", "few": "{1} chatovací místnosti", "many": "{1} chatovací místnosti", "other": "{1} chatovacích místností" },
+  "{1} chat rooms": {
+    "one": "{1} chatovací místnost",
+    "few": "{1} chatovací místnosti",
+    "many": "{1} chatovací místnosti",
+    "other": "{1} chatovacích místností"
+  },
   "Chat is on. Invite Atlas to a room in your chat app, and everything here works there too.": "Chat je zapnutý. Pozvěte Atlas do místnosti ve své chatovací aplikaci a všechno tady bude fungovat i tam.",
   "The same assistant can answer in a chat app on your phone. It needs an account of its own there, once.": "Stejný asistent může odpovídat v chatovací aplikaci v telefonu. Jednou tam potřebuje vlastní účet.",
   "Set up chat": "Nastavit chat",
@@ -2187,7 +2372,12 @@
   "Nothing for {1}": "Pro {1} nic",
   "{1} for {2}": "{1} pro {2}",
   "{1} result": "{1} výsledek",
-  "{1} results": { "one": "{1} výsledek", "few": "{1} výsledky", "many": "{1} výsledku", "other": "{1} výsledků" },
+  "{1} results": {
+    "one": "{1} výsledek",
+    "few": "{1} výsledky",
+    "many": "{1} výsledku",
+    "other": "{1} výsledků"
+  },
   "Ready to open: {1}": "Připraveno k otevření: {1}",
   "Not everything worked. {1}": "Všechno se nepovedlo. {1}",
   "Atlas found nothing with a price it could check. Try fewer words, or a higher price.": "Atlas nenašel nic s cenou, kterou by mohl ověřit. Zkuste méně slov nebo vyšší cenu.",
@@ -2198,7 +2388,12 @@
   "Atlas watches that page.": "Atlas tuto stránku hlídá.",
   "{1} found.": "Nalezeno: {1}.",
   "{1} new thing": "{1} nová věc",
-  "{1} new things": { "one": "{1} nová věc", "few": "{1} nové věci", "many": "{1} nové věci", "other": "{1} nových věcí" },
+  "{1} new things": {
+    "one": "{1} nová věc",
+    "few": "{1} nové věci",
+    "many": "{1} nové věci",
+    "other": "{1} nových věcí"
+  },
   "Nothing new.": "Nic nového.",
   "looking now": "právě hledá",
   "last looked {1}": "naposledy hledáno {1}",
@@ -2251,7 +2446,12 @@
   "{1}: {2} on themselves": "{1}: {2} na sebe",
   "{1}: {2} on {3} to win": "{1}: {2}, vítěz: {3}",
   "{1} bet": "{1} sázka",
-  "{1} bets": { "one": "{1} sázka", "few": "{1} sázky", "many": "{1} sázky", "other": "{1} sázek" },
+  "{1} bets": {
+    "one": "{1} sázka",
+    "few": "{1} sázky",
+    "many": "{1} sázky",
+    "other": "{1} sázek"
+  },
   "Bet on this game": "Vsadit si na tuto hru",
   "Who wins?": "Kdo vyhraje?",
   "How many Atlas Bucks?": "Kolik Atlas Bucks?",
@@ -2263,7 +2463,12 @@
   "One choice on each line, up to 10.": "Na každý řádek jedna možnost, nejvýše 10.",
   "Start the poll": "Spustit anketu",
   "{1} vote": "{1} hlas",
-  "{1} votes": { "one": "{1} hlas", "few": "{1} hlasy", "many": "{1} hlasu", "other": "{1} hlasů" },
+  "{1} votes": {
+    "one": "{1} hlas",
+    "few": "{1} hlasy",
+    "many": "{1} hlasu",
+    "other": "{1} hlasů"
+  },
   "Who is voting?": "Kdo hlasuje?",
   "End the poll": "Ukončit anketu",
   "Who is answering?": "Kdo odpovídá?",
@@ -2331,7 +2536,12 @@
   "{1} can be found for {2}. Waiting for the other PC...": "{1} lze najít ještě {2}. Čeká se na druhý počítač...",
   "The time is up, so this PC can no longer be found. Press \"Refresh\" when the other PC is ready.": "Čas vypršel, takže tento počítač už nejde najít. Až bude druhý počítač připravený, stiskněte „Obnovit“.",
   "{1} more minute": "ještě {1} minuta",
-  "{1} more minutes": { "one": "ještě {1} minuta", "few": "ještě {1} minuty", "many": "ještě {1} minuty", "other": "ještě {1} minut" },
+  "{1} more minutes": {
+    "one": "ještě {1} minuta",
+    "few": "ještě {1} minuty",
+    "many": "ještě {1} minuty",
+    "other": "ještě {1} minut"
+  },
   "The address of the other PC": "Adresa druhého počítače",
   "Ask this PC": "Požádat tento počítač",
   "They do not find each other?": "Nemůžou se najít?",
@@ -2430,9 +2640,19 @@
   "Only this PC": "Jen tento počítač",
   "{1} in your mesh": "Ve vašem meshi: {1}",
   "{1} PC": "{1} počítač",
-  "{1} PCs": { "one": "{1} počítač", "few": "{1} počítače", "many": "{1} počítače", "other": "{1} počítačů" },
+  "{1} PCs": {
+    "one": "{1} počítač",
+    "few": "{1} počítače",
+    "many": "{1} počítače",
+    "other": "{1} počítačů"
+  },
   "{1} of {2} other answering": "odpovídá {1} z {2} dalších",
-  "{1} of {2} others answering": { "one": "odpovídá {1} z {2} dalších", "few": "odpovídají {1} z {2} dalších", "many": "odpovídá {1} z {2} dalších", "other": "odpovídá {1} z {2} dalších" },
+  "{1} of {2} others answering": {
+    "one": "odpovídá {1} z {2} dalších",
+    "few": "odpovídají {1} z {2} dalších",
+    "many": "odpovídá {1} z {2} dalších",
+    "other": "odpovídá {1} z {2} dalších"
+  },
   "nothing running": "nic neběží",
   "nothing waiting": "nic nečeká",
   "Sharing work is off, so the other PCs are not asked for anything.": "Sdílení práce je vypnuté, takže se ostatních počítačů na nic nežádá.",
@@ -2540,7 +2760,12 @@
   "No model does this kind of task yet.": "Zatím žádný model tento druh úlohy nedělá.",
   "give {1} {2}": "hodnocení pro {1}: {2}",
   "{1} star": "{1} hvězdička",
-  "{1} stars": { "one": "{1} hvězdička", "few": "{1} hvězdičky", "many": "{1} hvězdičky", "other": "{1} hvězdiček" },
+  "{1} stars": {
+    "one": "{1} hvězdička",
+    "few": "{1} hvězdičky",
+    "many": "{1} hvězdičky",
+    "other": "{1} hvězdiček"
+  },
   "clear the stars of {1}": "smazat hvězdičky pro {1}",
   "Saved: {1} for {2}.": "Uloženo: {1} pro {2}.",
   "Saved: your stars for {1} are cleared.": "Uloženo: vaše hvězdičky pro {1} jsou smazané.",
@@ -2612,7 +2837,12 @@
   "Memory: {1}, {2} free now": "Paměť: {1}, teď volných {2}",
   "Processor: {1}": "Procesor: {1}",
   "{1} core": "{1} jádro",
-  "{1} cores": { "one": "{1} jádro", "few": "{1} jádra", "many": "{1} jádra", "other": "{1} jader" },
+  "{1} cores": {
+    "one": "{1} jádro",
+    "few": "{1} jádra",
+    "many": "{1} jádra",
+    "other": "{1} jader"
+  },
   "Free disk space: {1}": "Volné místo na disku: {1}",
   "Other programs are using much of your graphics card right now. You can still download models. They start when there is room on the card again.": "Jiné programy teď využívají velkou část vaší grafické karty. Modely můžete stahovat i tak. Spustí se, až bude na kartě zase místo.",
   "Saved: {1}. The advice below has been worked out again.": "Uloženo: {1}. Rada níže byla spočítána znovu.",
@@ -2634,7 +2864,12 @@
   "See it on Hugging Face": "Zobrazit na Hugging Face",
   "All {1} of this model": "Všechny soubory tohoto modelu ({1})",
   "{1} file": "{1} soubor",
-  "{1} files": { "one": "{1} soubor", "few": "{1} soubory", "many": "{1} souboru", "other": "{1} souborů" },
+  "{1} files": {
+    "one": "{1} soubor",
+    "few": "{1} soubory",
+    "many": "{1} souboru",
+    "other": "{1} souborů"
+  },
   "Show": "Ukázat",
   "Suggested": "Doporučeno",
   "Needs {1}, {2}% on the graphics card.": "Potřebuje {1}, z toho {2} % na grafické kartě.",
@@ -2645,9 +2880,19 @@
   "Show it": "Ukázat",
   "Show them": "Ukázat je",
   "1 model matches, but it is too big for this computer as it is set now.": "Odpovídá 1 model, ale pro tento počítač je při současném nastavení moc velký.",
-  "{1} models match, but they are too big for this computer as it is set now.": { "one": "Odpovídá {1} model, ale pro tento počítač je při současném nastavení moc velký.", "few": "Odpovídají {1} modely, ale pro tento počítač jsou při současném nastavení moc velké.", "many": "Odpovídá {1} modelu, ale pro tento počítač jsou při současném nastavení moc velké.", "other": "Odpovídá {1} modelů, ale pro tento počítač jsou při současném nastavení moc velké." },
+  "{1} models match, but they are too big for this computer as it is set now.": {
+    "one": "Odpovídá {1} model, ale pro tento počítač je při současném nastavení moc velký.",
+    "few": "Odpovídají {1} modely, ale pro tento počítač jsou při současném nastavení moc velké.",
+    "many": "Odpovídá {1} modelu, ale pro tento počítač jsou při současném nastavení moc velké.",
+    "other": "Odpovídá {1} modelů, ale pro tento počítač jsou při současném nastavení moc velké."
+  },
   "1 model matches, but the choices above hide it.": "Odpovídá 1 model, ale volby výše ho skrývají.",
-  "{1} models match, but the choices above hide them.": { "one": "Odpovídá {1} model, ale volby výše ho skrývají.", "few": "Odpovídají {1} modely, ale volby výše je skrývají.", "many": "Odpovídá {1} modelu, ale volby výše je skrývají.", "other": "Odpovídá {1} modelů, ale volby výše je skrývají." },
+  "{1} models match, but the choices above hide them.": {
+    "one": "Odpovídá {1} model, ale volby výše ho skrývají.",
+    "few": "Odpovídají {1} modely, ale volby výše je skrývají.",
+    "many": "Odpovídá {1} modelu, ale volby výše je skrývají.",
+    "other": "Odpovídá {1} modelů, ale volby výše je skrývají."
+  },
   "No model in the list has that name. Check the spelling, or clear the search box.": "Žádný model v seznamu se tak nejmenuje. Zkontrolujte překlepy nebo vymažte pole pro hledání.",
   "No model here runs on your PCs together right now.": "Žádný model tady teď neběží na vašich počítačích dohromady.",
   "No model here runs on this computer as it is set now.": "Žádný model odsud na tomto počítači s tímto nastavením neběží.",
@@ -2882,11 +3127,26 @@
   "How long should pictures and videos be kept?": "Jak dlouho se mají obrázky a videa uchovávat?",
   "They are saved on this PC. Older ones are deleted by themselves.": "Ukládají se na tomto počítači. Starší se samy mažou.",
   "1 day": "1 den",
-  "{1} days": { "one": "{1} den", "few": "{1} dny", "many": "{1} dne", "other": "{1} dní" },
+  "{1} days": {
+    "one": "{1} den",
+    "few": "{1} dny",
+    "many": "{1} dne",
+    "other": "{1} dní"
+  },
   "Keep pictures and videos for 1 day only?": "Uchovávat obrázky a videa jen 1 den?",
-  "Keep pictures and videos for {1} days only?": { "one": "Uchovávat obrázky a videa jen {1} den?", "few": "Uchovávat obrázky a videa jen {1} dny?", "many": "Uchovávat obrázky a videa jen {1} dne?", "other": "Uchovávat obrázky a videa jen {1} dní?" },
+  "Keep pictures and videos for {1} days only?": {
+    "one": "Uchovávat obrázky a videa jen {1} den?",
+    "few": "Uchovávat obrázky a videa jen {1} dny?",
+    "many": "Uchovávat obrázky a videa jen {1} dne?",
+    "other": "Uchovávat obrázky a videa jen {1} dní?"
+  },
   "Saved pictures and videos older than 1 day will be deleted.": "Uložené obrázky a videa starší než 1 den se smažou.",
-  "Saved pictures and videos older than {1} days will be deleted.": { "one": "Uložené obrázky a videa starší než {1} den se smažou.", "few": "Uložené obrázky a videa starší než {1} dny se smažou.", "many": "Uložené obrázky a videa starší než {1} dne se smažou.", "other": "Uložené obrázky a videa starší než {1} dní se smažou." },
+  "Saved pictures and videos older than {1} days will be deleted.": {
+    "one": "Uložené obrázky a videa starší než {1} den se smažou.",
+    "few": "Uložené obrázky a videa starší než {1} dny se smažou.",
+    "many": "Uložené obrázky a videa starší než {1} dne se smažou.",
+    "other": "Uložené obrázky a videa starší než {1} dní se smažou."
+  },
   "Yes, keep them for less time": "Ano, uchovávat kratší dobu",
   "Atlas warns you, or pauses the models, when this PC gets too hot.": "Když se tento počítač příliš zahřeje, Atlas vás varuje nebo modely pozastaví.",
   "Show a message when Atlas is not in front?": "Ukázat zprávu, když Atlas není v popředí?",
@@ -2960,7 +3220,12 @@
   "Turn {1} on first, so that Atlas hears the code.": "Nejdřív zapněte {1}, aby Atlas kód slyšel.",
   "Atlas knows {1} there. What works in each one is set below, under \"Rooms and voice\".": "Atlas tam zná {1}. Co v každém funguje, se nastavuje níže v části „Místnosti a hlas“.",
   "{1} chat": "{1} chat",
-  "{1} chats": { "one": "{1} chat", "few": "{1} chaty", "many": "{1} chatu", "other": "{1} chatů" },
+  "{1} chats": {
+    "one": "{1} chat",
+    "few": "{1} chaty",
+    "many": "{1} chatu",
+    "other": "{1} chatů"
+  },
   "Disconnect {1}": "Odpojit: {1}",
   "Disconnect {1}?": "Odpojit: {1}?",
   "Atlas then no longer answers them on {1}.": "Atlas jim pak už přes {1} neodpoví.",
@@ -2980,7 +3245,12 @@
   "Saved: Matrix is on. Atlas is signing in.": "Uloženo: Matrix je zapnutý. Atlas se přihlašuje.",
   "Saved: Matrix is off. Atlas has left the chat server.": "Uloženo: Matrix je vypnutý. Atlas opustil chatovací server.",
   "{1} room": "{1} místnost",
-  "{1} rooms": { "one": "{1} místnost", "few": "{1} místnosti", "many": "{1} místnosti", "other": "{1} místností" },
+  "{1} rooms": {
+    "one": "{1} místnost",
+    "few": "{1} místnosti",
+    "many": "{1} místnosti",
+    "other": "{1} místností"
+  },
   "Messages in encrypted rooms are encrypted end to end": "Zprávy v šifrovaných místnostech jsou šifrované mezi koncovými body",
   "Encryption is not set up": "Šifrování není nastavené",
   "Talk to Atlas from Matrix?": "Mluvit s Atlasem z Matrixu?",
@@ -3007,7 +3277,12 @@
   "Someone in a chat can still ask for another brain they are allowed to use.": "Kdo je v chatu, může si pořád říct o jiný mozek, který smí používat.",
   "Atlas answers in {1} only. Switch to Detailed to change them.": "Atlas odpovídá jen v {1}. Změnit je můžete po přepnutí na Podrobný pohled.",
   "{1} chosen room": "{1} vybrané místnosti",
-  "{1} chosen rooms": { "one": "{1} vybrané místnosti", "few": "{1} vybraných místnostech", "many": "{1} vybraných místnostech", "other": "{1} vybraných místnostech" },
+  "{1} chosen rooms": {
+    "one": "{1} vybrané místnosti",
+    "few": "{1} vybraných místnostech",
+    "many": "{1} vybraných místnostech",
+    "other": "{1} vybraných místnostech"
+  },
   "Atlas answers in any room it was invited to by someone it knows.": "Atlas odpovídá v každé místnosti, do které ho pozval někdo, koho zná.",
   "Matrix rooms Atlas may answer in": "Místnosti Matrixu, ve kterých smí Atlas odpovídat",
   "One room id on each line. Leave it empty to answer in every room Atlas was invited to by someone it knows. Your chat app shows a room's id in the room settings, under Advanced.": "Jedno ID místnosti na každý řádek. Nechte prázdné, aby Atlas odpovídal ve všech místnostech, do kterých ho pozval někdo, koho zná. ID místnosti ukazuje vaše chatovací aplikace v nastavení místnosti v části Pokročilé.",
@@ -3258,8 +3533,18 @@
   "Connect their chat account, so that {1} can write to Atlas from a chat app. Set it up first under \"Chat apps\".": "Připojte chatový účet tohoto člověka, aby {1} mohl(a) psát Atlasu z aplikace pro chat. Nejdřív to nastavte v části „Aplikace pro chat“.",
   "Chat accounts:": "Chatové účty:",
   "{1} connected. The Detailed view shows them.": "Připojeno: {1}. Ukáže je zobrazení „Podrobný“.",
-  "{1} chat account": { "one": "{1} chatový účet", "few": "{1} chatové účty", "many": "{1} chatového účtu", "other": "{1} chatových účtů" },
-  "{1} chat accounts": { "one": "{1} chatový účet", "few": "{1} chatové účty", "many": "{1} chatového účtu", "other": "{1} chatových účtů" },
+  "{1} chat account": {
+    "one": "{1} chatový účet",
+    "few": "{1} chatové účty",
+    "many": "{1} chatového účtu",
+    "other": "{1} chatových účtů"
+  },
+  "{1} chat accounts": {
+    "one": "{1} chatový účet",
+    "few": "{1} chatové účty",
+    "many": "{1} chatového účtu",
+    "other": "{1} chatových účtů"
+  },
   "You, the owner": "Vy, vlastník",
   "Paused by you": "Pozastaveno vámi",
   "Nobody else yet. Make an invitation, and the person appears here when they have used it.": "Zatím nikdo další. Vytvořte pozvánku a ten člověk se tu objeví, až ji použije.",
@@ -3295,7 +3580,12 @@
   "People you invite can ask questions, make pictures and download files a model writes for them. They cannot see or change files on this PC, and they never see your settings, your work, or each other.": "Lidé, které zvete, mohou klást otázky, vytvářet obrázky a stahovat soubory, které pro ně napíše model. Nevidí ani nemění soubory na tomto počítači a nikdy nevidí vaše nastavení, vaši práci ani sebe navzájem.",
   "Any brain on this PC": "Kterýkoli mozek na tomto počítači",
   "{1} chosen brain": "{1} vybraný mozek",
-  "{1} chosen brains": { "one": "{1} vybraný mozek", "few": "{1} vybrané mozky", "many": "{1} vybraného mozku", "other": "{1} vybraných mozků" },
+  "{1} chosen brains": {
+    "one": "{1} vybraný mozek",
+    "few": "{1} vybrané mozky",
+    "many": "{1} vybraného mozku",
+    "other": "{1} vybraných mozků"
+  },
   "No brain yet": "Zatím žádný mozek",
   "{1}. Up to {2} a day. May make pictures.": "{1}. Nejvýše {2} denně. Smí vytvářet obrázky.",
   "{1}. Up to {2} a day. No pictures.": "{1}. Nejvýše {2} denně. Bez obrázků.",
@@ -3332,7 +3622,12 @@
   "The group was deleted.": "Skupina byla smazána.",
   "a brain that was removed": "mozek, který byl odebrán",
   "{1} person": "{1} člověk",
-  "{1} people": { "one": "{1} člověk", "few": "{1} lidé", "many": "{1} člověka", "other": "{1} lidí" },
+  "{1} people": {
+    "one": "{1} člověk",
+    "few": "{1} lidé",
+    "many": "{1} člověka",
+    "other": "{1} lidí"
+  },
   "nobody yet": "zatím nikdo",
   "Brains: {1}. Priority {2} of 8.": "Mozky: {1}. Přednost {2} z 8.",
   "Priority {1} of 8.": "Přednost {1} z 8.",
@@ -3513,7 +3808,12 @@
   ", done": ", hotovo",
   "Untitled": "Bez názvu",
   "{1} try": "{1} pokus",
-  "{1} tries": { "one": "{1} pokus", "few": "{1} pokusy", "many": "{1} pokusu", "other": "{1} pokusů" },
+  "{1} tries": {
+    "one": "{1} pokus",
+    "few": "{1} pokusy",
+    "many": "{1} pokusu",
+    "other": "{1} pokusů"
+  },
   "No proof has these words in its name.": "Žádná úloha Proof nemá tato slova v názvu.",
   "Nothing yet. What you ask for is listed here.": "Zatím nic. Co zadáte, se vypíše tady.",
   "For example: a page where I type two dates and it tells me how many days are between them": "Například: stránka, kde napíšu dvě data a ona mi řekne, kolik je mezi nimi dní",
@@ -3603,7 +3903,12 @@
   "{1} stay secret until the end. Locked {2}, before the first try. A change would change the fingerprint.": "Tajné až do konce: {1}. Uzamčeno {2}, před prvním pokusem. Změna by změnila otisk.",
   "Locked {1}, before the first try. A change would change the fingerprint.": "Uzamčeno {1}, před prvním pokusem. Změna by změnila otisk.",
   "{1} check": "{1} kontrola",
-  "{1} checks": { "one": "{1} kontrola", "few": "{1} kontroly", "many": "{1} kontroly", "other": "{1} kontrol" },
+  "{1} checks": {
+    "one": "{1} kontrola",
+    "few": "{1} kontroly",
+    "many": "{1} kontroly",
+    "other": "{1} kontrol"
+  },
   "It is locked before the first try, so nobody can change it afterwards.": "Uzamkne se před prvním pokusem, takže ji potom nikdo nemůže změnit.",
   "Fingerprint": "Otisk",
   "Checks the worker is shown": "Kontroly, které pracovník vidí",
@@ -3674,7 +3979,12 @@
   "No try was finished.": "Žádný pokus se nedokončil.",
   "{1} made and none passed everything.": "Vytvořeno: {1}, ale vším neprošel žádný.",
   "{1} try was": "{1} pokus byl",
-  "{1} tries were": { "one": "{1} pokus byl", "few": "{1} pokusy byly", "many": "{1} pokusu bylo", "other": "{1} pokusů bylo" },
+  "{1} tries were": {
+    "one": "{1} pokus byl",
+    "few": "{1} pokusy byly",
+    "many": "{1} pokusu bylo",
+    "other": "{1} pokusů bylo"
+  },
   "Atlas made {1}. Nothing here has passed the exam, so there is no proof card.": "Atlas vytvořil: {1}. Nic z toho neprošlo zkouškou, takže není žádný list Proof.",
   "Keep trying": "Zkoušet dál",
   "It did not pass, so expect something to be wrong with it.": "Neprošel, takže počítejte s tím, že na něm něco nebude v pořádku.",
@@ -3825,7 +4135,12 @@
   "Atlas answers this": "Atlas na to odpovídá",
   "From {1}": "Od: {1}",
   "{1} reminder": "{1} připomínka",
-  "{1} reminders": { "one": "{1} připomínka", "few": "{1} připomínky", "many": "{1} připomínky", "other": "{1} připomínek" },
+  "{1} reminders": {
+    "one": "{1} připomínka",
+    "few": "{1} připomínky",
+    "many": "{1} připomínky",
+    "other": "{1} připomínek"
+  },
   "Nothing is waiting. Add a reminder with the form, or ask a brain to set one with \"Let Atlas use tools\" switched on.": "Nic nečeká. Přidejte připomínku ve formuláři nebo o ni požádejte mozek se zapnutou volbou „Dovolit Atlasu používat nástroje“.",
   "Kept until you delete them.": "Uchovávají se, dokud je nesmažete.",
   "Delivered lately": "Nedávno doručené",
@@ -3865,7 +4180,12 @@
   "What Atlas keeps on this PC, and how to delete it.": "Co Atlas uchovává na tomto počítači a jak to smazat.",
   "Atlas is not answering, so the Safety picture could not be read.": "Atlas neodpovídá, takže přehled Bezpečnosti nešlo načíst.",
   "1 safeguard is off for now": "1 pojistka je teď vypnutá",
-  "{1} safeguards are off for now": { "one": "{1} pojistka je teď vypnutá", "few": "{1} pojistky jsou teď vypnuté", "many": "{1} pojistky je teď vypnuto", "other": "{1} pojistek je teď vypnuto" },
+  "{1} safeguards are off for now": {
+    "one": "{1} pojistka je teď vypnutá",
+    "few": "{1} pojistky jsou teď vypnuté",
+    "many": "{1} pojistky je teď vypnuto",
+    "other": "{1} pojistek je teď vypnuto"
+  },
   "You turned off: {1}. Everything else is good.": "Vypnuli jste: {1}. Všechno ostatní je v pořádku.",
   "Sharing is on: people you invited can reach Atlas, and Atlas answers in your chat rooms.": "Sdílení je zapnuté: pozvaní lidé se dostanou k Atlasu a Atlas odpovídá ve vašich chatovacích místnostech.",
   "Sharing is on: people you invited can reach Atlas.": "Sdílení je zapnuté: pozvaní lidé se dostanou k Atlasu.",
@@ -3875,7 +4195,12 @@
   "Every check is good. There is nothing you need to do.": "Všechny kontroly jsou v pořádku. Nemusíte nic dělat.",
   "Atlas is protected": "Atlas je chráněný",
   "1 thing needs your attention": "1 věc vyžaduje vaši pozornost",
-  "{1} things need your attention": { "one": "{1} věc vyžaduje vaši pozornost", "few": "{1} věci vyžadují vaši pozornost", "many": "{1} věci vyžaduje vaši pozornost", "other": "{1} věcí vyžaduje vaši pozornost" },
+  "{1} things need your attention": {
+    "one": "{1} věc vyžaduje vaši pozornost",
+    "few": "{1} věci vyžadují vaši pozornost",
+    "many": "{1} věci vyžaduje vaši pozornost",
+    "other": "{1} věcí vyžaduje vaši pozornost"
+  },
   "They are marked in the list below.": "Jsou vyznačené v seznamu níže.",
   "{1} and {2}": "{1} a {2}",
   "model downloads": "stahování modelů",
@@ -3955,12 +4280,27 @@
   "Atlas can also run as a background service under its own account, from the moment the computer starts. The guide is the document \"Starting Atlas by itself\" (docs/STARTUP.md) that comes with Atlas.": "Atlas může také běžet jako služba na pozadí pod vlastním účtem, hned od spuštění počítače. Návod je v dokumentu „Starting Atlas by itself“ (docs/STARTUP.md), který je součástí Atlasu.",
   "This cannot be changed here.": "Toto se tady změnit nedá.",
   "Saved: pictures and videos are kept for 1 day.": "Uloženo: obrázky a videa se uchovávají 1 den.",
-  "Saved: pictures and videos are kept for {1} days.": { "one": "Uloženo: obrázky a videa se uchovávají {1} den.", "few": "Uloženo: obrázky a videa se uchovávají {1} dny.", "many": "Uloženo: obrázky a videa se uchovávají {1} dne.", "other": "Uloženo: obrázky a videa se uchovávají {1} dní." },
+  "Saved: pictures and videos are kept for {1} days.": {
+    "one": "Uloženo: obrázky a videa se uchovávají {1} den.",
+    "few": "Uloženo: obrázky a videa se uchovávají {1} dny.",
+    "many": "Uloženo: obrázky a videa se uchovávají {1} dne.",
+    "other": "Uloženo: obrázky a videa se uchovávají {1} dní."
+  },
   "Should Atlas keep your conversations?": "Má si Atlas uchovávat vaše rozhovory?",
   "Those of Try it, Home and the Workspace, on this PC only. What you attach is not kept, and keys, passwords and the like are blacked out. {1} now. Beyond 2,000 the oldest go first.": "Ty z obrazovek Vyzkoušet, Domů a Pracovní prostor, jen na tomto počítači. Co přiložíte, se neuchovává a klíče, hesla a podobné údaje se začerní. Teď: {1}. Nad 2 000 odcházejí nejstarší jako první.",
   "Those of Try it, Home and the Workspace, on this PC only. What you attach is not kept, and keys, passwords and the like are blacked out.": "Ty z obrazovek Vyzkoušet, Domů a Pracovní prostor, jen na tomto počítači. Co přiložíte, se neuchovává a klíče, hesla a podobné údaje se začerní.",
-  "{1} conversation": { "one": "{1} rozhovor", "few": "{1} rozhovory", "many": "{1} rozhovoru", "other": "{1} rozhovorů" },
-  "{1} conversations": { "one": "{1} rozhovor", "few": "{1} rozhovory", "many": "{1} rozhovoru", "other": "{1} rozhovorů" },
+  "{1} conversation": {
+    "one": "{1} rozhovor",
+    "few": "{1} rozhovory",
+    "many": "{1} rozhovoru",
+    "other": "{1} rozhovorů"
+  },
+  "{1} conversations": {
+    "one": "{1} rozhovor",
+    "few": "{1} rozhovory",
+    "many": "{1} rozhovoru",
+    "other": "{1} rozhovorů"
+  },
   "Yes, keep them": "Ano, uchovávat je",
   "May Atlas download models when you ask?": "Smí Atlas stahovat modely, když požádáte?",
   "Only when you press Download or Look for new models on the Models screen.": "Jen když na obrazovce Modely stisknete Stáhnout nebo Hledat nové modely.",
@@ -4002,7 +4342,12 @@
   "Delete all saved pictures and videos": "Smazat všechny uložené obrázky a videa",
   "{1} saved on this PC now.": "Teď je na tomto počítači uloženo: {1}.",
   "{1} picture or video": "{1} obrázek nebo video",
-  "{1} pictures and videos": { "one": "{1} obrázek a video", "few": "{1} obrázky a videa", "many": "{1} obrázku a videa", "other": "{1} obrázků a videí" },
+  "{1} pictures and videos": {
+    "one": "{1} obrázek a video",
+    "few": "{1} obrázky a videa",
+    "many": "{1} obrázku a videa",
+    "other": "{1} obrázků a videí"
+  },
   "No pictures or videos are saved now.": "Teď nejsou uložené žádné obrázky ani videa.",
   "Delete all saved pictures and videos?": "Smazat všechny uložené obrázky a videa?",
   "{1} will be deleted from this PC. This cannot be undone.": "Z tohoto počítače se smaže: {1}. Nelze to vrátit.",
@@ -4013,7 +4358,12 @@
   "Delete activity records": "Smazat záznamy o činnosti",
   "{1} of what was done and when, shown on the Activity screen.": "{1} o tom, co se kdy dělalo, zobrazené na obrazovce Činnost.",
   "{1} record": "{1} záznam",
-  "{1} records": { "one": "{1} záznam", "few": "{1} záznamy", "many": "{1} záznamu", "other": "{1} záznamů" },
+  "{1} records": {
+    "one": "{1} záznam",
+    "few": "{1} záznamy",
+    "many": "{1} záznamu",
+    "other": "{1} záznamů"
+  },
   "There are no activity records now.": "Teď tu nejsou žádné záznamy o činnosti.",
   "Delete activity records?": "Smazat záznamy o činnosti?",
   "Activity and Usage will not show them any more. This cannot be undone.": "Činnost a Využití je už nebudou ukazovat. Nelze to vrátit.",
@@ -4108,7 +4458,12 @@
   "Waiting...": "Čeká se...",
   "Adding...": "Přidává se...",
   "add the connector {1}": "přidat konektor {1}",
-  "add {1} connectors": { "one": "přidat {1} konektor", "few": "přidat {1} konektory", "many": "přidat {1} konektoru", "other": "přidat {1} konektorů" },
+  "add {1} connectors": {
+    "one": "přidat {1} konektor",
+    "few": "přidat {1} konektory",
+    "many": "přidat {1} konektoru",
+    "other": "přidat {1} konektorů"
+  },
   "Nothing more was added, because the PIN was not entered.": "Nic dalšího se nepřidalo, protože PIN nebyl zadán.",
   "One could not be added. The reason is on its row.": "Jeden se nepodařilo přidat. Důvod je na jeho řádku.",
   "{1} could not be added. The reasons are on their rows.": "Nepodařilo se přidat: {1}. Důvody jsou na jejich řádcích.",
@@ -4173,7 +4528,12 @@
   "You already have a brain: {1}.": "Už máte mozek: {1}.",
   "You already have {1}: {2}.": "Už máte {1}: {2}.",
   "{1} brain": "{1} mozek",
-  "{1} brains": { "one": "{1} mozek", "few": "{1} mozky", "many": "{1} mozku", "other": "{1} mozků" },
+  "{1} brains": {
+    "one": "{1} mozek",
+    "few": "{1} mozky",
+    "many": "{1} mozku",
+    "other": "{1} mozků"
+  },
   "Nothing more is needed here. Press Next.": "Tady už není nic potřeba. Stiskněte Další.",
   "Atlas needs a brain to think with.": "Atlas potřebuje mozek, kterým bude přemýšlet.",
   "A brain is an AI model. It is downloaded once, and from then on it runs on this computer.": "Mozek je model umělé inteligence. Stáhne se jednou a potom běží na tomto počítači.",
@@ -4294,8 +4654,18 @@
   "Atlas could not keep this conversation on your disk.": "Atlas nemohl tento rozhovor uložit na váš disk.",
   "Earlier conversations": "Dřívější rozhovory",
   "Search names and words": "Hledat názvy a slova",
-  "{1} question": { "one": "{1} otázka", "few": "{1} otázky", "many": "{1} otázky", "other": "{1} otázek" },
-  "{1} questions": { "one": "{1} otázka", "few": "{1} otázky", "many": "{1} otázky", "other": "{1} otázek" },
+  "{1} question": {
+    "one": "{1} otázka",
+    "few": "{1} otázky",
+    "many": "{1} otázky",
+    "other": "{1} otázek"
+  },
+  "{1} questions": {
+    "one": "{1} otázka",
+    "few": "{1} otázky",
+    "many": "{1} otázky",
+    "other": "{1} otázek"
+  },
   "Open now": "Teď otevřený",
   "This conversation is open again. Go on where you left off.": "Tento rozhovor je znovu otevřený. Pokračujte tam, kde jste skončili.",
   "Delete {1}": "Smazat: {1}",
@@ -4323,7 +4693,12 @@
   "Nothing is kept loaded": "Žádný model nezůstává načtený",
   "They fit together": "Vejdou se společně",
   "Too much for this card": "Na tuto kartu je to moc",
-  "Remembers about {1} words at a time": { "one": "Udrží v paměti asi {1} slovo najednou", "few": "Udrží v paměti asi {1} slova najednou", "many": "Udrží v paměti asi {1} slova najednou", "other": "Udrží v paměti asi {1} slov najednou" },
+  "Remembers about {1} words at a time": {
+    "one": "Udrží v paměti asi {1} slovo najednou",
+    "few": "Udrží v paměti asi {1} slova najednou",
+    "many": "Udrží v paměti asi {1} slova najednou",
+    "other": "Udrží v paměti asi {1} slov najednou"
+  },
   "change which models stay loaded": "změnit, které modely zůstávají načtené",
   "Saved. Atlas loads them one after the other.": "Uloženo. Atlas je načte jeden po druhém.",
   "Models you choose here stay on the graphics card side by side, so they start at once and can work at the same time. The more you choose, the less each keeps in mind.": "Modely, které tady vyberete, zůstávají na grafické kartě vedle sebe, takže začnou hned a mohou pracovat současně. Čím víc jich vyberete, tím méně každý z nich udrží v paměti.",
@@ -4372,10 +4747,20 @@
   "All off.": "Všechny vypnuté.",
   "{1} off": "vypnuto: {1}",
   "{1} tool": "{1} nástroj",
-  "{1} tools": { "one": "{1} nástroj", "few": "{1} nástroje", "many": "{1} nástroje", "other": "{1} nástrojů" },
+  "{1} tools": {
+    "one": "{1} nástroj",
+    "few": "{1} nástroje",
+    "many": "{1} nástroje",
+    "other": "{1} nástrojů"
+  },
   "{1} allowed without asking": "povoleno bez ptaní: {1}",
   "{1} asks you first": "nejdřív se zeptá: {1}",
-  "{1} ask you first": { "one": "nejdřív se zeptá: {1}", "few": "nejdřív se zeptají: {1}", "many": "nejdřív se zeptá: {1}", "other": "nejdřív se zeptá: {1}" },
+  "{1} ask you first": {
+    "one": "nejdřív se zeptá: {1}",
+    "few": "nejdřív se zeptají: {1}",
+    "many": "nejdřív se zeptá: {1}",
+    "other": "nejdřív se zeptá: {1}"
+  },
   "Tools that came with something you added.": "Nástroje, které přišly s něčím, co jste přidali.",
   "{1} tools on or off": "{1}: zapnout nebo vypnout nástroje",
   "Tools are switched off above, so nothing below is used. Your choices are kept for when you switch tools on again.": "Nástroje jsou výše vypnuté, takže se nic níže nepoužívá. Vaše volby se uchovají, než nástroje znovu zapnete.",
@@ -4467,7 +4852,12 @@
   "I choose": "Vyberu si",
   "Stop the test": "Zastavit test",
   "Test on this PC": "Vyzkoušet na tomto počítači",
-  "Remembers about {1} words at a time.": { "one": "Udrží v paměti asi {1} slovo najednou.", "few": "Udrží v paměti asi {1} slova najednou.", "many": "Udrží v paměti asi {1} slova najednou.", "other": "Udrží v paměti asi {1} slov najednou." },
+  "Remembers about {1} words at a time.": {
+    "one": "Udrží v paměti asi {1} slovo najednou.",
+    "few": "Udrží v paměti asi {1} slova najednou.",
+    "many": "Udrží v paměti asi {1} slova najednou.",
+    "other": "Udrží v paměti asi {1} slov najednou."
+  },
   "That is {1} tokens. Up to {2} of them are kept free for its answer.": "To je {1} tokenů. Až {2} z nich zůstává volných na jeho odpověď.",
   "Its server does not say how much it remembers at a time. Choose the size that is set there, so that Atlas never sends too much.": "Jeho server neříká, kolik toho model udrží v paměti najednou. Vyberte velikost, která je tam nastavená, aby Atlas nikdy neposílal příliš.",
   "It did not use a tool when asked to, so it can answer but not work on files. For that, choose a model that can use tools.": "Na požádání nepoužil nástroj, takže umí odpovídat, ale ne pracovat se soubory. Na to zvolte model, který umí používat nástroje.",
@@ -4537,8 +4927,18 @@
   "The computer that did the work. Work that was sent to a linked PC is counted under that PC's name.": "Počítač, který práci udělal. Práce poslaná na propojený počítač se počítá pod jeho názvem.",
   "Requests per hour, coloured by {1}": "Požadavky za hodinu, barvy: {1}",
   "Requests per day, coloured by {1}": "Požadavky za den, barvy: {1}",
-  "{1}: {2}, {3} request": { "one": "{1}: {2}, {3} požadavek", "few": "{1}: {2}, {3} požadavky", "many": "{1}: {2}, {3} požadavku", "other": "{1}: {2}, {3} požadavků" },
-  "{1}: {2}, {3} requests": { "one": "{1}: {2}, {3} požadavek", "few": "{1}: {2}, {3} požadavky", "many": "{1}: {2}, {3} požadavku", "other": "{1}: {2}, {3} požadavků" },
+  "{1}: {2}, {3} request": {
+    "one": "{1}: {2}, {3} požadavek",
+    "few": "{1}: {2}, {3} požadavky",
+    "many": "{1}: {2}, {3} požadavku",
+    "other": "{1}: {2}, {3} požadavků"
+  },
+  "{1}: {2}, {3} requests": {
+    "one": "{1}: {2}, {3} požadavek",
+    "few": "{1}: {2}, {3} požadavky",
+    "many": "{1}: {2}, {3} požadavku",
+    "other": "{1}: {2}, {3} požadavků"
+  },
   "Requests per hour": "Požadavky za hodinu",
   "{1} in the last 24 hours": "Za posledních 24 hodin: {1}",
   "{1} in the last {2} days": "Za poslední dny ({2}): {1}",
@@ -4555,13 +4955,33 @@
   "{1} min": "{1} min",
   "{1} h {2} min": "{1} h {2} min",
   "just now": "právě teď",
-  "{1} seconds ago": { "one": "před {1} sekundou", "few": "před {1} sekundami", "many": "před {1} sekundy", "other": "před {1} sekundami" },
+  "{1} seconds ago": {
+    "one": "před {1} sekundou",
+    "few": "před {1} sekundami",
+    "many": "před {1} sekundy",
+    "other": "před {1} sekundami"
+  },
   "1 minute ago": "před 1 minutou",
-  "{1} minutes ago": { "one": "před {1} minutou", "few": "před {1} minutami", "many": "před {1} minuty", "other": "před {1} minutami" },
+  "{1} minutes ago": {
+    "one": "před {1} minutou",
+    "few": "před {1} minutami",
+    "many": "před {1} minuty",
+    "other": "před {1} minutami"
+  },
   "1 hour ago": "před 1 hodinou",
-  "{1} hours ago": { "one": "před {1} hodinou", "few": "před {1} hodinami", "many": "před {1} hodiny", "other": "před {1} hodinami" },
+  "{1} hours ago": {
+    "one": "před {1} hodinou",
+    "few": "před {1} hodinami",
+    "many": "před {1} hodiny",
+    "other": "před {1} hodinami"
+  },
   "yesterday": "včera",
-  "{1} days ago": { "one": "před {1} dnem", "few": "před {1} dny", "many": "před {1} dne", "other": "před {1} dny" },
+  "{1} days ago": {
+    "one": "před {1} dnem",
+    "few": "před {1} dny",
+    "many": "před {1} dne",
+    "other": "před {1} dny"
+  },
   "loading the model": "načítá se model",
   "reading the description": "čte se popis",
   "finishing the picture": "dokončuje se obrázek",
@@ -4601,7 +5021,12 @@
   "The video was stopped.": "Vytváření videa bylo zastaveno.",
   "The video could not be made.": "Video se nepodařilo vytvořit.",
   "Your video will appear here.": "Vaše video se objeví tady.",
-  "{1} seconds long": { "one": "dlouhé {1} sekundu", "few": "dlouhé {1} sekundy", "many": "dlouhé {1} sekundy", "other": "dlouhé {1} sekund" },
+  "{1} seconds long": {
+    "one": "dlouhé {1} sekundu",
+    "few": "dlouhé {1} sekundy",
+    "many": "dlouhé {1} sekundy",
+    "other": "dlouhé {1} sekund"
+  },
   "Seed {1}: use the same number and the same words to get the same video again": "Semínko {1}: se stejným číslem a stejnými slovy dostanete stejné video znovu",
   "Atlas may work freely here": "Atlas tu smí volně pracovat",
   "Look at and work on the files in a folder you choose. Atlas sees no folder until you add it here.": "Prohlížejte si soubory ve složce, kterou vyberete, a pracujte na nich. Dokud složku nepřidáte tady, Atlas žádnou nevidí.",
@@ -4721,7 +5146,12 @@
   "Atlas may only read here. To change files, press Permissions above.": "Atlas tu smí jen číst. Chcete-li měnit soubory, stiskněte výše Oprávnění.",
   "Selected: {1}": "Vybráno: {1}",
   "{1} item": "{1} položka",
-  "{1} items": { "one": "{1} položka", "few": "{1} položky", "many": "{1} položky", "other": "{1} položek" },
+  "{1} items": {
+    "one": "{1} položka",
+    "few": "{1} položky",
+    "many": "{1} položky",
+    "other": "{1} položek"
+  },
   "Project notes": "Poznámky k projektu",
   "What Atlas reads about this project before every task": "Co si Atlas o tomto projektu přečte před každým úkolem",
   "Older copies of files": "Starší kopie souborů",
@@ -4754,7 +5184,12 @@
   "\"{1}\": {2} in {3}": "„{1}“: {2} ({3})",
   "\"{1}\": {2} in {3}. The search stopped early, so there may be more.": "„{1}“: {2} ({3}). Hledání skončilo předčasně, takže toho může být víc.",
   "{1} line": "{1} řádek",
-  "{1} lines": { "one": "{1} řádek", "few": "{1} řádky", "many": "{1} řádku", "other": "{1} řádků" },
+  "{1} lines": {
+    "one": "{1} řádek",
+    "few": "{1} řádky",
+    "many": "{1} řádku",
+    "other": "{1} řádků"
+  },
   "Files with this in their name": "Soubory, které to mají v názvu",
   "Line {1}": "Řádek {1}",
   "and {1} more in this file": "a v tomto souboru ještě {1}",
@@ -4873,11 +5308,21 @@
   "Add remote": "Přidat vzdálený repozitář",
   "{1} not sent yet": "neodesláno: {1}",
   "{1} saved version": "{1} uložená verze",
-  "{1} saved versions": { "one": "{1} uložená verze", "few": "{1} uložené verze", "many": "{1} uložené verze", "other": "{1} uložených verzí" },
+  "{1} saved versions": {
+    "one": "{1} uložená verze",
+    "few": "{1} uložené verze",
+    "many": "{1} uložené verze",
+    "other": "{1} uložených verzí"
+  },
   "{1} ahead": "napřed: {1}",
   "{1} to get": "ke stažení: {1}",
   "{1} newer version": "{1} novější verze",
-  "{1} newer versions": { "one": "{1} novější verze", "few": "{1} novější verze", "many": "{1} novější verze", "other": "{1} novějších verzí" },
+  "{1} newer versions": {
+    "one": "{1} novější verze",
+    "few": "{1} novější verze",
+    "many": "{1} novější verze",
+    "other": "{1} novějších verzí"
+  },
   "{1} behind": "pozadu: {1}",
   "Everything is sent and up to date, as far as Atlas knows.": "Pokud Atlas ví, všechno je odeslané a aktuální.",
   "Up to date with {1}": "Aktuální s {1}",
@@ -4975,7 +5420,12 @@
   "\"{1}\" is not made in this project. It may come from a package, or it is a word of the language.": "„{1}“ v tomto projektu nevzniká. Může pocházet z balíčku, nebo je to slovo samotného jazyka.",
   "\"{1}\" is made in {2}": "„{1}“ vzniká zde: {2}",
   "{1} place": "{1} místo",
-  "{1} places": { "one": "{1} místo", "few": "{1} místa", "many": "{1} místa", "other": "{1} míst" },
+  "{1} places": {
+    "one": "{1} místo",
+    "few": "{1} místa",
+    "many": "{1} místa",
+    "other": "{1} míst"
+  },
   "\"{1}\" is used in {2}": "„{1}“ se používá zde: {2}",
   "Where \"{1}\" is used": "Kde se používá „{1}“",
   "\"{1}\" is not used anywhere else in this project.": "„{1}“ se v tomto projektu nikde jinde nepoužívá.",
@@ -5258,7 +5708,12 @@
   "New {1}": "Nový {1}",
   "(no title)": "(bez názvu)",
   "{1} comment": "{1} komentář",
-  "{1} comments": { "one": "{1} komentář", "few": "{1} komentáře", "many": "{1} komentáře", "other": "{1} komentářů" },
+  "{1} comments": {
+    "one": "{1} komentář",
+    "few": "{1} komentáře",
+    "many": "{1} komentáře",
+    "other": "{1} komentářů"
+  },
   "{1} into {2}": "{1} do {2}",
   "There are no {1} {2}.": "Nic tu není: {1} {2}.",
   "See them on GitHub": "Zobrazit je na GitHubu",
@@ -5283,7 +5738,12 @@
   "There are no automatic checks.": "Nejsou žádné automatické kontroly.",
   "{1} of {2} failed.": "Neúspěšné: {1} z {2}.",
   "{1} automatic check": "{1} automatická kontrola",
-  "{1} automatic checks": { "one": "{1} automatická kontrola", "few": "{1} automatické kontroly", "many": "{1} automatické kontroly", "other": "{1} automatických kontrol" },
+  "{1} automatic checks": {
+    "one": "{1} automatická kontrola",
+    "few": "{1} automatické kontroly",
+    "many": "{1} automatické kontroly",
+    "other": "{1} automatických kontrol"
+  },
   "{1} of {2} still running.": "Ještě běží: {1} z {2}.",
   "No automatic check failed.": "Žádná automatická kontrola neselhala.",
   "{1}, now {2}": "{1}, teď {2}",
@@ -5320,8 +5780,18 @@
   "Look at it": "Podívat se",
   "Each time a file is changed or deleted from Atlas, the earlier version is kept here. Putting one back keeps what is there now first, so that can be undone too.": "Pokaždé, když se v Atlasu soubor změní nebo smaže, uchová se tady předchozí verze. Vrácením se nejdřív uchová to, co tam je teď, takže i to lze vzít zpět.",
   "{1}, the newest {2}": "{1}, nejnovější: {2}",
-  "{1} copy": { "one": "{1} kopie", "few": "{1} kopie", "many": "{1} kopie", "other": "{1} kopií" },
-  "{1} copies": { "one": "{1} kopie", "few": "{1} kopie", "many": "{1} kopie", "other": "{1} kopií" },
+  "{1} copy": {
+    "one": "{1} kopie",
+    "few": "{1} kopie",
+    "many": "{1} kopie",
+    "other": "{1} kopií"
+  },
+  "{1} copies": {
+    "one": "{1} kopie",
+    "few": "{1} kopie",
+    "many": "{1} kopie",
+    "other": "{1} kopií"
+  },
   "Nothing has been kept yet for this workspace.": "Pro tento pracovní prostor zatím nebylo nic uchováno.",
   "Atlas may only read here, so nothing can be put back until changes are allowed.": "Atlas tu smí jen číst, takže dokud nepovolíte změny, nejde nic vrátit.",
   "This copy cannot be shown here, because it is not text or is very large. It can still be put back.": "Tuto kopii tady nejde ukázat, protože to není text nebo je hodně velká. Vrátit ji ale můžete.",
@@ -5383,7 +5853,12 @@
   "Click something to ask about it": "Klikněte na něco a zeptejte se na to",
   "Click one thing on the page, then say what should change": "Klikněte na jednu věc na stránce a potom řekněte, co se má změnit",
   "{1} problem": "{1} problém",
-  "{1} problems": { "one": "{1} problém", "few": "{1} problémy", "many": "{1} problému", "other": "{1} problémů" },
+  "{1} problems": {
+    "one": "{1} problém",
+    "few": "{1} problémy",
+    "many": "{1} problému",
+    "other": "{1} problémů"
+  },
   "Stop pointing": "Přestat ukazovat",
   "Click the thing you mean on the page. Press Escape to leave.": "Klikněte na stránce na věc, kterou myslíte. Ukončíte to klávesou Escape.",
   "{1} in this page, or more.": "{1} na této stránce, nebo víc.",
@@ -5401,7 +5876,12 @@
   "Look at this change": "Podívat se na tuto změnu",
   "And {1}.": "A {1}.",
   "{1} more file": "ještě {1} soubor",
-  "{1} more files": { "one": "ještě {1} soubor", "few": "ještě {1} soubory", "many": "ještě {1} souboru", "other": "ještě {1} souborů" },
+  "{1} more files": {
+    "one": "ještě {1} soubor",
+    "few": "ještě {1} soubory",
+    "many": "ještě {1} souboru",
+    "other": "ještě {1} souborů"
+  },
   "These changed too while Atlas worked:": "Zatímco Atlas pracoval, změnilo se i toto:",
   "Commands ran as well. Files they changed may not be listed here.": "Spouštěly se také příkazy. Soubory, které změnily, tu nemusí být uvedené.",
   "How the work stands, as Atlas saw it": "Stav práce, jak ho viděl Atlas",
@@ -5482,10 +5962,20 @@
   "What the project says about itself": "Co o sobě projekt říká",
   "{1}. {2} blacked out": "{1}. Začerněno: {2}",
   "{1} password or key": "{1} heslo nebo klíč",
-  "{1} passwords or keys": { "one": "{1} heslo nebo klíč", "few": "{1} hesla nebo klíče", "many": "{1} hesla nebo klíče", "other": "{1} hesel nebo klíčů" },
+  "{1} passwords or keys": {
+    "one": "{1} heslo nebo klíč",
+    "few": "{1} hesla nebo klíče",
+    "many": "{1} hesla nebo klíče",
+    "other": "{1} hesel nebo klíčů"
+  },
   "{1} found {2}": "{1} našel: {2}",
   "{1} fault": "{1} chyba",
-  "{1} faults": { "one": "{1} chyba", "few": "{1} chyby", "many": "{1} chyby", "other": "{1} chyb" },
+  "{1} faults": {
+    "one": "{1} chyba",
+    "few": "{1} chyby",
+    "many": "{1} chyby",
+    "other": "{1} chyb"
+  },
   "{1} found nothing wrong": "{1}: nic špatného se nenašlo",
   "{1} thinks something is missing": "{1}: podle něj něco chybí",
   "{1} gave no clear answer": "{1}: žádná jasná odpověď",
@@ -5556,7 +6046,12 @@
   "Atlas makes {1} itself, word for word. The checker checks them and does the rest.": "{1} vytvoří Atlas sám, slovo od slova. Kontrolor je zkontroluje a udělá zbytek.",
   "Atlas makes {1} itself, word for word. Your model checks them and does the rest.": "Atlas sám udělá {1}, slovo od slova. Váš model to zkontroluje a udělá zbytek.",
   "{1} change": "{1} změnu",
-  "{1} changes": { "one": "{1} změnu", "few": "{1} změny", "many": "{1} změny", "other": "{1} změn" },
+  "{1} changes": {
+    "one": "{1} změnu",
+    "few": "{1} změny",
+    "many": "{1} změny",
+    "other": "{1} změn"
+  },
   "It cost {1}.": "Stálo to {1}.",
   "This is the opinion of a model, not a proof.": "Je to názor modelu, ne důkaz.",
   "What was sent": "Co se odeslalo",
@@ -5745,7 +6240,12 @@
   "All {1} tests passed": "Všechny testy prošly ({1})",
   "{1} failed": "{1}: selhání",
   "{1} test": "{1} test",
-  "{1} tests": { "one": "{1} test", "few": "{1} testy", "many": "{1} testu", "other": "{1} testů" },
+  "{1} tests": {
+    "one": "{1} test",
+    "few": "{1} testy",
+    "many": "{1} testu",
+    "other": "{1} testů"
+  },
   "{1} found": "Nalezeno: {1}",
   "The tests did not run": "Testy se nespustily",
   "The tests could not be finished": "Testy se nepodařilo dokončit",
@@ -5835,7 +6335,12 @@
   "Mesh - {1}": "Mesh - {1}",
   "No folders are waiting for permission.": "Žádné složky nečekají na svolení.",
   "{1} more folder is waiting for permission.": "Na svolení čeká ještě {1} složka.",
-  "{1} more folders are waiting for permission.": { "one": "Na svolení čeká ještě {1} složka.", "few": "Na svolení čekají ještě {1} složky.", "many": "Na svolení čeká ještě {1} složky.", "other": "Na svolení čeká ještě {1} složek." },
+  "{1} more folders are waiting for permission.": {
+    "one": "Na svolení čeká ještě {1} složka.",
+    "few": "Na svolení čekají ještě {1} složky.",
+    "many": "Na svolení čeká ještě {1} složky.",
+    "other": "Na svolení čeká ještě {1} složek."
+  },
   "Atlas will not ask about more folders by itself. When you are ready, click the Atlas icon near the clock and choose \"Folders waiting for permission\".": "Atlas se na další složky sám ptát nebude. Až budete chtít, klikněte na ikonu Atlasu u hodin a zvolte „Složky čekající na svolení“.",
   "Atlas cannot be given the folder {1}.": "Složku {1} nelze Atlasu dát.",
   "{1} You can remove it from your workspaces.": "{1} Můžete ji odebrat ze svých pracovních prostorů.",
@@ -5927,7 +6432,12 @@
   "This PC takes requests again, because a linked PC asked: {1}": "Tento počítač zase přijímá požadavky, protože o to požádal propojený počítač: {1}",
   "This PC takes requests again, because a linked PC asked:": "Tento počítač zase přijímá požadavky, protože o to požádal propojený počítač:",
   "Choose what to ask for": "Vyberte, o co požádat",
-  "The note can have up to {1} letters": { "one": "Poznámka může mít nejvýš {1} znak", "few": "Poznámka může mít nejvýš {1} znaky", "many": "Poznámka může mít nejvýš {1} znaku", "other": "Poznámka může mít nejvýš {1} znaků" },
+  "The note can have up to {1} letters": {
+    "one": "Poznámka může mít nejvýš {1} znak",
+    "few": "Poznámka může mít nejvýš {1} znaky",
+    "many": "Poznámka může mít nejvýš {1} znaku",
+    "other": "Poznámka může mít nejvýš {1} znaků"
+  },
   "That PC is not linked": "Onen počítač není propojený",
   "{1} said no to this a short while ago, so it cannot be asked again yet. Talk to its owner.": "{1} to před chvílí odmítl, takže o to zatím nejde požádat znovu. Promluvte si s vlastníkem.",
   "{1} was asked for this several times in the last hour. Try again later, or talk to its owner.": "{1}: o tohle se za poslední hodinu žádalo několikrát. Zkuste to později, nebo si promluvte s vlastníkem.",
@@ -6233,7 +6743,12 @@
   "waiting: does not fit right now, because another program is using the graphics card (this model needs about {1} GB, {2} GB is free). It starts by itself when there is room": "čeká: teď se nevejde, protože grafickou kartu používá jiný program (tento model potřebuje asi {1} GB, volných je {2} GB). Spustí se sám, až bude místo",
   "This model needs at least {1} MB of graphics memory and the card has {2} MB. The system and other programs use a part of that, so there was no room for it. Choose a smaller model": "Tento model potřebuje aspoň {1} MB grafické paměti a karta má {2} MB. Část z toho využívá systém a jiné programy, proto pro něj nebylo místo. Vyber menší model",
   "This model needs about {1} MB of graphics memory and the card has {2} MB. The system and other programs use a part of that, so there was no room for it. Choose a smaller model": "Tento model potřebuje asi {1} MB grafické paměti a karta má {2} MB. Část z toho využívá systém a jiné programy, proto pro něj nebylo místo. Vyber menší model",
-  "Asked {1} other model servers to give graphics memory back": { "one": "Požádán {1} další modelový server, aby vrátil grafickou paměť", "few": "Požádány {1} další modelové servery, aby vrátily grafickou paměť", "many": "Požádáno {1} dalšího modelového serveru, aby vrátil grafickou paměť", "other": "Požádáno {1} dalších modelových serverů, aby vrátily grafickou paměť" },
+  "Asked {1} other model servers to give graphics memory back": {
+    "one": "Požádán {1} další modelový server, aby vrátil grafickou paměť",
+    "few": "Požádány {1} další modelové servery, aby vrátily grafickou paměť",
+    "many": "Požádáno {1} dalšího modelového serveru, aby vrátil grafickou paměť",
+    "other": "Požádáno {1} dalších modelových serverů, aby vrátily grafickou paměť"
+  },
   "Asked {1} other model server to give graphics memory back": "Požádán {1} další modelový server, aby vrátil grafickou paměť",
   "waiting: another model is using this machine": "čeká: tento počítač používá jiný model",
   "waiting: the graphics card is busy with another model": "čeká: grafická karta je zaneprázdněná jiným modelem",
@@ -6329,7 +6844,12 @@
   "the check of the work did not finish": "kontrola práce nedoběhla",
   "the last check found problems, and nobody has checked since": "poslední kontrola našla problémy a od té doby nikdo nekontroloval",
   "reached the length limit": "dosažen limit délky",
-  "stopped using tools after {1} rounds": { "one": "po {1} kole přestal používat nástroje", "few": "po {1} kolech přestal používat nástroje", "many": "po {1} kola přestal používat nástroje", "other": "po {1} kolech přestal používat nástroje" },
+  "stopped using tools after {1} rounds": {
+    "one": "po {1} kole přestal používat nástroje",
+    "few": "po {1} kolech přestal používat nástroje",
+    "many": "po {1} kola přestal používat nástroje",
+    "other": "po {1} kolech přestal používat nástroje"
+  },
   "You can use tools one more time in this answer. Use them for what is broken or unfinished, the worst first. Take out only what you made to look for a fault, such as trial files. Tests that belong to the work stay. Then finish with a short answer in words.": "Nástroje můžete v této odpovědi použít ještě jednou. Použijte je na to, co je rozbité nebo nedokončené, nejhorší věci nejdřív. Odstraňte jen to, co jste vytvořili při hledání chyby, třeba zkušební soubory. Testy, které k práci patří, zůstanou. Potom skončete krátkou odpovědí slovy.",
   "You can use tools {1} more times in this answer. Use them for what is broken or unfinished, the worst first. Take out only what you made to look for a fault, such as trial files. Tests that belong to the work stay. Then finish with a short answer in words.": "Nástroje můžete v této odpovědi použít ještě {1} krát. Použijte je na to, co je rozbité nebo nedokončené, nejhorší věci nejdřív. Odstraňte jen to, co jste vytvořili při hledání chyby, třeba zkušební soubory. Testy, které k práci patří, zůstanou. Potom skončete krátkou odpovědí slovy.",
   "You cannot use tools any more in this answer, so do not write a request for one. Tell the person in a few plain sentences what was wrong or asked, what you changed, what you tried and saw, and anything that is unfinished, such as trial files that are still there.": "V této odpovědi už nástroje použít nemůžete, takže o ně nežádejte. Řekněte člověku v několika jednoduchých větách, co bylo špatně nebo o co žádal, co jste změnili, co jste vyzkoušeli a viděli a cokoli nedokončeného, třeba zkušební soubory, které tam pořád jsou.",
@@ -6394,9 +6914,19 @@
   "ran on {1}": "běželo na {1}",
   "a step of work of the program that asked": "krok práce programu, který o ni požádal",
   "a step of work on the PC that asked": "krok práce na počítači, který o ni požádal",
-  "used tools in {1} steps": { "one": "použity nástroje v {1} kroku", "few": "použity nástroje ve {1} krocích", "many": "použity nástroje v {1} kroku", "other": "použity nástroje v {1} krocích" },
+  "used tools in {1} steps": {
+    "one": "použity nástroje v {1} kroku",
+    "few": "použity nástroje ve {1} krocích",
+    "many": "použity nástroje v {1} kroku",
+    "other": "použity nástroje v {1} krocích"
+  },
   "used tools in {1} step": "použity nástroje v {1} kroku",
-  "paused {1} times": { "one": "pozastaveno {1}krát", "few": "pozastaveno {1}krát", "many": "pozastaveno {1}krát", "other": "pozastaveno {1}krát" },
+  "paused {1} times": {
+    "one": "pozastaveno {1}krát",
+    "few": "pozastaveno {1}krát",
+    "many": "pozastaveno {1}krát",
+    "other": "pozastaveno {1}krát"
+  },
   "paused {1} time": "pozastaveno {1}krát",
   "continued where it stopped": "pokračovalo se tam, kde to skončilo",
   "restarted after pause": "po pozastavení spuštěno znovu",
@@ -6477,10 +7007,20 @@
   "To keep a key, also give the name of the header that carries it.": "Chcete-li uchovat klíč, zadejte i jméno hlavičky, která ho nese.",
   "That does not look like a key: it must be one line of up to 4,000 letters.": "Toto nevypadá jako klíč: musí to být jeden řádek s nejvýše 4 000 znaky.",
   "A tool is on or off.": "Nástroj je zapnutý, nebo vypnutý.",
-  "You have {1} tools of your own. Remove one first.": { "one": "Máte {1} vlastní nástroj. Nejdřív některý odeberte.", "few": "Máte {1} vlastní nástroje. Nejdřív některý odeberte.", "many": "Máte {1} vlastního nástroje. Nejdřív některý odeberte.", "other": "Máte {1} vlastních nástrojů. Nejdřív některý odeberte." },
+  "You have {1} tools of your own. Remove one first.": {
+    "one": "Máte {1} vlastní nástroj. Nejdřív některý odeberte.",
+    "few": "Máte {1} vlastní nástroje. Nejdřív některý odeberte.",
+    "many": "Máte {1} vlastního nástroje. Nejdřív některý odeberte.",
+    "other": "Máte {1} vlastních nástrojů. Nejdřív některý odeberte."
+  },
   "This tool was suggested by a brain. Approve it before switching it on or off.": "Tento nástroj navrhl mozek. Než ho zapnete nebo vypnete, schvalte ho.",
   "That tool is already approved.": "Tento nástroj už je schválený.",
-  "There are already {1} suggested tools waiting for the owner to look at. No more can be suggested until some are approved or removed.": { "one": "Na vlastníka už čeká {1} navržený nástroj. Další lze navrhnout, až se některé schválí nebo odeberou.", "few": "Na vlastníka už čekají {1} navržené nástroje. Další lze navrhnout, až se některé schválí nebo odeberou.", "many": "Na vlastníka už čeká {1} navrženého nástroje. Další lze navrhnout, až se některé schválí nebo odeberou.", "other": "Na vlastníka už čeká {1} navržených nástrojů. Další lze navrhnout, až se některé schválí nebo odeberou." },
+  "There are already {1} suggested tools waiting for the owner to look at. No more can be suggested until some are approved or removed.": {
+    "one": "Na vlastníka už čeká {1} navržený nástroj. Další lze navrhnout, až se některé schválí nebo odeberou.",
+    "few": "Na vlastníka už čekají {1} navržené nástroje. Další lze navrhnout, až se některé schválí nebo odeberou.",
+    "many": "Na vlastníka už čeká {1} navrženého nástroje. Další lze navrhnout, až se některé schválí nebo odeberou.",
+    "other": "Na vlastníka už čeká {1} navržených nástrojů. Další lze navrhnout, až se některé schválí nebo odeberou."
+  },
   "The owner already has as many tools as Atlas keeps.": "Vlastník už má tolik nástrojů, kolik Atlas uchová.",
   "This tool was suggested by a brain and has not been approved. Approve it before trying it.": "Tento nástroj navrhl mozek a nebyl schválen. Než ho vyzkoušíte, schvalte ho.",
   "The details must be given as named values.": "Údaje se musí zadat jako pojmenované hodnoty.",
@@ -6594,7 +7134,12 @@
   "That person does not exist.": "Tento člověk neexistuje.",
   "I do not know that time zone.": "Toto časové pásmo neznám.",
   "{1} before that has already passed.": "Chvíle pro upozornění s tímto předstihem už minula: {1}.",
-  "There are already {1} reminders waiting. Cancel some first.": { "one": "Už čeká {1} připomínka. Nejdřív některou zrušte.", "few": "Už čekají {1} připomínky. Nejdřív některé zrušte.", "many": "Už čeká {1} připomínky. Nejdřív některé zrušte.", "other": "Už čeká {1} připomínek. Nejdřív některé zrušte." },
+  "There are already {1} reminders waiting. Cancel some first.": {
+    "one": "Už čeká {1} připomínka. Nejdřív některou zrušte.",
+    "few": "Už čekají {1} připomínky. Nejdřív některé zrušte.",
+    "many": "Už čeká {1} připomínky. Nejdřív některé zrušte.",
+    "other": "Už čeká {1} připomínek. Nejdřív některé zrušte."
+  },
   "That reminder does not exist.": "Tato připomínka neexistuje.",
   "Give it a new time first: its time has already passed.": "Nejdřív jí dejte nový čas: ten její už uplynul.",
   "Its last time has passed while it was paused. Take it off the list, or give it a new time and end.": "Poslední připomenutí minulo, když byla připomínka pozastavená. Odeberte ji ze seznamu, nebo jí dejte nový čas a konec.",
@@ -6661,7 +7206,12 @@
   "\"{1}\" sends your work to the internet, and your safety setting allows {2}. Nothing was sent.": "„{1}“ posílá vaši práci na internet a vaše nastavení bezpečnosti povoluje: {2}. Nic se neodeslalo.",
   "\"{1}\" has no proper address. Nothing was sent.": "„{1}“ nemá správnou adresu. Nic se neodeslalo.",
   "\"{1}\" is not on this PC, and your safety setting allows {2}. Nothing was sent.": "„{1}“ není na tomto počítači a vaše nastavení bezpečnosti povoluje: {2}. Nic se neodeslalo.",
-  "Too many wrong tries. Wait {1} seconds and try again.": { "one": "Příliš mnoho špatných pokusů. Počkejte {1} sekundu a zkuste to znovu.", "few": "Příliš mnoho špatných pokusů. Počkejte {1} sekundy a zkuste to znovu.", "many": "Příliš mnoho špatných pokusů. Počkejte {1} sekundy a zkuste to znovu.", "other": "Příliš mnoho špatných pokusů. Počkejte {1} sekund a zkuste to znovu." },
+  "Too many wrong tries. Wait {1} seconds and try again.": {
+    "one": "Příliš mnoho špatných pokusů. Počkejte {1} sekundu a zkuste to znovu.",
+    "few": "Příliš mnoho špatných pokusů. Počkejte {1} sekundy a zkuste to znovu.",
+    "many": "Příliš mnoho špatných pokusů. Počkejte {1} sekundy a zkuste to znovu.",
+    "other": "Příliš mnoho špatných pokusů. Počkejte {1} sekund a zkuste to znovu."
+  },
   "That PIN is not right. Too many wrong tries: wait a minute before trying again.": "Tento PIN není správný. Příliš mnoho špatných pokusů: než to zkusíte znovu, počkejte minutu.",
   "That PIN is not right.": "Tento PIN není správný.",
   "Enter your PIN to make changes.": "Chcete-li provádět změny, zadejte svůj PIN.",
@@ -6729,18 +7279,43 @@
   "Your conversations stay on this PC": "Vaše rozhovory zůstávají na tomto počítači",
   "New conversations are not kept": "Nové rozhovory se neuchovávají",
   "Your conversations are not kept": "Vaše rozhovory se neuchovávají",
-  "Your conversations in Try it, Home and the Workspace are kept on this PC, until you delete them. Files you attach are not kept with them.{1} What people you invited ask is not kept. Activity holds counts and times, never the words. The Proof screen keeps its own work until you delete that proof. Reminders keep their words too, and finished pictures and videos are files. Right now {2} unanswered request is saved, waiting to be answered.": { "one": "Vaše rozhovory z obrazovek Vyzkoušet, Domů a Pracovní prostor se uchovávají na tomto počítači, dokud je nesmažete. Přiložené soubory se s nimi neuchovávají.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uložen {2} nezodpovězený požadavek, který čeká na odpověď.", "few": "Vaše rozhovory z obrazovek Vyzkoušet, Domů a Pracovní prostor se uchovávají na tomto počítači, dokud je nesmažete. Přiložené soubory se s nimi neuchovávají.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď jsou uloženy {2} nezodpovězené požadavky, které čekají na odpověď.", "many": "Vaše rozhovory z obrazovek Vyzkoušet, Domů a Pracovní prostor se uchovávají na tomto počítači, dokud je nesmažete. Přiložené soubory se s nimi neuchovávají.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uloženo {2} nezodpovězeného požadavku, který čeká na odpověď.", "other": "Vaše rozhovory z obrazovek Vyzkoušet, Domů a Pracovní prostor se uchovávají na tomto počítači, dokud je nesmažete. Přiložené soubory se s nimi neuchovávají.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uloženo {2} nezodpovězených požadavků, které čekají na odpověď." },
-  "Your conversations in Try it, Home and the Workspace are kept on this PC, until you delete them. Files you attach are not kept with them.{1} What people you invited ask is not kept. Activity holds counts and times, never the words. The Proof screen keeps its own work until you delete that proof. Reminders keep their words too, and finished pictures and videos are files. Right now {2} unanswered requests are saved, waiting to be answered.": { "one": "Vaše rozhovory z obrazovek Vyzkoušet, Domů a Pracovní prostor se uchovávají na tomto počítači, dokud je nesmažete. Přiložené soubory se s nimi neuchovávají.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uložen {2} nezodpovězený požadavek, který čeká na odpověď.", "few": "Vaše rozhovory z obrazovek Vyzkoušet, Domů a Pracovní prostor se uchovávají na tomto počítači, dokud je nesmažete. Přiložené soubory se s nimi neuchovávají.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď jsou uloženy {2} nezodpovězené požadavky, které čekají na odpověď.", "many": "Vaše rozhovory z obrazovek Vyzkoušet, Domů a Pracovní prostor se uchovávají na tomto počítači, dokud je nesmažete. Přiložené soubory se s nimi neuchovávají.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uloženo {2} nezodpovězeného požadavku, který čeká na odpověď.", "other": "Vaše rozhovory z obrazovek Vyzkoušet, Domů a Pracovní prostor se uchovávají na tomto počítači, dokud je nesmažete. Přiložené soubory se s nimi neuchovávají.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uloženo {2} nezodpovězených požadavků, které čekají na odpověď." },
+  "Your conversations in Try it, Home and the Workspace are kept on this PC, until you delete them. Files you attach are not kept with them.{1} What people you invited ask is not kept. Activity holds counts and times, never the words. The Proof screen keeps its own work until you delete that proof. Reminders keep their words too, and finished pictures and videos are files. Right now {2} unanswered request is saved, waiting to be answered.": {
+    "one": "Vaše rozhovory z obrazovek Vyzkoušet, Domů a Pracovní prostor se uchovávají na tomto počítači, dokud je nesmažete. Přiložené soubory se s nimi neuchovávají.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uložen {2} nezodpovězený požadavek, který čeká na odpověď.",
+    "few": "Vaše rozhovory z obrazovek Vyzkoušet, Domů a Pracovní prostor se uchovávají na tomto počítači, dokud je nesmažete. Přiložené soubory se s nimi neuchovávají.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď jsou uloženy {2} nezodpovězené požadavky, které čekají na odpověď.",
+    "many": "Vaše rozhovory z obrazovek Vyzkoušet, Domů a Pracovní prostor se uchovávají na tomto počítači, dokud je nesmažete. Přiložené soubory se s nimi neuchovávají.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uloženo {2} nezodpovězeného požadavku, který čeká na odpověď.",
+    "other": "Vaše rozhovory z obrazovek Vyzkoušet, Domů a Pracovní prostor se uchovávají na tomto počítači, dokud je nesmažete. Přiložené soubory se s nimi neuchovávají.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uloženo {2} nezodpovězených požadavků, které čekají na odpověď."
+  },
+  "Your conversations in Try it, Home and the Workspace are kept on this PC, until you delete them. Files you attach are not kept with them.{1} What people you invited ask is not kept. Activity holds counts and times, never the words. The Proof screen keeps its own work until you delete that proof. Reminders keep their words too, and finished pictures and videos are files. Right now {2} unanswered requests are saved, waiting to be answered.": {
+    "one": "Vaše rozhovory z obrazovek Vyzkoušet, Domů a Pracovní prostor se uchovávají na tomto počítači, dokud je nesmažete. Přiložené soubory se s nimi neuchovávají.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uložen {2} nezodpovězený požadavek, který čeká na odpověď.",
+    "few": "Vaše rozhovory z obrazovek Vyzkoušet, Domů a Pracovní prostor se uchovávají na tomto počítači, dokud je nesmažete. Přiložené soubory se s nimi neuchovávají.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď jsou uloženy {2} nezodpovězené požadavky, které čekají na odpověď.",
+    "many": "Vaše rozhovory z obrazovek Vyzkoušet, Domů a Pracovní prostor se uchovávají na tomto počítači, dokud je nesmažete. Přiložené soubory se s nimi neuchovávají.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uloženo {2} nezodpovězeného požadavku, který čeká na odpověď.",
+    "other": "Vaše rozhovory z obrazovek Vyzkoušet, Domů a Pracovní prostor se uchovávají na tomto počítači, dokud je nesmažete. Přiložené soubory se s nimi neuchovávají.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uloženo {2} nezodpovězených požadavků, které čekají na odpověď."
+  },
   "Your conversations in Try it, Home and the Workspace are kept on this PC, until you delete them. Files you attach are not kept with them.{1} What people you invited ask is not kept. Activity holds counts and times, never the words. The Proof screen keeps its own work until you delete that proof. Reminders keep their words too, and finished pictures and videos are files.": "Vaše rozhovory z obrazovek Vyzkoušet, Domů a Pracovní prostor se uchovávají na tomto počítači, dokud je nesmažete. Přiložené soubory se s nimi neuchovávají.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory.",
-  "You turned off keeping conversations.{1} What people you invited ask is not kept. Activity holds counts and times, never the words. The Proof screen keeps its own work until you delete that proof. Reminders keep their words too, and finished pictures and videos are files. Right now {2} unanswered request is saved, waiting to be answered.": { "one": "Uchovávání rozhovorů jste vypnuli.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uložen {2} nezodpovězený požadavek, který čeká na odpověď.", "few": "Uchovávání rozhovorů jste vypnuli.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď jsou uloženy {2} nezodpovězené požadavky, které čekají na odpověď.", "many": "Uchovávání rozhovorů jste vypnuli.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uloženo {2} nezodpovězeného požadavku, který čeká na odpověď.", "other": "Uchovávání rozhovorů jste vypnuli.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uloženo {2} nezodpovězených požadavků, které čekají na odpověď." },
-  "You turned off keeping conversations.{1} What people you invited ask is not kept. Activity holds counts and times, never the words. The Proof screen keeps its own work until you delete that proof. Reminders keep their words too, and finished pictures and videos are files. Right now {2} unanswered requests are saved, waiting to be answered.": { "one": "Uchovávání rozhovorů jste vypnuli.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uložen {2} nezodpovězený požadavek, který čeká na odpověď.", "few": "Uchovávání rozhovorů jste vypnuli.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď jsou uloženy {2} nezodpovězené požadavky, které čekají na odpověď.", "many": "Uchovávání rozhovorů jste vypnuli.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uloženo {2} nezodpovězeného požadavku, který čeká na odpověď.", "other": "Uchovávání rozhovorů jste vypnuli.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uloženo {2} nezodpovězených požadavků, které čekají na odpověď." },
+  "You turned off keeping conversations.{1} What people you invited ask is not kept. Activity holds counts and times, never the words. The Proof screen keeps its own work until you delete that proof. Reminders keep their words too, and finished pictures and videos are files. Right now {2} unanswered request is saved, waiting to be answered.": {
+    "one": "Uchovávání rozhovorů jste vypnuli.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uložen {2} nezodpovězený požadavek, který čeká na odpověď.",
+    "few": "Uchovávání rozhovorů jste vypnuli.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď jsou uloženy {2} nezodpovězené požadavky, které čekají na odpověď.",
+    "many": "Uchovávání rozhovorů jste vypnuli.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uloženo {2} nezodpovězeného požadavku, který čeká na odpověď.",
+    "other": "Uchovávání rozhovorů jste vypnuli.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uloženo {2} nezodpovězených požadavků, které čekají na odpověď."
+  },
+  "You turned off keeping conversations.{1} What people you invited ask is not kept. Activity holds counts and times, never the words. The Proof screen keeps its own work until you delete that proof. Reminders keep their words too, and finished pictures and videos are files. Right now {2} unanswered requests are saved, waiting to be answered.": {
+    "one": "Uchovávání rozhovorů jste vypnuli.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uložen {2} nezodpovězený požadavek, který čeká na odpověď.",
+    "few": "Uchovávání rozhovorů jste vypnuli.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď jsou uloženy {2} nezodpovězené požadavky, které čekají na odpověď.",
+    "many": "Uchovávání rozhovorů jste vypnuli.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uloženo {2} nezodpovězeného požadavku, který čeká na odpověď.",
+    "other": "Uchovávání rozhovorů jste vypnuli.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory. Právě teď je uloženo {2} nezodpovězených požadavků, které čekají na odpověď."
+  },
   "You turned off keeping conversations.{1} What people you invited ask is not kept. Activity holds counts and times, never the words. The Proof screen keeps its own work until you delete that proof. Reminders keep their words too, and finished pictures and videos are files.": "Uchovávání rozhovorů jste vypnuli.{1} Na co se ptají pozvaní lidé, se neuchovává. Činnost obsahuje počty a časy, nikdy slova. Obrazovka Proof si nechává vlastní práci, dokud danou úlohu nesmažete. Připomínky si svá slova uchovávají také a hotové obrázky a videa jsou soubory.",
   "{1} is on this PC now. You can delete it in Settings, under Clean up.": "Na tomto počítači je teď: {1}. Smazat to můžete v Nastavení v části Úklid.",
   "{1} is on this PC now. You can delete them in Settings, under Clean up.": "Na tomto počítači je teď: {1}. Smazat je můžete v Nastavení v části Úklid.",
   "{1} are on this PC now. You can delete it in Settings, under Clean up.": "Na tomto počítači jsou teď: {1}. Smazat to můžete v Nastavení v části Úklid.",
   "{1} are on this PC now. You can delete them in Settings, under Clean up.": "Na tomto počítači jsou teď: {1}. Smazat je můžete v Nastavení v části Úklid.",
   "One brain is outside what you allow": "Jeden mozek je mimo to, co povolujete",
-  "{1} brains are outside what you allow": { "one": "{1} mozek je mimo to, co povolujete", "few": "{1} mozky jsou mimo to, co povolujete", "many": "{1} mozku je mimo to, co povolujete", "other": "{1} mozků je mimo to, co povolujete" },
+  "{1} brains are outside what you allow": {
+    "one": "{1} mozek je mimo to, co povolujete",
+    "few": "{1} mozky jsou mimo to, co povolujete",
+    "many": "{1} mozku je mimo to, co povolujete",
+    "other": "{1} mozků je mimo to, co povolujete"
+  },
   "Your work stays on this PC": "Vaše práce zůstává na tomto počítači",
   "Work may be sent to {1}": "Práce se smí posílat do: {1}",
   "{1} is outside what you allow, so Atlas will not use it.": "{1} je mimo to, co povolujete, takže ho Atlas nepoužije.",
@@ -6763,8 +7338,18 @@
   "The model programs are unchanged": "Programy pro modely se nezměnily",
   "A model program has changed since it was installed": "Některý program pro modely se od instalace změnil",
   "Each download is compared with a known fingerprint and refused if it differs. Press \"Check now\" to check the installed files again.": "Každé stažení se porovná se známým otiskem a odmítne se, pokud se liší. Stisknutím „Zkontrolovat teď“ znovu zkontrolujete nainstalované soubory.",
-  "A record of {1} installed files was made just now. From now on \"Check now\" will notice any file that changes.": { "one": "Právě byl vytvořen záznam o {1} nainstalovaném souboru. Od teď si „Zkontrolovat teď“ všimne každého změněného souboru.", "few": "Právě byl vytvořen záznam o {1} nainstalovaných souborech. Od teď si „Zkontrolovat teď“ všimne každého změněného souboru.", "many": "Právě byl vytvořen záznam o {1} nainstalovaného souboru. Od teď si „Zkontrolovat teď“ všimne každého změněného souboru.", "other": "Právě byl vytvořen záznam o {1} nainstalovaných souborech. Od teď si „Zkontrolovat teď“ všimne každého změněného souboru." },
-  "{1} files match the record made when they were installed.": { "one": "{1} soubor odpovídá záznamu z instalace.", "few": "{1} soubory odpovídají záznamu z instalace.", "many": "{1} souboru odpovídá záznamu z instalace.", "other": "{1} souborů odpovídá záznamu z instalace." },
+  "A record of {1} installed files was made just now. From now on \"Check now\" will notice any file that changes.": {
+    "one": "Právě byl vytvořen záznam o {1} nainstalovaném souboru. Od teď si „Zkontrolovat teď“ všimne každého změněného souboru.",
+    "few": "Právě byl vytvořen záznam o {1} nainstalovaných souborech. Od teď si „Zkontrolovat teď“ všimne každého změněného souboru.",
+    "many": "Právě byl vytvořen záznam o {1} nainstalovaného souboru. Od teď si „Zkontrolovat teď“ všimne každého změněného souboru.",
+    "other": "Právě byl vytvořen záznam o {1} nainstalovaných souborech. Od teď si „Zkontrolovat teď“ všimne každého změněného souboru."
+  },
+  "{1} files match the record made when they were installed.": {
+    "one": "{1} soubor odpovídá záznamu z instalace.",
+    "few": "{1} soubory odpovídají záznamu z instalace.",
+    "many": "{1} souboru odpovídá záznamu z instalace.",
+    "other": "{1} souborů odpovídá záznamu z instalace."
+  },
   "Changed: {1}. Do not use Atlas until this is understood; ask for help.": "Změněno: {1}. Nepoužívejte Atlas, dokud se to nevyjasní; požádejte o pomoc.",
   "A PIN is asked for before changes": "Před změnami se vyžaduje PIN",
   "No PIN is set": "Není nastavený žádný PIN",
@@ -6947,7 +7532,12 @@
   "Type a command": "Napište příkaz",
   "A command can be up to {1} characters long": "Příkaz může mít nejvýše {1} znaků",
   "That command has a character in it that cannot be used": "Tento příkaz obsahuje znak, který nelze použít",
-  "{1} commands are already running. Wait for one to end, or stop one.": { "one": "Už běží {1} příkaz. Počkejte, až skončí, nebo ho zastavte.", "few": "Už běží {1} příkazy. Počkejte, až některý skončí, nebo ho zastavte.", "many": "Už běží {1} příkazu. Počkejte, až některý skončí, nebo ho zastavte.", "other": "Už běží {1} příkazů. Počkejte, až některý skončí, nebo ho zastavte." },
+  "{1} commands are already running. Wait for one to end, or stop one.": {
+    "one": "Už běží {1} příkaz. Počkejte, až skončí, nebo ho zastavte.",
+    "few": "Už běží {1} příkazy. Počkejte, až některý skončí, nebo ho zastavte.",
+    "many": "Už běží {1} příkazu. Počkejte, až některý skončí, nebo ho zastavte.",
+    "other": "Už běží {1} příkazů. Počkejte, až některý skončí, nebo ho zastavte."
+  },
   "The command could not be started: {1}": "Příkaz se nepodařilo spustit: {1}",
   "The command could not be started": "Příkaz se nepodařilo spustit",
   "The command was not run, because Atlas could not set up reduced rights for it: {1}": "Příkaz se nespustil, protože pro něj Atlas nedokázal nastavit omezená práva: {1}",
@@ -7204,16 +7794,36 @@
   "{1}: cannot be used yet, using the processor": "{1}: zatím nelze použít, používá se procesor",
   "The graphics card can be used now.": "Grafickou kartu teď lze používat.",
   "Pictures and video cannot use the graphics card yet, so they are made on the processor, which is much slower.": "Obrázky a video zatím nemohou používat grafickou kartu, takže se vytvářejí na procesoru, což je mnohem pomalejší.",
-  "{1} is on, {2} room.": { "one": "{1} běží, {2} místnost.", "few": "{1} běží, {2} místnosti.", "many": "{1} běží, {2} místnosti.", "other": "{1} běží, {2} místností." },
-  "{1} is on, {2} rooms.": { "one": "{1} běží, {2} místnost.", "few": "{1} běží, {2} místnosti.", "many": "{1} běží, {2} místnosti.", "other": "{1} běží, {2} místností." },
+  "{1} is on, {2} room.": {
+    "one": "{1} běží, {2} místnost.",
+    "few": "{1} běží, {2} místnosti.",
+    "many": "{1} běží, {2} místnosti.",
+    "other": "{1} běží, {2} místností."
+  },
+  "{1} is on, {2} rooms.": {
+    "one": "{1} běží, {2} místnost.",
+    "few": "{1} běží, {2} místnosti.",
+    "many": "{1} běží, {2} místnosti.",
+    "other": "{1} běží, {2} místností."
+  },
   "{1} has a problem: {2}": "{1} má problém: {2}",
   "{1} is signing in.": "{1}: přihlašuje se.",
   "Put the sign-in details for Atlas's chat account in the file matrix.json in the data folder first. The instructions say how.": "Nejdřív vložte přihlašovací údaje chatového účtu Atlasu do souboru matrix.json ve složce s daty. Návod říká jak.",
   "Choose a brain that writes answers, or none": "Vyberte mozek, který píše odpovědi, nebo žádný",
   "Rooms are given as a list of up to 50 room ids, each starting with an exclamation mark": "Místnosti se zadávají jako seznam až 50 identifikátorů místností, z nichž každý začíná vykřičníkem",
   "Atlas is not in that room.": "Atlas v té místnosti není.",
-  "Matrix is on, {1} room.": { "one": "Matrix je zapnutý, {1} místnost.", "few": "Matrix je zapnutý, {1} místnosti.", "many": "Matrix je zapnutý, {1} místnosti.", "other": "Matrix je zapnutý, {1} místností." },
-  "Matrix is on, {1} rooms.": { "one": "Matrix je zapnutý, {1} místnost.", "few": "Matrix je zapnutý, {1} místnosti.", "many": "Matrix je zapnutý, {1} místnosti.", "other": "Matrix je zapnutý, {1} místností." },
+  "Matrix is on, {1} room.": {
+    "one": "Matrix je zapnutý, {1} místnost.",
+    "few": "Matrix je zapnutý, {1} místnosti.",
+    "many": "Matrix je zapnutý, {1} místnosti.",
+    "other": "Matrix je zapnutý, {1} místností."
+  },
+  "Matrix is on, {1} rooms.": {
+    "one": "Matrix je zapnutý, {1} místnost.",
+    "few": "Matrix je zapnutý, {1} místnosti.",
+    "many": "Matrix je zapnutý, {1} místnosti.",
+    "other": "Matrix je zapnutý, {1} místností."
+  },
   "Matrix has a problem: {1}": "Matrix má problém: {1}",
   "Matrix is signing in.": "Matrix se přihlašuje.",
   "Matrix is off.": "Matrix je vypnutý.",
@@ -7402,8 +8012,18 @@
   "Slow to answer": "Odpovídá pomalu",
   "Connected (an older Atlas, asked every 15 seconds)": "Připojeno (starší Atlas, dotazovaný každých 15 sekund)",
   "{1} second": "{1} sekunda",
-  "{1} seconds": { "one": "{1} sekunda", "few": "{1} sekundy", "many": "{1} sekundy", "other": "{1} sekund" },
-  "{1} minutes": { "one": "{1} minuta", "few": "{1} minuty", "many": "{1} minuty", "other": "{1} minut" },
+  "{1} seconds": {
+    "one": "{1} sekunda",
+    "few": "{1} sekundy",
+    "many": "{1} sekundy",
+    "other": "{1} sekund"
+  },
+  "{1} minutes": {
+    "one": "{1} minuta",
+    "few": "{1} minuty",
+    "many": "{1} minuty",
+    "other": "{1} minut"
+  },
   "{1}: {2} on {3}": "{1}: {2} na {3}",
   "{1}, the only one that can take this right now.": "{1}, jediný, kdo to teď může vzít.",
   "free sooner than the same model on {1}": "volný dřív než stejný model na {1}",
@@ -7436,8 +8056,18 @@
   "how much the exam notices is not right": "údaj o tom, kolik toho zkouška zachytí, není správný",
   "The owner took out one check as wrong. What it asked for was not checked": "Vlastník odebral jednu kontrolu jako chybnou. To, co požadovala, se nekontrolovalo",
   "The owner took out one check as wrong. What they asked for was not checked": "Vlastník odebral jednu kontrolu jako chybnou. To, co požadovaly, se nekontrolovalo",
-  "The owner took out {1} checks as wrong. What it asked for was not checked": { "one": "Vlastník odebral {1} kontrolu jako chybnou. To, co požadovala, se nekontrolovalo", "few": "Vlastník odebral {1} kontroly jako chybné. To, co požadovaly, se nekontrolovalo", "many": "Vlastník odebral {1} kontroly jako chybné. To, co požadovaly, se nekontrolovalo", "other": "Vlastník odebral {1} kontrol jako chybných. To, co požadovaly, se nekontrolovalo" },
-  "The owner took out {1} checks as wrong. What they asked for was not checked": { "one": "Vlastník odebral {1} kontrolu jako chybnou. To, co požadovaly, se nekontrolovalo", "few": "Vlastník odebral {1} kontroly jako chybné. To, co požadovaly, se nekontrolovalo", "many": "Vlastník odebral {1} kontroly jako chybné. To, co požadovaly, se nekontrolovalo", "other": "Vlastník odebral {1} kontrol jako chybných. To, co požadovaly, se nekontrolovalo" },
+  "The owner took out {1} checks as wrong. What it asked for was not checked": {
+    "one": "Vlastník odebral {1} kontrolu jako chybnou. To, co požadovala, se nekontrolovalo",
+    "few": "Vlastník odebral {1} kontroly jako chybné. To, co požadovaly, se nekontrolovalo",
+    "many": "Vlastník odebral {1} kontroly jako chybné. To, co požadovaly, se nekontrolovalo",
+    "other": "Vlastník odebral {1} kontrol jako chybných. To, co požadovaly, se nekontrolovalo"
+  },
+  "The owner took out {1} checks as wrong. What they asked for was not checked": {
+    "one": "Vlastník odebral {1} kontrolu jako chybnou. To, co požadovaly, se nekontrolovalo",
+    "few": "Vlastník odebral {1} kontroly jako chybné. To, co požadovaly, se nekontrolovalo",
+    "many": "Vlastník odebral {1} kontroly jako chybné. To, co požadovaly, se nekontrolovalo",
+    "other": "Vlastník odebral {1} kontrol jako chybných. To, co požadovaly, se nekontrolovalo"
+  },
   "The examiner named no check for point {1} of the agreed list": "Zkoušející neuvedl žádnou kontrolu k bodu {1} dohodnutého seznamu",
   "The examiner named no check for point {1} and {2} of the agreed list": "Zkoušející neuvedl žádnou kontrolu k bodu {1} a {2} dohodnutého seznamu",
   "The examiner named no check for points {1} of the agreed list": "Zkoušející neuvedl žádnou kontrolu k bodům {1} dohodnutého seznamu",
@@ -7520,7 +8150,12 @@
   "That proof does not exist": "Tato úloha Proof neexistuje",
   "Say what you want made": "Řekněte, co chcete vytvořit",
   "That is too long. Use up to {1} letters": "To je příliš dlouhé. Použijte nejvýše {1} písmen",
-  "There are {1} proofs already. Delete some first": { "one": "Už máte {1} úlohu Proof. Nejdřív některé smažte", "few": "Už máte {1} úlohy Proof. Nejdřív některé smažte", "many": "Už máte {1} úlohy Proof. Nejdřív některé smažte", "other": "Už máte {1} úloh Proof. Nejdřív některé smažte" },
+  "There are {1} proofs already. Delete some first": {
+    "one": "Už máte {1} úlohu Proof. Nejdřív některé smažte",
+    "few": "Už máte {1} úlohy Proof. Nejdřív některé smažte",
+    "many": "Už máte {1} úlohy Proof. Nejdřív některé smažte",
+    "other": "Už máte {1} úloh Proof. Nejdřív některé smažte"
+  },
   "a brain": "mozek",
   "There is no brain that can write yet. Add one on the Models screen": "Zatím není žádný mozek, který umí psát. Přidejte ho na obrazovce Modely",
   "Choose between 1 and 200 tries": "Zvolte 1 až 200 pokusů",
@@ -7563,8 +8198,18 @@
   "\"{1}\": it could not be settled whether the plan says so. Write a simpler one.": "„{1}“: nešlo rozhodnout, jestli to plán říká. Napište jednodušší.",
   "\"{1}\": somebody who follows the plan could do this differently. Check only what the plan says plainly.": "„{1}“: kdo se řídí plánem, mohl by to udělat jinak. Kontrolujte jen to, co plán jasně říká.",
   "\"{1}\": a page that only shows what is there at the start passes this too. See something become different.": "„{1}“: tím projde i stránka, která jen ukazuje, co je tam na začátku. Ověřte, že se něco změní.",
-  "The examiner wrote only {1} check that can be used, and {2} are needed. Try again, or start over with a clearer plan or another examiner.": { "one": "Zkoušející napsal jen {1} použitelnou kontrolu a potřeba jsou {2}. Zkuste to znovu, nebo začněte znovu s jasnějším plánem či jiným zkoušejícím.", "few": "Zkoušející napsal jen {1} použitelné kontroly a potřeba je {2}. Zkuste to znovu, nebo začněte znovu s jasnějším plánem či jiným zkoušejícím.", "many": "Zkoušející napsal jen {1} použitelné kontroly a potřeba je {2}. Zkuste to znovu, nebo začněte znovu s jasnějším plánem či jiným zkoušejícím.", "other": "Zkoušející napsal jen {1} použitelných kontrol a potřeba je {2}. Zkuste to znovu, nebo začněte znovu s jasnějším plánem či jiným zkoušejícím." },
-  "The examiner wrote only {1} checks that can be used, and {2} are needed. Try again, or start over with a clearer plan or another examiner.": { "one": "Zkoušející napsal jen {1} použitelnou kontrolu a potřeba je {2}. Zkuste to znovu, nebo začněte znovu s jasnějším plánem či jiným zkoušejícím.", "few": "Zkoušející napsal jen {1} použitelné kontroly a potřeba je {2}. Zkuste to znovu, nebo začněte znovu s jasnějším plánem či jiným zkoušejícím.", "many": "Zkoušející napsal jen {1} použitelné kontroly a potřeba je {2}. Zkuste to znovu, nebo začněte znovu s jasnějším plánem či jiným zkoušejícím.", "other": "Zkoušející napsal jen {1} použitelných kontrol a potřeba je {2}. Zkuste to znovu, nebo začněte znovu s jasnějším plánem či jiným zkoušejícím." },
+  "The examiner wrote only {1} check that can be used, and {2} are needed. Try again, or start over with a clearer plan or another examiner.": {
+    "one": "Zkoušející napsal jen {1} použitelnou kontrolu a potřeba jsou {2}. Zkuste to znovu, nebo začněte znovu s jasnějším plánem či jiným zkoušejícím.",
+    "few": "Zkoušející napsal jen {1} použitelné kontroly a potřeba je {2}. Zkuste to znovu, nebo začněte znovu s jasnějším plánem či jiným zkoušejícím.",
+    "many": "Zkoušející napsal jen {1} použitelné kontroly a potřeba je {2}. Zkuste to znovu, nebo začněte znovu s jasnějším plánem či jiným zkoušejícím.",
+    "other": "Zkoušející napsal jen {1} použitelných kontrol a potřeba je {2}. Zkuste to znovu, nebo začněte znovu s jasnějším plánem či jiným zkoušejícím."
+  },
+  "The examiner wrote only {1} checks that can be used, and {2} are needed. Try again, or start over with a clearer plan or another examiner.": {
+    "one": "Zkoušející napsal jen {1} použitelnou kontrolu a potřeba je {2}. Zkuste to znovu, nebo začněte znovu s jasnějším plánem či jiným zkoušejícím.",
+    "few": "Zkoušející napsal jen {1} použitelné kontroly a potřeba je {2}. Zkuste to znovu, nebo začněte znovu s jasnějším plánem či jiným zkoušejícím.",
+    "many": "Zkoušející napsal jen {1} použitelné kontroly a potřeba je {2}. Zkuste to znovu, nebo začněte znovu s jasnějším plánem či jiným zkoušejícím.",
+    "other": "Zkoušející napsal jen {1} použitelných kontrol a potřeba je {2}. Zkuste to znovu, nebo začněte znovu s jasnějším plánem či jiným zkoušejícím."
+  },
   "The examiner wrote almost only checks that something stays as it was, and those would pass broken work. Start over with a clearer plan: say what must happen, and by when.": "Zkoušející napsal skoro jen kontroly, že něco zůstane, jak bylo, a těmi by prošla i nefunkční práce. Začněte znovu s jasnějším plánem: řekněte, co se musí stát a do kdy.",
   "The test room did not come to this check.": "Zkušební místnost se k této kontrole nedostala.",
   "Putting right what did not work": "Opravuje se, co nefungovalo",
@@ -8049,7 +8694,12 @@
   "Files changed since this was put together, so nothing was sent. Look at it once more, then send it.": "Od přípravy se soubory změnily, takže se nic neodeslalo. Podívejte se na to ještě jednou a pak to odešlete.",
   "No changed file is left in it, so there is nothing to look at.": "Nezůstal v tom žádný změněný soubor, takže není co prohlížet.",
   "{1} file of the project \"{2}\" sent to \"{3}\" ({4}) for a second opinion": "{1} soubor projektu „{2}“ odeslán do „{3}“ ({4}) k druhému názoru",
-  "{1} files of the project \"{2}\" sent to \"{3}\" ({4}) for a second opinion": { "one": "{1} soubor projektu „{2}“ odeslán do „{3}“ ({4}) k druhému názoru", "few": "{1} soubory projektu „{2}“ odeslány do „{3}“ ({4}) k druhému názoru", "many": "{1} souboru projektu „{2}“ odesláno do „{3}“ ({4}) k druhému názoru", "other": "{1} souborů projektu „{2}“ odesláno do „{3}“ ({4}) k druhému názoru" },
+  "{1} files of the project \"{2}\" sent to \"{3}\" ({4}) for a second opinion": {
+    "one": "{1} soubor projektu „{2}“ odeslán do „{3}“ ({4}) k druhému názoru",
+    "few": "{1} soubory projektu „{2}“ odeslány do „{3}“ ({4}) k druhému názoru",
+    "many": "{1} souboru projektu „{2}“ odesláno do „{3}“ ({4}) k druhému názoru",
+    "other": "{1} souborů projektu „{2}“ odesláno do „{3}“ ({4}) k druhému názoru"
+  },
   "Stopped. What was sent before that cannot be taken back.": "Zastaveno. Co se odeslalo předtím, nelze vzít zpět.",
   "The work stays as the first model left it.": "Práce zůstává tak, jak ji nechal první model.",
   "Atlas did not begin the repair by itself: {1}": "Atlas sám opravu nezačal: {1}",
@@ -8504,5 +9154,136 @@
   "Facebook Marketplace, cars there, and events of a town. The words you search for, your price limits and roughly where you are, are sent to ScrapeCreators. Know this first: the rules of Facebook do not allow programs to collect its pages, and this service does that for you. It is off until you add a key, and that is your decision.": "Facebook Marketplace, auta na něm a akce ve městě. Do ScrapeCreators se posílají slova, která hledáte, vaše cenové limity a přibližně to, kde jste. Nejdřív vězte: pravidla Facebooku nedovolují programům sbírat jeho stránky a tato služba to dělá za vás. Je vypnutá, dokud nepřidáte klíč, a to je vaše rozhodnutí.",
   "Your credits at {1} are used up. What needs them does not work until you add more there.": "Vaše kredity u {1} jsou vyčerpané. Co je potřebuje, nebude fungovat, dokud tam nějaké nepřidáte.",
   "Only {1} credit is left at {2}. Add more there, or what needs them stops.": "U {2} zbývá jen {1} kredit. Přidejte tam další, jinak se to, co je potřebuje, zastaví.",
-  "Only {1} credits are left at {2}. Add more there, or what needs them stops.": "U {2} zbývá jen {1} kreditů. Přidejte tam další, jinak se to, co je potřebuje, zastaví."
+  "Only {1} credits are left at {2}. Add more there, or what needs them stops.": "U {2} zbývá jen {1} kreditů. Přidejte tam další, jinak se to, co je potřebuje, zastaví.",
+  "Part {1} of {2}: {3}": "Část {1} z {2}: {3}",
+  "Only background, nothing to do: {1}": "Jen souvislosti, není co dělat: {1}",
+  "The pictures of this project": "Obrázky tohoto projektu",
+  "Look at the pictures of this project, or have one made anew": "Podívejte se na obrázky tohoto projektu, nebo si nechte některý udělat znovu",
+  "Look at the pictures of this project": "Podívat se na obrázky tohoto projektu",
+  "{1} to be made when the work is built": "{1}: udělají se, až bude práce postavená",
+  "{1} for your photos": "{1} pro vaše fotky",
+  "Downloading a picture model": "Stahuje se obrázkový model",
+  "Loading {1}, which makes the pictures": "Načítá se {1}, který dělá obrázky",
+  "{1} is making the picture": "{1} dělá obrázek",
+  "Making picture {1} of {2}": "Dělá se obrázek {1} z {2}",
+  "{1} ready. Loading {2} again": "Hotovo: {1}. Znovu se načítá {2}",
+  "Stopped after {1}": "Zastaveno po: {1}",
+  "No pictures were made, because this was stopped": "Neudělaly se žádné obrázky, protože to bylo zastaveno",
+  "The pictures could not be made": "Obrázky se nepodařilo udělat",
+  "{1} of {2} pictures made": "Hotové obrázky: {1} z {2}",
+  "{1} made with {2}": "{1}, model {2}",
+  "The first time, so Atlas does not know yet how long it takes": "Je to poprvé, takže Atlas ještě neví, jak dlouho to trvá",
+  "Almost ready": "Skoro hotovo",
+  "About {1} seconds left": "Ještě asi {1} sekund",
+  "About {1} minutes left": {
+    "one": "Ještě asi {1} minuta",
+    "few": "Ještě asi {1} minuty",
+    "many": "Ještě asi {1} minuty",
+    "other": "Ještě asi {1} minut"
+  },
+  "They are made together at the end, so that the models change places only once. Until then plain grey pictures stand in for them.": "Dělají se společně na konci, aby se modely vystřídaly jen jednou. Do té doby je zastupují jednoduché šedé obrázky.",
+  "This happens once. The model stays on this PC for the next pictures.": "To se stane jen jednou. Model zůstane na tomto počítači pro další obrázky.",
+  "{1} leaves the graphics card for a moment, to make room. It comes back when all pictures are there.": "{1} na chvíli opustí grafickou kartu, aby udělal místo. Vrátí se, až budou všechny obrázky hotové.",
+  "{1} goes on when all pictures are there.": "{1} pokračuje, až budou všechny obrázky hotové.",
+  "Waits": "Čeká",
+  "Being made": "Dělá se",
+  "Not made": "Neudělal se",
+  "Your photo goes here": "Sem patří vaše fotka",
+  "A plain grey picture that keeps the place": "Jednoduchý šedý obrázek, který drží místo",
+  "Your own picture": "Váš vlastní obrázek",
+  "Stop this picture": "Zastavit tento obrázek",
+  "Stop the pictures": "Zastavit obrázky",
+  "How far the pictures are": "Jak daleko jsou obrázky",
+  "Pictures for this project": "Obrázky pro tento projekt",
+  "A grey place for your photo": "Šedé místo pro vaši fotku",
+  "The people in these pictures are made up.": "Lidé na těchto obrázcích jsou vymyšlení.",
+  "The grey ones keep the place for photos of real people. Press one to put your photo there.": "Šedé drží místo pro fotky skutečných lidí. Stiskněte některý a vložte tam svou fotku.",
+  "Look at the pictures": "Podívat se na obrázky",
+  "put the earlier picture back": "vrátit dřívější obrázek",
+  "The earlier picture is back.": "Dřívější obrázek je zpět.",
+  "make a new picture": "udělat nový obrázek",
+  "Atlas cannot open that picture. Choose a JPG, PNG or WebP file.": "Atlas tento obrázek neumí otevřít. Vyberte soubor JPG, PNG nebo WebP.",
+  "put your picture into the project": "vložit váš obrázek do projektu",
+  "Your picture is in the project now.": "Váš obrázek je teď v projektu.",
+  "Not made yet": "Ještě se neudělal",
+  "Made-up people": "Vymyšlení lidé",
+  "choose the picture model": "vybrat obrázkový model",
+  "Atlas chooses ({1})": "Vybírá Atlas ({1})",
+  "Made with": "Udělal",
+  "Open source, free for private use and business.": "Otevřený zdroj, zdarma pro soukromé použití i firmy.",
+  "Read the terms of this model before you use its pictures in public.": "Než použijete obrázky tohoto modelu veřejně, přečtěte si jeho podmínky.",
+  "Made at the end": "Udělá se na konci",
+  "Being made anew": "Dělá se znovu",
+  "Being made...": "Dělá se...",
+  "Make this picture": "Udělat tento obrázek",
+  "Make a new one": "Udělat nový",
+  "Use my own photo...": "Použít vlastní fotku...",
+  "All pictures": "Všechny obrázky",
+  "This picture is of a real person, so Atlas does not make up a face. Put their own photo here.": "Na tomto obrázku je skutečný člověk, takže Atlas si tvář nevymýšlí. Vložte sem jeho vlastní fotku.",
+  "This workspace is look only. To change its pictures, press Change at the top.": "Tento pracovní prostor je jen pro čtení. Chcete-li změnit jeho obrázky, stiskněte nahoře „Upravit“.",
+  "What belongs here": "Co sem patří",
+  "What the picture shows": "Co obrázek ukazuje",
+  "If you have a picture made here, it shows a made-up person. Do not present it as somebody real.": "Když si tu necháte udělat obrázek, bude na něm vymyšlený člověk. Nevydávejte ho za někoho skutečného.",
+  "Change the words, or leave them as they are to get another try. The earlier picture is kept.": "Změňte slova, nebo je nechte tak a zkuste to znovu. Dřívější obrázek se uchová.",
+  "There is no model on this PC that can make pictures.": "Na tomto počítači není model, který umí dělat obrázky.",
+  "Get one on the Models screen": "Stáhněte si ho na obrazovce „Modely“",
+  "Put the earlier one back": "Vrátit dřívější",
+  "Looking for the pictures...": "Hledají se obrázky...",
+  "No pictures yet": "Zatím žádné obrázky",
+  "When you ask for a page or an app, Atlas has its pictures made here on your PC and shows them in this tab.": "Když požádáte o stránku nebo aplikaci, Atlas k ní nechá udělat obrázky tady na vašem počítači a ukáže je na této kartě.",
+  "This workspace is look only. To have pictures made, press Change at the top.": "Tento pracovní prostor je jen pro čtení. Chcete-li nechat udělat obrázky, stiskněte nahoře „Upravit“.",
+  "Ask for pictures": "Požádat o obrázky",
+  "Give this project fitting pictures, and put them where they belong.": "Dej tomuto projektu vhodné obrázky a vlož je tam, kam patří.",
+  "No picture model yet": "Zatím žádný obrázkový model",
+  "There is no model on this PC that can make pictures. Atlas offers you one when a project needs pictures, or you can choose one yourself.": "Na tomto počítači není model, který umí dělat obrázky. Atlas vám ho nabídne, až bude projekt potřebovat obrázky, nebo si ho můžete vybrat sami.",
+  "Open the Models screen": "Otevřít obrazovku „Modely“",
+  "stopped building because one answer had taken too long": "tvorba zastavena, protože jedna odpověď trvala příliš dlouho",
+  "This takes about {1} seconds.": "Trvá to asi {1} sekund.",
+  "This takes about {1} minutes.": {
+    "one": "Trvá to asi {1} minutu.",
+    "few": "Trvá to asi {1} minuty.",
+    "many": "Trvá to asi {1} minuty.",
+    "other": "Trvá to asi {1} minut."
+  },
+  "Make 1 picture with {1} in \"{2}\".": "Udělat: 1 obrázek, model {1}, v „{2}“.",
+  "Make {1} pictures with {2} in \"{3}\".": {
+    "one": "Udělat: {1} obrázek, model {2}, v „{3}“.",
+    "few": "Udělat: {1} obrázky, model {2}, v „{3}“.",
+    "many": "Udělat: {1} obrázku, model {2}, v „{3}“.",
+    "other": "Udělat: {1} obrázků, model {2}, v „{3}“."
+  },
+  "Places for photos of real people in \"{1}\": {2}.": "Místa pro fotky skutečných lidí v „{1}“: {2}.",
+  "Atlas does not make up their faces.": "Atlas si jejich tváře nevymýšlí.",
+  "They are made when all parts of the work are built.": "Udělají se, až budou postavené všechny části práce.",
+  "{1} makes room on the graphics card and is loaded again afterwards.": "{1} udělá místo na grafické kartě a potom se znovu načte.",
+  "Pictures that are there now and will be replaced: {1}.": "Obrázky, které tam teď jsou a budou nahrazeny: {1}.",
+  "A copy of each is kept.": "Od každého se uchová kopie.",
+  "This project needs 1 picture, and there is no model on this PC that can make it.": "Tento projekt potřebuje: 1 obrázek. Na tomto počítači není model, který umí dělat obrázky.",
+  "This project needs {1} pictures, and there is no model on this PC that can make them.": {
+    "one": "Tento projekt potřebuje: {1} obrázek. Na tomto počítači není model, který umí dělat obrázky.",
+    "few": "Tento projekt potřebuje: {1} obrázky. Na tomto počítači není model, který umí dělat obrázky.",
+    "many": "Tento projekt potřebuje: {1} obrázku. Na tomto počítači není model, který umí dělat obrázky.",
+    "other": "Tento projekt potřebuje: {1} obrázků. Na tomto počítači není model, který umí dělat obrázky."
+  },
+  "Your yes downloads {1} ({2}) from Hugging Face, makes the pictures on this PC and saves them in \"{3}\".": "Když řeknete ano, stáhne se {1} ({2}) z Hugging Face, obrázky se udělají na tomto počítači a uloží se do „{3}“.",
+  "It is free and open source, for private use and for business.": "Je zdarma a s otevřeným zdrojem, pro soukromé použití i firmy.",
+  "Licence: {1}.": "Licence: {1}.",
+  "If you say no, the pictures are drawn in a simple way instead.": "Když řeknete ne, obrázky se místo toho jednoduše nakreslí.",
+  "Yes, download it": "Ano, stáhnout",
+  "it was stopped": "bylo to zastaveno",
+  "it could not be made": "nepodařilo se to udělat",
+  "Atlas does not know that picture any more.": "Atlas už tento obrázek nezná.",
+  "There is no model on this PC that can make pictures. Get one on the Models screen first.": "Na tomto počítači není model, který umí dělat obrázky. Nejdřív si ho stáhněte na obrazovce „Modely“.",
+  "This picture is being made already.": "Tento obrázek se už dělá.",
+  "Say in a few more words what the picture should show.": "Řekněte trochu podrobněji, co má obrázek ukazovat.",
+  "There is no earlier version of this picture.": "Tento obrázek nemá žádnou dřívější verzi.",
+  "That has ended already.": "To už skončilo.",
+  "That model cannot make pictures here.": "Tento model tu nemůže dělat obrázky.",
+  "That picture is too large.": "Tento obrázek je příliš velký.",
+  "Everything on the list works. Atlas tried it.": "Všechno ze seznamu funguje. Atlas to vyzkoušel.",
+  "Make pictures for the project": "Udělat obrázky pro projekt",
+  "Has real pictures (photos, illustrations, backgrounds) made by a picture model and saved as PNG files in the workspace.": "Nechá obrázkový model udělat skutečné obrázky (fotky, ilustrace, pozadí) a uloží je jako soubory PNG do pracovního prostoru.",
+  "Get a picture model": "Stáhnout obrázkový model",
+  "Try a program or a server": "Vyzkoušet program nebo server",
+  "Tries a command line program or a server in a fresh copy of the workspace, which is thrown away afterwards, and tells you what really came out.": "Vyzkouší program příkazového řádku nebo server v nové kopii pracovního prostoru, která se potom smaže, a řekne ti, co skutečně vyšlo."
 }

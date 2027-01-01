@@ -133,7 +133,7 @@ function install(d: PartDeps) {
       // The question may have waited for minutes: the workspace is looked at again.
       const w = ready(f.workspaceId, f.kind, who.id);
       const messages: ChatMessage[] = [{ role: 'user', content: id === 'plan' ? planAsk(f.goal, f.context, again) : id === 'build' ? workAsk(f.goal, f.plan ?? '', f.context) : planAsk(f.goal, f.context) }];
-      if (id === 'build') { const told = workWords(core, { workspaceId: w.id, space: 'workspace', messages }), more = workOrder(f.kind, !!f.plan); messages.unshift(more ? { ...told, content: `${told.content} ${more}` } : told); }
+      if (id === 'build') { const told = workWords(core, { workspaceId: w.id, space: 'workspace', messages }), more = workOrder(f.kind, !!f.plan); messages.unshift(more ? { ...told, content: `${told.content} ${more}`, ...(told.short ? { short: `${told.short}\n${more}` } : {}) } : told); }
       else messages.unshift({ role: 'system', own: true, content: id === 'plan' ? planOrder(f.kind, w.name) : lookOrder(f.kind, w.name, changed.files, changed.known) });
       // Words of strangers that came into the conversation before this count here too.
       const talks = core.parts.talks, said = talks?.current(`ws:${w.id}`), heard = (f.after ?? []).some(x => jobs.get(x)?.heard) || (!!said && !!talks.outside(said));

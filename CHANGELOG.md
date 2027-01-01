@@ -25,6 +25,11 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **Charts in paper trading,** and a picked stock fills in the form.
 - **Plainer words on every screen,** a search in Settings that knows ordinary words, a list of keyboard shortcuts (F1), and a message with Undo where something is taken away.
 - **Bug fixes:** what Atlas knows about your files stays up to date, answers about a web page go deeper when you ask for more, and a window that was closed comes back with its size and place.
+- **Real pictures in your projects:** when a page or an app needs pictures, the coding model says what each one shows, and a picture model on your PC makes them. All of them are made in one go, so that the two models change places on the graphics card only once. You see which picture is being made, how long it will take, and can stop it. Without a picture model Atlas asks in the conversation whether to download a free and open one; after a no it draws simple pictures as before. Under "Pictures" in the Workspace you look at them, change the words and have one made anew, put the earlier one back, or use your own photo. Atlas never makes up the face of a real person: there it keeps a grey place for your photo.
+- **Every wish is on the list:** Atlas itself cuts a coding request into its single wishes, so that none is forgotten, and says at the end which it tried and found working, which do not work, and which nobody tried.
+- **Atlas tries programs and servers itself:** it runs them in a copy of your project, with made-up data, and compares what comes out with your words. Web pages that come from a project's own server are opened and used too.
+- **Large coding requests are built in parts:** each part is done with a fresh memory, tried by Atlas and repaired before the next one begins. A repair that breaks something else is taken back. You see which part is at work.
+- **Coding with small models:** models of up to about 12 billion parameters get fewer tools, the files of your request at once, shorter instructions and an easier way to change files. They begin with about a fifth of what they had to read before.
 
 ## 0.1.0-beta.11 (2027-01-01)
 

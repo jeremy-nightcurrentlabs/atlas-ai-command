@@ -24,7 +24,7 @@ export function earlier(turns, path) {
 /** The lines of an answer's list that nobody confirmed. A line that a later list names too belongs to that one. */
 export function openOf(turns, turn) {
   const later = new Set(turns.slice(turns.indexOf(turn) + 1).flatMap(t => (t.plan || []).map(l => l.what.toLowerCase())));
-  return (turn.plan || []).filter(l => !l.done && !later.has(l.what.toLowerCase())).map(l => l.what);
+  return (turn.plan || []).filter(l => !l.done && !l.skip && !later.has(l.what.toLowerCase())).map(l => l.what);
 }
 
 /** The request behind "Finish these". */

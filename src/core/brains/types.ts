@@ -22,6 +22,7 @@ export type ChatMessage = { role: 'system' | 'user' | 'assistant' | 'tool'; cont
   theirs?: boolean;             // a file or a picture came with this conversation: what it says was written by others, so the answer counts as one that has read words of strangers
   read?: string;                // an earlier answer that read pages or files: its number. What it read is in memory only (readings.ts)
   thought?: string;             // what the model thought before this turn, for the built-in engine only: a model that is made to think goes on from it (see thoughts in toolbox.ts)
+  short?: string;               // the same instructions in few words, which a small model gets instead of the content (see small.ts)
   own?: boolean };              // Atlas wrote it itself, about the tools of this PC: it says nothing to a brain elsewhere that has none of them
 export type ToolSpec = { name: string; description: string; parameters: unknown };
 
@@ -33,6 +34,7 @@ export type ChatRequest = {
   temperature?: number;
   seed?: number;                // the same one gives the same choices of words where the server can do that; without it they differ each time
   effort?: Effort;              // how much there is to think about, for a model that knows levels (see effort.ts)
+  careful?: boolean;            // a small model writes code or asks for tools: it picks its words with care (see CAREFUL in openaiStyle.ts)
   think?: boolean;              // false: answer at once, without a hidden thinking phase, where the model can
 };
 

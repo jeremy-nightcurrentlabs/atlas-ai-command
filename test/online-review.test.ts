@@ -187,6 +187,34 @@ test('by itself: it waits for the owner, or goes when that was allowed with the 
   } finally { await b.close(); }
 });
 
+test('work built in parts is looked at once, with the files of all parts, and its repair is one piece with the chosen faults as its list', async () => {
+  const b = await bench(), { core } = b, ends: string[] = [];
+  try {
+    const small = core.brains.add({ name: 'Small', kind: 'builtin-text', config: { ...textCfg(5000), ctx: 32_768, strength: 'small' } }).row.id, asked: string[] = []; let n = 0;
+    core.workspaces.update(b.ws, { free: true }); core.parts.terminal.allow(b.ws); core.parts.terminal.door.free = () => true;
+    // It plays the model: a plan of two parts, a file for each, no checks, and an answer.
+    (core.brains.get(small) as any).chat = async (req: any, ctx: any) => {
+      const sys = req.messages[0].content, first = req.messages.find((m: any) => m.role === 'user')?.content ?? '', part = /YOUR PART, (\d)/.exec(first)?.[1], again = req.messages.at(-1).role === 'tool'; asked.push(/^You plan work/.test(sys) ? 'plan' : part ? `part ${part}` : 'answer');
+      if (/^You plan work/.test(sys)) ctx.onDelta('{"design": "two files", "parts": [{"title": "One", "wishes": [1, 2, 3, 4], "files": ["a.js"]}, {"title": "Two", "wishes": [5, 6, 7], "files": ["b.js"]}]}');
+      else if (/^You write checks/.test(sys)) ctx.onDelta('{"checks": []}');
+      else if (part && !again) ctx.onToolCalls([{ id: `c${++n}`, name: 'write_file', args: { path: part === '1' ? 'a.js' : 'b.js', content: part === '1' ? A : 'export const two = 2;\n' } }]);
+      else ctx.onDelta('Done.');
+    };
+    core.jobs.on('finished', (j: any) => { if (!j.helperOf) ends.push(j.id); });
+    const ASK = `Make a small program for sums.\n${['adds', 'subtracts', 'shares', 'rounds', 'prints', 'counts'].map(w => `- it ${w} numbers`).join('\n')}`;
+    await b.ok('PUT', b.ws, { brain: b.big, when: 'after' });
+    const job = await finished(core, core.jobs.submitText({ brainId: small, messages: [{ role: 'user', content: ASK }], tools: true, workspaceId: b.ws, space: 'workspace' }).id, 30_000);
+    assert.equal(job.result, 'ok', job.detail); assert.equal(job.parts?.length, 2, 'it was built in parts'); assert.deepEqual(ends, [job.id]);
+    await until(async () => (await b.reviews()).length === 1); await sleep(200); const [r] = await b.reviews(); assert.equal((await b.reviews()).length, 1); assert.equal(r.answer, job.id);
+    assert.deepEqual(r.files.filter((f: any) => f.why === 'changed').map((f: any) => f.path).sort(), ['a.js', 'b.js']); assert.match((await b.ok('GET', `of/${r.id}/text`)).text, /it subtracts numbers/);
+    b.far.s.say = JSON.stringify({ findings: [fault(), fault({ title: 'Nobody rounds', quote: 'const two = 2;', file: 'b.js', edits: [] }), fault({ title: 'Nobody counts', quote: 'export const two', file: 'b.js', edits: [] })] });
+    await b.ok('POST', `of/${r.id}/send`, { print: r.print }); const o = await b.done(r.id); assert.equal(o.state, 'done', o.note); assert.equal(o.findings.length, 3); asked.length = 0;
+    const fix = await b.ok('POST', `of/${r.id}/repair`, { findings: o.findings.map((f: any) => f.id) }), end = await finished(core, fix.jobId, 30_000); assert.equal(end.result, 'ok', end.detail);
+    assert.equal(end.parts, undefined); assert.ok(!asked.includes('plan')); assert.deepEqual(end.plan.map((l: any) => l.what), o.findings.map((f: any) => f.title)); assert.match(fs.readFileSync(path.join(b.dir, 'a.js'), 'utf8'), /a \+ b/);
+    assert.equal((await b.state(r.id)).repair.state, 'done'); assert.equal((await b.state(r.id)).findings[0].state, 'made');
+  } finally { await b.close(); }
+});
+
 test('no answer, a broken one and a stop are told, and the work stays as it was', async () => {
   const b = await bench();
   try {

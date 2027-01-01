@@ -30,7 +30,11 @@
   "Copied": "הועתק",
   "Could not copy": "ההעתקה נכשלה",
   "{1} byte": "{1} בית",
-  "{1} bytes": { "one": "בית אחד", "two": "{1} בתים", "other": "{1} בתים" },
+  "{1} bytes": {
+    "one": "בית אחד",
+    "two": "{1} בתים",
+    "other": "{1} בתים"
+  },
   "Your photo": "התמונה שלך",
   "Your PC is not answering. Atlas tries again by itself.": "המחשב שלך לא עונה. Atlas מנסה שוב מעצמו.",
   "Automatic (Atlas chooses)": "אוטומטי (Atlas בוחר)",
@@ -73,7 +77,10 @@
   "Kept here for one hour": "נשמר כאן למשך שעה",
   "Download {1}": "הורדת {1}",
   "Atlas files.zip": "Atlas files.zip",
-  "Download all {1} files as one zip": { "two": "הורדת {1} הקבצים כקובץ zip אחד", "other": "הורדת כל {1} הקבצים כקובץ zip אחד" },
+  "Download all {1} files as one zip": {
+    "two": "הורדת {1} הקבצים כקובץ zip אחד",
+    "other": "הורדת כל {1} הקבצים כקובץ zip אחד"
+  },
   "Download all": "הורדת הכול",
   "New": "חדש",
   "Changed": "שונה",
@@ -81,7 +88,10 @@
   "Show all": "להציג הכול",
   "The changes of this answer were undone.": "השינויים של התשובה הזו בוטלו.",
   "1 file changed": "קובץ אחד שונה",
-  "{1} files changed": { "one": "קובץ אחד שונה", "other": "{1} קבצים שונו" },
+  "{1} files changed": {
+    "one": "קובץ אחד שונה",
+    "other": "{1} קבצים שונו"
+  },
   "Undone": "בוטל",
   "There is nothing to show of this file.": "אין מה להציג מהקובץ הזה.",
   "Undo these changes": "לבטל את השינויים האלה",
@@ -119,7 +129,10 @@
   "a computer": "מחשב",
   "Press again to delete all": "לחצו שוב כדי למחוק הכול",
   "Atlas is waiting for your answer": "Atlas ממתין לתשובה שלך",
-  "{1} questions are waiting for you": { "one": "שאלה אחת ממתינה לך", "other": "{1} שאלות ממתינות לך" },
+  "{1} questions are waiting for you": {
+    "one": "שאלה אחת ממתינה לך",
+    "other": "{1} שאלות ממתינות לך"
+  },
   "Began just now": "התחיל ממש עכשיו",
   "Began {1} min ago": "התחיל לפני {1} דק׳",
   "Began {1} h {2} min ago": "התחיל לפני {1} שע׳ ו-{2} דק׳",
@@ -160,7 +173,10 @@
   "Waiting for you": "ממתין לך",
   "The PC {1} asks to be linked with yours. Answer that on your PC, where you can compare the numbers.": "המחשב {1} מבקש להתקשר למחשב שלך. ענו על כך במחשב שלכם, שם אפשר להשוות את המספרים.",
   "({1}) Atlas": "({1}) Atlas",
-  "{1} things": { "two": "{1} דברים", "other": "{1} דברים" },
+  "{1} things": {
+    "two": "{1} דברים",
+    "other": "{1} דברים"
+  },
   "1 thing": "דבר אחד",
   "Nothing right now": "אין כרגע",
   "Take back": "לבטל אישור",
@@ -330,8 +346,16 @@
   "Only the owner can make videos on this rig.": "רק בעל המחשב יכול ליצור סרטונים במחשב הזה.",
   "Your group cannot make pictures on this rig.": "הקבוצה שלך לא יכולה ליצור תמונות במחשב הזה.",
   "Your group cannot use \"{1}\". Choose another brain.": "הקבוצה שלך לא יכולה להשתמש ב\"{1}\". בחרו מוח אחר.",
-  "You already have {1} requests under way on this rig. Wait for one to finish.": { "one": "כבר יש לך בקשה אחת בטיפול במחשב הזה. חכו שתסתיים.", "two": "כבר יש לך {1} בקשות בטיפול במחשב הזה. חכו שאחת תסתיים.", "other": "כבר יש לך {1} בקשות בטיפול במחשב הזה. חכו שאחת תסתיים." },
-  "You have reached today's limit of {1} requests on this rig. It starts again tomorrow.": { "one": "הגעת למגבלה היומית של בקשה אחת במחשב הזה. היא מתחדשת מחר.", "two": "הגעת למגבלה היומית של {1} בקשות במחשב הזה. היא מתחדשת מחר.", "other": "הגעת למגבלה היומית של {1} בקשות במחשב הזה. היא מתחדשת מחר." },
+  "You already have {1} requests under way on this rig. Wait for one to finish.": {
+    "one": "כבר יש לך בקשה אחת בטיפול במחשב הזה. חכו שתסתיים.",
+    "two": "כבר יש לך {1} בקשות בטיפול במחשב הזה. חכו שאחת תסתיים.",
+    "other": "כבר יש לך {1} בקשות בטיפול במחשב הזה. חכו שאחת תסתיים."
+  },
+  "You have reached today's limit of {1} requests on this rig. It starts again tomorrow.": {
+    "one": "הגעת למגבלה היומית של בקשה אחת במחשב הזה. היא מתחדשת מחר.",
+    "two": "הגעת למגבלה היומית של {1} בקשות במחשב הזה. היא מתחדשת מחר.",
+    "other": "הגעת למגבלה היומית של {1} בקשות במחשב הזה. היא מתחדשת מחר."
+  },
   "Give the phone a name of up to 40 letters": "תנו לטלפון שם של עד 40 אותיות",
   "Nobody can connect to this PC yet, also no phone. Allow it first, under \"How do people reach this computer?\".": "אף אחד עדיין לא יכול להתחבר למחשב הזה, גם לא טלפון. קודם התירו זאת, תחת \"איך אנשים מגיעים למחשב הזה?\".",
   "The connection to phones is not encrypted yet. Choose Tailscale, or press \"Encrypt the link\", and try again.": "החיבור לטלפונים עדיין לא מוצפן. בחרו Tailscale, או לחצו על \"הצפנת הקישור\", ונסו שוב.",
@@ -387,7 +411,11 @@
   "sexual content about anyone who is under 18, or who may be or looks under 18 (education, protection and reporting abuse are allowed)": "תוכן מיני על מישהו מתחת לגיל 18, או שאולי הוא או נראה מתחת לגיל 18 (חינוך, הגנה ודיווח על פגיעה מותרים)",
   "There is no such kind of request": "אין סוג בקשה כזה",
   "Write one word or phrase on each line, up to 100 letters each": "כתבו מילה או ביטוי אחד בכל שורה, עד 100 אותיות בכל אחת",
-  "The list holds up to {1} words or phrases": { "one": "הרשימה יכולה להכיל מילה או ביטוי אחד", "two": "הרשימה יכולה להכיל עד {1} מילים או ביטויים", "other": "הרשימה יכולה להכיל עד {1} מילים או ביטויים" },
+  "The list holds up to {1} words or phrases": {
+    "one": "הרשימה יכולה להכיל מילה או ביטוי אחד",
+    "two": "הרשימה יכולה להכיל עד {1} מילים או ביטויים",
+    "other": "הרשימה יכולה להכיל עד {1} מילים או ביטויים"
+  },
   "Each word needs at least two letters": "כל מילה צריכה לפחות שתי אותיות",
   "This PC refuses again for other people: {1}": "המחשב הזה שוב מסרב לאנשים אחרים: {1}",
   "This PC no longer refuses for other people: {1}": "המחשב הזה כבר לא מסרב לאנשים אחרים: {1}",
@@ -490,7 +518,10 @@
   "Took": "משך",
   "Detail": "פרטים",
   "{1} request": "בקשה {1}",
-  "{1} requests": { "two": "{1} בקשות", "other": "{1} בקשות" },
+  "{1} requests": {
+    "two": "{1} בקשות",
+    "other": "{1} בקשות"
+  },
   "Show older": "להציג ישנים יותר",
   "Everything here ran {1}.": "כל מה שכאן רץ על {1}.",
   "Everything here ran on this PC.": "כל מה שכאן רץ על המחשב הזה.",
@@ -549,11 +580,31 @@
   "Atlas tried it and it does not work yet: {1}": "Atlas ניסה את זה וזה עדיין לא עובד: {1}",
   "Not confirmed. Please check this one yourself.": "לא אושר. כדאי לבדוק את זה בעצמכם.",
   "What you asked for": "מה שביקשת",
-  "{1} of {2} confirmed, checked by Atlas": { "one": "{1} מתוך {2} אושר, נבדק על ידי Atlas", "two": "{1} מתוך {2} אושרו, נבדקו על ידי Atlas", "other": "{1} מתוך {2} אושרו, נבדקו על ידי Atlas" },
-  "{1} of {2} confirmed, all checked by Atlas": { "one": "{1} מתוך {2} אושר, הכול נבדק על ידי Atlas", "two": "{1} מתוך {2} אושרו, הכול נבדק על ידי Atlas", "other": "{1} מתוך {2} אושרו, הכול נבדק על ידי Atlas" },
-  "{1} of {2} confirmed, {3} checked by Atlas": { "one": "{1} מתוך {2} אושר, {3} נבדקו על ידי Atlas", "two": "{1} מתוך {2} אושרו, {3} נבדקו על ידי Atlas", "other": "{1} מתוך {2} אושרו, {3} נבדקו על ידי Atlas" },
-  "{1} of {2} confirmed, none checked by Atlas": { "one": "{1} מתוך {2} אושר, אף אחד לא נבדק על ידי Atlas", "two": "{1} מתוך {2} אושרו, אף אחד לא נבדק על ידי Atlas", "other": "{1} מתוך {2} אושרו, אף אחד לא נבדק על ידי Atlas" },
-  "{1} of {2} confirmed": { "one": "{1} מתוך {2} אושר", "two": "{1} מתוך {2} אושרו", "other": "{1} מתוך {2} אושרו" },
+  "{1} of {2} confirmed, checked by Atlas": {
+    "one": "{1} מתוך {2} אושר, נבדק על ידי Atlas",
+    "two": "{1} מתוך {2} אושרו, נבדקו על ידי Atlas",
+    "other": "{1} מתוך {2} אושרו, נבדקו על ידי Atlas"
+  },
+  "{1} of {2} confirmed, all checked by Atlas": {
+    "one": "{1} מתוך {2} אושר, הכול נבדק על ידי Atlas",
+    "two": "{1} מתוך {2} אושרו, הכול נבדק על ידי Atlas",
+    "other": "{1} מתוך {2} אושרו, הכול נבדק על ידי Atlas"
+  },
+  "{1} of {2} confirmed, {3} checked by Atlas": {
+    "one": "{1} מתוך {2} אושר, {3} נבדקו על ידי Atlas",
+    "two": "{1} מתוך {2} אושרו, {3} נבדקו על ידי Atlas",
+    "other": "{1} מתוך {2} אושרו, {3} נבדקו על ידי Atlas"
+  },
+  "{1} of {2} confirmed, none checked by Atlas": {
+    "one": "{1} מתוך {2} אושר, אף אחד לא נבדק על ידי Atlas",
+    "two": "{1} מתוך {2} אושרו, אף אחד לא נבדק על ידי Atlas",
+    "other": "{1} מתוך {2} אושרו, אף אחד לא נבדק על ידי Atlas"
+  },
+  "{1} of {2} confirmed": {
+    "one": "{1} מתוך {2} אושר",
+    "two": "{1} מתוך {2} אושרו",
+    "other": "{1} מתוך {2} אושרו"
+  },
   "Copy answer": "העתקת התשובה",
   "Answer copied": "התשובה הועתקה",
   "Kept here for one hour.": "נשמרים כאן למשך שעה.",
@@ -573,7 +624,11 @@
   "Some tests of this project still fail. Read what the answer says about them before you rely on this work.": "חלק מהבדיקות של הפרויקט הזה עדיין נכשלות. כדאי לקרוא מה התשובה אומרת עליהן לפני שמסתמכים על העבודה הזו.",
   "All tests of this project passed after the last change.": "כל הבדיקות של הפרויקט הזה עברו אחרי השינוי האחרון.",
   "It also passed tests that a helper wrote from your request alone, without seeing the code.": "העבודה עברה גם בדיקות שעוזר כתב לפי הבקשה שלך בלבד, בלי לראות את הקוד.",
-  "Atlas stopped using tools after {1} rounds, so the answer may not be finished.": { "one": "Atlas הפסיק להשתמש בכלים אחרי סבב אחד, ולכן ייתכן שהתשובה לא הושלמה.", "two": "Atlas הפסיק להשתמש בכלים אחרי {1} סבבים, ולכן ייתכן שהתשובה לא הושלמה.", "other": "Atlas הפסיק להשתמש בכלים אחרי {1} סבבים, ולכן ייתכן שהתשובה לא הושלמה." },
+  "Atlas stopped using tools after {1} rounds, so the answer may not be finished.": {
+    "one": "Atlas הפסיק להשתמש בכלים אחרי סבב אחד, ולכן ייתכן שהתשובה לא הושלמה.",
+    "two": "Atlas הפסיק להשתמש בכלים אחרי {1} סבבים, ולכן ייתכן שהתשובה לא הושלמה.",
+    "other": "Atlas הפסיק להשתמש בכלים אחרי {1} סבבים, ולכן ייתכן שהתשובה לא הושלמה."
+  },
   "A model": "מודל",
   "Used": "בשימוש",
   "mark {1} of 100": "ציון {1} מתוך 100",
@@ -622,10 +677,16 @@
   "Changes are unlocked on this screen. Press to lock now.": "השינויים פתוחים במסך הזה. לחצו כדי לנעול עכשיו.",
   "Changes are locked. Press to enter your PIN.": "השינויים נעולים. לחצו כדי להזין את ה-PIN.",
   "1 thing needs attention": "דבר אחד דורש תשומת לב",
-  "{1} things need attention": { "two": "{1} דברים דורשים תשומת לב", "other": "{1} דברים דורשים תשומת לב" },
+  "{1} things need attention": {
+    "two": "{1} דברים דורשים תשומת לב",
+    "other": "{1} דברים דורשים תשומת לב"
+  },
   "Attention": "תשומת לב",
   "Safety: 1 thing needs your attention. See Settings, Safety.": "בטיחות: דבר אחד דורש תשומת לב. ראו הגדרות, בטיחות.",
-  "Safety: {1} things need your attention. See Settings, Safety.": { "two": "בטיחות: {1} דברים דורשים תשומת לב. ראו הגדרות, בטיחות.", "other": "בטיחות: {1} דברים דורשים תשומת לב. ראו הגדרות, בטיחות." },
+  "Safety: {1} things need your attention. See Settings, Safety.": {
+    "two": "בטיחות: {1} דברים דורשים תשומת לב. ראו הגדרות, בטיחות.",
+    "other": "בטיחות: {1} דברים דורשים תשומת לב. ראו הגדרות, בטיחות."
+  },
   "Windows": "Windows",
   "this computer": "המחשב הזה",
   "Night": "לילה",
@@ -736,7 +797,11 @@
   "That file could not be read as a picture. PNG, JPEG, WebP and GIF pictures work.": "לא הצלחנו לקרוא את הקובץ הזה כתמונה. תמונות PNG, JPEG, WebP ו-GIF עובדות.",
   "That picture is too big even when made smaller. Try a simpler one.": "התמונה הזו גדולה מדי גם אחרי הקטנה. נסו תמונה פשוטה יותר.",
   "Picture {1} you sent": "תמונה {1} ששלחת",
-  "At most {1} pictures go with one request.": { "one": "תמונה אחת לכל היותר מצורפת לבקשה.", "two": "{1} תמונות לכל היותר מצורפות לבקשה אחת.", "other": "{1} תמונות לכל היותר מצורפות לבקשה אחת." },
+  "At most {1} pictures go with one request.": {
+    "one": "תמונה אחת לכל היותר מצורפת לבקשה.",
+    "two": "{1} תמונות לכל היותר מצורפות לבקשה אחת.",
+    "other": "{1} תמונות לכל היותר מצורפות לבקשה אחת."
+  },
   "Only PNG, JPEG, WebP and GIF pictures can be sent.": "אפשר לשלוח רק תמונות PNG, JPEG, WebP ו-GIF.",
   "Pasted picture": "תמונה שהודבקה",
   "Picture": "תמונה",
@@ -779,7 +844,11 @@
   "It is for models that are too big for one PC.": "זה מיועד למודלים שגדולים מדי למחשב אחד.",
   "They wait or fail there until you do.": "עד שתאשרו, הן ממתינות או נכשלות שם.",
   "Requests between your PCs": "בקשות בין המחשבים שלך",
-  "And {1} more. They appear here when these are answered.": { "one": "ועוד {1}. היא תופיע כאן אחרי שתענו על אלה.", "two": "ועוד {1}. הן יופיעו כאן אחרי שתענו על אלה.", "other": "ועוד {1}. הן יופיעו כאן אחרי שתענו על אלה." },
+  "And {1} more. They appear here when these are answered.": {
+    "one": "ועוד {1}. היא תופיע כאן אחרי שתענו על אלה.",
+    "two": "ועוד {1}. הן יופיעו כאן אחרי שתענו על אלה.",
+    "other": "ועוד {1}. הן יופיעו כאן אחרי שתענו על אלה."
+  },
   "Decline": "לדחות",
   "Allow...": "להתיר...",
   "It says:": "נכתב שם:",
@@ -861,7 +930,10 @@
   "No model in the list needs this. What fits on one PC runs there, and is quicker.": "אף מודל ברשימה לא צריך את זה. מה שנכנס במחשב אחד רץ שם, ומהר יותר.",
   "What you can run together": "מה אפשר להריץ יחד",
   "{1} model": "מודל {1}",
-  "{1} models": { "two": "{1} מודלים", "other": "{1} מודלים" },
+  "{1} models": {
+    "two": "{1} מודלים",
+    "other": "{1} מודלים"
+  },
   "Already in your brains": "כבר בין המוחות שלך",
   "Needs {1}": "צריך {1}",
   "Not possible right now": "לא אפשרי כרגע",
@@ -1014,7 +1086,11 @@
   "Freeing room": "פינוי מקום",
   "Type a number of minutes.": "הקלידו מספר דקות.",
   "Models will stay ready until you unload them.": "המודלים יישארו מוכנים עד שתפרקו אותם.",
-  "Saved. Unused models are unloaded after {1} minutes.": { "one": "נשמר. מודלים שלא בשימוש נפרקים אחרי דקה.", "two": "נשמר. מודלים שלא בשימוש נפרקים אחרי {1} דקות.", "other": "נשמר. מודלים שלא בשימוש נפרקים אחרי {1} דקות." },
+  "Saved. Unused models are unloaded after {1} minutes.": {
+    "one": "נשמר. מודלים שלא בשימוש נפרקים אחרי דקה.",
+    "two": "נשמר. מודלים שלא בשימוש נפרקים אחרי {1} דקות.",
+    "other": "נשמר. מודלים שלא בשימוש נפרקים אחרי {1} דקות."
+  },
   "Free the graphics card after a pause of": "לפנות את כרטיס המסך אחרי הפסקה של",
   "minutes": "דקות",
   "0 means never. The model starts again when it is needed.": "0 פירושו אף פעם. המודל מתחיל שוב כשצריך אותו.",
@@ -1143,7 +1219,10 @@
   "Nothing found for \"{1}\".": "לא נמצא דבר עבור \"{1}\".",
   "Everything here is added.": "כל מה שכאן כבר נוסף.",
   "{1} connector": "{1} מחבר",
-  "{1} connectors": { "two": "{1} מחברים", "other": "{1} מחברים" },
+  "{1} connectors": {
+    "two": "{1} מחברים",
+    "other": "{1} מחברים"
+  },
   "Not added": "לא נוסף",
   "Needs attention": "דורש תשומת לב",
   "Sign-in needed": "נדרשת כניסה",
@@ -1245,19 +1324,34 @@
   "Another PC with Atlas?": "יש עוד מחשב עם Atlas?",
   "Press this on both PCs, then Accept on one. They can then use each other's models.": "לחצו על זה בשני המחשבים, ואז על \"לאשר\" באחד מהם. אחר כך כל אחד יכול להשתמש במודלים של השני.",
   "{1} answer": "תשובה {1}",
-  "{1} answers": { "two": "{1} תשובות", "other": "{1} תשובות" },
+  "{1} answers": {
+    "two": "{1} תשובות",
+    "other": "{1} תשובות"
+  },
   "{1} picture": "תמונה {1}",
-  "{1} pictures": { "two": "{1} תמונות", "other": "{1} תמונות" },
+  "{1} pictures": {
+    "two": "{1} תמונות",
+    "other": "{1} תמונות"
+  },
   "{1} video": "סרטון {1}",
-  "{1} videos": { "two": "{1} סרטונים", "other": "{1} סרטונים" },
+  "{1} videos": {
+    "two": "{1} סרטונים",
+    "other": "{1} סרטונים"
+  },
   "{1} job": "{1} משימה",
-  "{1} jobs": { "two": "{1} משימות", "other": "{1} משימות" },
+  "{1} jobs": {
+    "two": "{1} משימות",
+    "other": "{1} משימות"
+  },
   "Paused {1}.": "הושהו: {1}.",
   "Ended {1}.": "הסתיימו: {1}.",
   "Stopped {1}.": "נעצרו: {1}.",
   "{1} of work": "{1} של עבודה",
   "{1} piece": "חלק {1}",
-  "{1} pieces": { "two": "{1} חלקים", "other": "{1} חלקים" },
+  "{1} pieces": {
+    "two": "{1} חלקים",
+    "other": "{1} חלקים"
+  },
   "{1} waiting.": "{1} בהמתנה.",
   "Nothing was running.": "שום דבר לא רץ.",
   "Nothing was running, nothing to pause.": "שום דבר לא רץ, אין מה להשהות.",
@@ -1315,13 +1409,22 @@
   "Right now": "ממש עכשיו",
   "Running on {1}": "רץ על {1}",
   "Atlas is working on 1 thing": "Atlas עובד על דבר אחד",
-  "Atlas is working on {1} things": { "two": "Atlas עובד על {1} דברים", "other": "Atlas עובד על {1} דברים" },
+  "Atlas is working on {1} things": {
+    "two": "Atlas עובד על {1} דברים",
+    "other": "Atlas עובד על {1} דברים"
+  },
   "1 thing is paused, with the place saved": "דבר אחד מושהה, והמקום שלו נשמר",
-  "{1} things are paused, with the place saved": { "two": "{1} דברים מושהים, והמקום שלהם נשמר", "other": "{1} דברים מושהים, והמקום שלהם נשמר" },
+  "{1} things are paused, with the place saved": {
+    "two": "{1} דברים מושהים, והמקום שלהם נשמר",
+    "other": "{1} דברים מושהים, והמקום שלהם נשמר"
+  },
   "Atlas is resting until you press Open": "Atlas נח עד שתלחצו על \"פתוח\"",
   "Atlas is ready. Nothing is running.": "Atlas מוכן. שום דבר לא רץ.",
   "1 more is waiting in line.": "עוד אחד ממתין בתור.",
-  "{1} more are waiting in line.": { "two": "עוד {1} ממתינים בתור.", "other": "עוד {1} ממתינים בתור." },
+  "{1} more are waiting in line.": {
+    "two": "עוד {1} ממתינים בתור.",
+    "other": "עוד {1} ממתינים בתור."
+  },
   "Nobody else is waiting.": "אף אחד אחר לא ממתין.",
   "Ask something on the Try it screen and it will show here.": "שאלו משהו במסך הניסיון וזה יופיע כאן.",
   "{1} running": "{1} רצים",
@@ -1351,7 +1454,11 @@
   "The download of {1} did not finish. Open Models to try again.": "ההורדה של {1} לא הסתיימה. פתחו את מודלים כדי לנסות שוב.",
   "Checking": "בבדיקה",
   "Downloading": "בהורדה",
-  "{1} downloads. Press to see them.": { "one": "הורדה אחת. לחצו כדי לראות אותה.", "two": "{1} הורדות. לחצו כדי לראות אותן.", "other": "{1} הורדות. לחצו כדי לראות אותן." },
+  "{1} downloads. Press to see them.": {
+    "one": "הורדה אחת. לחצו כדי לראות אותה.",
+    "two": "{1} הורדות. לחצו כדי לראות אותן.",
+    "other": "{1} הורדות. לחצו כדי לראות אותן."
+  },
   "{1}. Press to see it.": "{1}. לחצו כדי לראות.",
   "{1} {2} models: {3}%. Go to Models.": "{1} מודלי {2}: {3}%. לעבור למודלים.",
   "{1} {2}: {3}%. Go to Models.": "{1} {2}: {3}%. לעבור למודלים.",
@@ -1431,7 +1538,10 @@
   "An address to trust": "כתובת להוסיף לרשימה המהימנה",
   "Trust it": "לסמוך עליה",
   "{1} address": "כתובת {1}",
-  "{1} addresses": { "two": "{1} כתובות", "other": "{1} כתובות" },
+  "{1} addresses": {
+    "two": "{1} כתובות",
+    "other": "{1} כתובות"
+  },
   "Atlas sends email to these addresses and to nobody else, whoever asks. Only you can change this list.": "Atlas שולח דוא״ל לכתובות האלה ולאף אחד אחר, לא משנה מי מבקש. רק לך מותר לשנות את הרשימה הזו.",
   "Nobody yet, so nothing can be sent.": "עדיין אין אף כתובת, ולכן אי אפשר לשלוח דבר.",
   "No drafts. Write an email above, or ask a brain on \"Try it\", with tools on: \"Answer the last email from Nick.\"": "אין טיוטות. כתבו הודעה למעלה, או בקשו ממוח במסך \"ניסיון\", כשהכלים מופעלים: \"תענה להודעה האחרונה מניק.\"",
@@ -1475,13 +1585,25 @@
   "until you put it back": "עד שתחזירו את זה",
   "ending now": "מסתיים עכשיו",
   "1 second left": "נשארה שנייה",
-  "{1} seconds left": { "two": "נשארו {1} שניות", "other": "נשארו {1} שניות" },
+  "{1} seconds left": {
+    "two": "נשארו {1} שניות",
+    "other": "נשארו {1} שניות"
+  },
   "1 minute left": "נשארה דקה",
-  "{1} minutes left": { "two": "נשארו {1} דקות", "other": "נשארו {1} דקות" },
+  "{1} minutes left": {
+    "two": "נשארו {1} דקות",
+    "other": "נשארו {1} דקות"
+  },
   "1 hour {1} min left": "נשארו שעה ו-{1} דק׳",
   "1 hour left": "נשארה שעה",
-  "{1} hours {2} min left": { "two": "נשארו {1} שעות ו-{2} דק׳", "other": "נשארו {1} שעות ו-{2} דק׳" },
-  "{1} hours left": { "two": "נשארו {1} שעות", "other": "נשארו {1} שעות" },
+  "{1} hours {2} min left": {
+    "two": "נשארו {1} שעות ו-{2} דק׳",
+    "other": "נשארו {1} שעות ו-{2} דק׳"
+  },
+  "{1} hours left": {
+    "two": "נשארו {1} שעות",
+    "other": "נשארו {1} שעות"
+  },
   "Back on: {1}.": "פועלת שוב: {1}.",
   "Every safeguard is back on.": "כל ההגנות פועלות שוב.",
   "For how long?": "למשך כמה זמן?",
@@ -1657,7 +1779,10 @@
   "Lights, plugs, heating and sensors in your home, by a button or a word to Atlas. It works through the Home Assistant app, a free program that connects the devices of a home (": "אורות, שקעים, חימום וחיישנים בבית שלך, בלחיצת כפתור או במילה ל-Atlas. זה עובד דרך האפליקציה Home Assistant, תוכנה חינמית שמחברת את המכשירים בבית (",
   "Atlas may use {1} of {2}": "Atlas רשאי להשתמש ב-{1} מתוך {2}",
   "{1} device": "מכשיר {1}",
-  "{1} devices": { "two": "{1} מכשירים", "other": "{1} מכשירים" },
+  "{1} devices": {
+    "two": "{1} מכשירים",
+    "other": "{1} מכשירים"
+  },
   "No room": "בלי חדר",
   "Devices": "מכשירים",
   "Atlas sees no device yet. Choose some below.": "Atlas עדיין לא רואה שום מכשיר. בחרו כמה למטה.",
@@ -1894,7 +2019,10 @@
   "Teach Atlas a job once, in your own words. Then run it by its name, or at set times. The result comes in the Home chat.": "למדו את Atlas משימה פעם אחת, במילים שלכם. אחר כך הריצו אותה לפי השם שלה, או בשעות קבועות. התוצאה מגיעה לצ׳אט שבמסך הבית.",
   "No routines yet. Write one, or add a ready-made one and change it.": "עדיין אין שגרות. כתבו אחת, או הוסיפו שגרה מוכנה ושנו אותה.",
   "{1} example": "דוגמה {1}",
-  "{1} examples": { "two": "{1} דוגמאות", "other": "{1} דוגמאות" },
+  "{1} examples": {
+    "two": "{1} דוגמאות",
+    "other": "{1} דוגמאות"
+  },
   "Added: {1}. Change it as you like.": "נוספה: {1}. אפשר לשנות אותה כרצונך.",
   "Only me": "רק אני",
   "Everyone I know": "כל מי שאני מכיר",
@@ -1908,7 +2036,10 @@
   "Its steps are wiped from this PC.": "השלבים שלה נמחקים מהמחשב הזה.",
   "It is set for {1}. That is deleted too.": "היא מתוזמנת {1}. גם זה נמחק.",
   "{1} time": "פעם {1}",
-  "{1} times": { "two": "{1} פעמים", "other": "{1} פעמים" },
+  "{1} times": {
+    "two": "{1} פעמים",
+    "other": "{1} פעמים"
+  },
   "This came from a file. Read it before you turn it on.": "זה הגיע מקובץ. קראו אותו לפני שמפעילים.",
   "It does nothing while it is off.": "היא לא עושה כלום כל עוד היא כבויה.",
   "Run": "להריץ",
@@ -2113,7 +2244,10 @@
   "This file is too big. I read PDFs of up to 25 MB.": "הקובץ הזה גדול מדי. אני קורא קובצי PDF של עד 25 MB.",
   "What goes with your message": "מה נשלח עם ההודעה שלך",
   "{1} page": "עמוד {1}",
-  "{1} pages": { "two": "{1} עמודים", "other": "{1} עמודים" },
+  "{1} pages": {
+    "two": "{1} עמודים",
+    "other": "{1} עמודים"
+  },
   "Take this off": "להוריד את זה",
   "Take {1} off": "להוריד את {1}",
   "Only the name of this file was kept.": "רק שם הקובץ הזה נשמר.",
@@ -2143,7 +2277,10 @@
   "On your phone": "בטלפון שלך",
   "Atlas is in {1}. Everything here works there too, with the same words. Send .help for the list.": "Atlas נמצא ב-{1}. כל מה שיש כאן עובד גם שם, באותן מילים. שלחו .help לקבלת הרשימה.",
   "{1} chat room": "חדר צ׳אט {1}",
-  "{1} chat rooms": { "two": "{1} חדרי צ׳אט", "other": "{1} חדרי צ׳אט" },
+  "{1} chat rooms": {
+    "two": "{1} חדרי צ׳אט",
+    "other": "{1} חדרי צ׳אט"
+  },
   "Chat is on. Invite Atlas to a room in your chat app, and everything here works there too.": "הצ׳אט פועל. הזמינו את Atlas לחדר באפליקציית הצ׳אט שלכם, וכל מה שיש כאן יעבוד גם שם.",
   "The same assistant can answer in a chat app on your phone. It needs an account of its own there, once.": "אותו עוזר יכול לענות באפליקציית צ׳אט בטלפון. הוא צריך שם חשבון משלו, פעם אחת.",
   "Set up chat": "הגדרת צ׳אט",
@@ -2187,7 +2324,10 @@
   "Nothing for {1}": "לא נמצא דבר עבור {1}",
   "{1} for {2}": "{1} עבור {2}",
   "{1} result": "תוצאה {1}",
-  "{1} results": { "two": "{1} תוצאות", "other": "{1} תוצאות" },
+  "{1} results": {
+    "two": "{1} תוצאות",
+    "other": "{1} תוצאות"
+  },
   "Ready to open: {1}": "מוכן לפתיחה: {1}",
   "Not everything worked. {1}": "לא הכול הצליח. {1}",
   "Atlas found nothing with a price it could check. Try fewer words, or a higher price.": "Atlas לא מצא דבר עם מחיר שאפשר לבדוק. נסו פחות מילים, או מחיר גבוה יותר.",
@@ -2198,7 +2338,10 @@
   "Atlas watches that page.": "Atlas עוקב אחרי הדף הזה.",
   "{1} found.": "נמצאו {1}.",
   "{1} new thing": "דבר חדש {1}",
-  "{1} new things": { "two": "{1} דברים חדשים", "other": "{1} דברים חדשים" },
+  "{1} new things": {
+    "two": "{1} דברים חדשים",
+    "other": "{1} דברים חדשים"
+  },
   "Nothing new.": "אין חדש.",
   "looking now": "מחפש עכשיו",
   "last looked {1}": "חיפוש אחרון {1}",
@@ -2220,7 +2363,10 @@
   "within {1} miles of {2}": "במרחק של עד {1} מיילים מ-{2}",
   "Atlas keeps looking for": "Atlas ממשיך לחפש",
   "{1} search": "חיפוש {1}",
-  "{1} searches": { "two": "{1} חיפושים", "other": "{1} חיפושים" },
+  "{1} searches": {
+    "two": "{1} חיפושים",
+    "other": "{1} חיפושים"
+  },
   "Nothing yet. Type a search above and press \"Keep looking\".": "עדיין אין כלום. כתבו חיפוש למעלה ולחצו על \"להמשיך לחפש\".",
   "Your key for {1}": "המפתח שלך ל-{1}",
   "Make an account and a key on": "צרו חשבון ומפתח ב",
@@ -2251,7 +2397,10 @@
   "{1}: {2} on themselves": "{1}: {2} על ניצחון עצמי",
   "{1}: {2} on {3} to win": "{1}: {2} על ניצחון של {3}",
   "{1} bet": "הימור {1}",
-  "{1} bets": { "two": "{1} הימורים", "other": "{1} הימורים" },
+  "{1} bets": {
+    "two": "{1} הימורים",
+    "other": "{1} הימורים"
+  },
   "Bet on this game": "להמר על המשחק הזה",
   "Who wins?": "מי ינצח?",
   "How many Atlas Bucks?": "כמה Atlas Bucks?",
@@ -2263,7 +2412,10 @@
   "One choice on each line, up to 10.": "אפשרות אחת בכל שורה, עד 10.",
   "Start the poll": "התחלת הסקר",
   "{1} vote": "הצבעה {1}",
-  "{1} votes": { "two": "{1} הצבעות", "other": "{1} הצבעות" },
+  "{1} votes": {
+    "two": "{1} הצבעות",
+    "other": "{1} הצבעות"
+  },
   "Who is voting?": "מי מצביע?",
   "End the poll": "סיום הסקר",
   "Who is answering?": "מי עונה?",
@@ -2331,7 +2483,10 @@
   "{1} can be found for {2}. Waiting for the other PC...": "אפשר למצוא את {1} במשך {2}. ממתין למחשב האחר...",
   "The time is up, so this PC can no longer be found. Press \"Refresh\" when the other PC is ready.": "הזמן נגמר, ולכן כבר אי אפשר למצוא את המחשב הזה. לחצו על \"רענון\" כשהמחשב האחר מוכן.",
   "{1} more minute": "עוד דקה {1}",
-  "{1} more minutes": { "two": "עוד {1} דקות", "other": "עוד {1} דקות" },
+  "{1} more minutes": {
+    "two": "עוד {1} דקות",
+    "other": "עוד {1} דקות"
+  },
   "The address of the other PC": "כתובת המחשב האחר",
   "Ask this PC": "לבקש מהמחשב הזה",
   "They do not find each other?": "הם לא מוצאים זה את זה?",
@@ -2430,7 +2585,10 @@
   "Only this PC": "רק המחשב הזה",
   "{1} in your mesh": "{1} ברשת ה-Mesh שלך",
   "{1} PC": "מחשב {1}",
-  "{1} PCs": { "two": "{1} מחשבים", "other": "{1} מחשבים" },
+  "{1} PCs": {
+    "two": "{1} מחשבים",
+    "other": "{1} מחשבים"
+  },
   "{1} of {2} other answering": "{1} מתוך {2} אחרים עונה",
   "{1} of {2} others answering": "{1} מתוך {2} אחרים עונים",
   "nothing running": "שום דבר לא רץ",
@@ -2540,7 +2698,10 @@
   "No model does this kind of task yet.": "עדיין אין מודל שעושה משימה מהסוג הזה.",
   "give {1} {2}": "לתת ל-{1} {2}",
   "{1} star": "כוכב {1}",
-  "{1} stars": { "two": "{1} כוכבים", "other": "{1} כוכבים" },
+  "{1} stars": {
+    "two": "{1} כוכבים",
+    "other": "{1} כוכבים"
+  },
   "clear the stars of {1}": "לנקות את הכוכבים של {1}",
   "Saved: {1} for {2}.": "נשמר: {1} עבור {2}.",
   "Saved: your stars for {1} are cleared.": "נשמר: הכוכבים שלך עבור {1} נוקו.",
@@ -2549,7 +2710,10 @@
   "Good:": "טובה:",
   "Not good:": "לא טובה:",
   "{1} run": "הרצה {1}",
-  "{1} runs": { "two": "{1} הרצות", "other": "{1} הרצות" },
+  "{1} runs": {
+    "two": "{1} הרצות",
+    "other": "{1} הרצות"
+  },
   "Your stars for {1}: {2} of 5": "הכוכבים שלך עבור {1}: {2} מתוך 5",
   "Your stars for {1}: none": "הכוכבים שלך עבור {1}: אין",
   "Clear": "ניקוי",
@@ -2612,7 +2776,10 @@
   "Memory: {1}, {2} free now": "זיכרון: {1}, {2} פנויים עכשיו",
   "Processor: {1}": "מעבד: {1}",
   "{1} core": "ליבה {1}",
-  "{1} cores": { "two": "{1} ליבות", "other": "{1} ליבות" },
+  "{1} cores": {
+    "two": "{1} ליבות",
+    "other": "{1} ליבות"
+  },
   "Free disk space: {1}": "מקום פנוי בדיסק: {1}",
   "Other programs are using much of your graphics card right now. You can still download models. They start when there is room on the card again.": "תוכניות אחרות משתמשות כרגע בחלק גדול מכרטיס המסך שלך. עדיין אפשר להוריד מודלים. הם יתחילו לפעול כשיהיה שוב מקום בכרטיס.",
   "Saved: {1}. The advice below has been worked out again.": "נשמר: {1}. ההמלצות למטה חושבו מחדש.",
@@ -2634,7 +2801,10 @@
   "See it on Hugging Face": "לצפייה ב-Hugging Face",
   "All {1} of this model": "כל {1} של המודל הזה",
   "{1} file": "קובץ {1}",
-  "{1} files": { "two": "{1} קבצים", "other": "{1} קבצים" },
+  "{1} files": {
+    "two": "{1} קבצים",
+    "other": "{1} קבצים"
+  },
   "Show": "הצגה",
   "Suggested": "מוצע",
   "Needs {1}, {2}% on the graphics card.": "צריך {1}, {2}% בכרטיס המסך.",
@@ -2882,7 +3052,10 @@
   "How long should pictures and videos be kept?": "כמה זמן לשמור תמונות וסרטונים?",
   "They are saved on this PC. Older ones are deleted by themselves.": "הם נשמרים במחשב הזה. הישנים יותר נמחקים מעצמם.",
   "1 day": "יום אחד",
-  "{1} days": { "two": "{1} ימים", "other": "{1} ימים" },
+  "{1} days": {
+    "two": "{1} ימים",
+    "other": "{1} ימים"
+  },
   "Keep pictures and videos for 1 day only?": "לשמור תמונות וסרטונים למשך יום אחד בלבד?",
   "Keep pictures and videos for {1} days only?": "לשמור תמונות וסרטונים למשך {1} ימים בלבד?",
   "Saved pictures and videos older than 1 day will be deleted.": "תמונות וסרטונים שמורים בני יותר מיום יימחקו.",
@@ -2960,7 +3133,10 @@
   "Turn {1} on first, so that Atlas hears the code.": "הפעילו קודם את {1}, כדי ש-Atlas ישמע את הקוד.",
   "Atlas knows {1} there. What works in each one is set below, under \"Rooms and voice\".": "Atlas מכיר שם {1}. מה שעובד בכל אחד מהם נקבע למטה, תחת \"חדרים וסגנון\".",
   "{1} chat": "צ׳אט {1}",
-  "{1} chats": { "two": "{1} צ׳אטים", "other": "{1} צ׳אטים" },
+  "{1} chats": {
+    "two": "{1} צ׳אטים",
+    "other": "{1} צ׳אטים"
+  },
   "Disconnect {1}": "לנתק את {1}",
   "Disconnect {1}?": "לנתק את {1}?",
   "Atlas then no longer answers them on {1}.": "אז Atlas כבר לא יענה להם ב-{1}.",
@@ -2980,7 +3156,10 @@
   "Saved: Matrix is on. Atlas is signing in.": "נשמר: Matrix פועל. Atlas נכנס לחשבון.",
   "Saved: Matrix is off. Atlas has left the chat server.": "נשמר: Matrix כבוי. Atlas עזב את שרת הצ׳אט.",
   "{1} room": "חדר {1}",
-  "{1} rooms": { "two": "{1} חדרים", "other": "{1} חדרים" },
+  "{1} rooms": {
+    "two": "{1} חדרים",
+    "other": "{1} חדרים"
+  },
   "Messages in encrypted rooms are encrypted end to end": "הודעות בחדרים מוצפנים מוצפנות מקצה לקצה",
   "Encryption is not set up": "ההצפנה לא מוגדרת",
   "Talk to Atlas from Matrix?": "לדבר עם Atlas מ-Matrix?",
@@ -3007,7 +3186,10 @@
   "Someone in a chat can still ask for another brain they are allowed to use.": "מי שנמצא בצ׳אט עדיין יכול לבקש מוח אחר שמותר לו להשתמש בו.",
   "Atlas answers in {1} only. Switch to Detailed to change them.": "Atlas עונה רק ב-{1}. עברו לתצוגה מפורטת כדי לשנות.",
   "{1} chosen room": "חדר נבחר {1}",
-  "{1} chosen rooms": { "two": "{1} חדרים נבחרים", "other": "{1} חדרים נבחרים" },
+  "{1} chosen rooms": {
+    "two": "{1} חדרים נבחרים",
+    "other": "{1} חדרים נבחרים"
+  },
   "Atlas answers in any room it was invited to by someone it knows.": "Atlas עונה בכל חדר שאדם שהוא מכיר הזמין אותו אליו.",
   "Matrix rooms Atlas may answer in": "חדרי Matrix ש-Atlas רשאי לענות בהם",
   "One room id on each line. Leave it empty to answer in every room Atlas was invited to by someone it knows. Your chat app shows a room's id in the room settings, under Advanced.": "מזהה חדר אחד בכל שורה. השאירו ריק כדי לענות בכל חדר ש-Atlas הוזמן אליו על ידי אדם שהוא מכיר. אפליקציית הצ׳אט מציגה את מזהה החדר בהגדרות החדר, תחת Advanced.",
@@ -3295,7 +3477,10 @@
   "People you invite can ask questions, make pictures and download files a model writes for them. They cannot see or change files on this PC, and they never see your settings, your work, or each other.": "אנשים שמזמינים יכולים לשאול שאלות, ליצור תמונות ולהוריד קבצים שמודל כותב להם. הם לא יכולים לראות או לשנות קבצים במחשב הזה, והם לא רואים אף פעם את ההגדרות שלך, את העבודה שלך או זה את זה.",
   "Any brain on this PC": "כל מוח במחשב הזה",
   "{1} chosen brain": "מוח נבחר {1}",
-  "{1} chosen brains": { "two": "{1} מוחות נבחרים", "other": "{1} מוחות נבחרים" },
+  "{1} chosen brains": {
+    "two": "{1} מוחות נבחרים",
+    "other": "{1} מוחות נבחרים"
+  },
   "No brain yet": "עדיין אין מוח",
   "{1}. Up to {2} a day. May make pictures.": "{1}. עד {2} ביום. מותר ליצור תמונות.",
   "{1}. Up to {2} a day. No pictures.": "{1}. עד {2} ביום. בלי תמונות.",
@@ -3332,7 +3517,10 @@
   "The group was deleted.": "הקבוצה נמחקה.",
   "a brain that was removed": "מוח שהוסר",
   "{1} person": "אדם {1}",
-  "{1} people": { "two": "{1} אנשים", "other": "{1} אנשים" },
+  "{1} people": {
+    "two": "{1} אנשים",
+    "other": "{1} אנשים"
+  },
   "nobody yet": "עדיין אף אחד",
   "Brains: {1}. Priority {2} of 8.": "מוחות: {1}. עדיפות {2} מתוך 8.",
   "Priority {1} of 8.": "עדיפות {1} מתוך 8.",
@@ -3513,7 +3701,10 @@
   ", done": ", הסתיים",
   "Untitled": "ללא כותרת",
   "{1} try": "ניסיון {1}",
-  "{1} tries": { "two": "{1} ניסיונות", "other": "{1} ניסיונות" },
+  "{1} tries": {
+    "two": "{1} ניסיונות",
+    "other": "{1} ניסיונות"
+  },
   "No proof has these words in its name.": "אין הוכחה עם המילים האלה בשם שלה.",
   "Nothing yet. What you ask for is listed here.": "עדיין כלום. מה שמבקשים מופיע כאן.",
   "For example: a page where I type two dates and it tells me how many days are between them": "לדוגמה: דף שבו מקלידים שני תאריכים והוא אומר כמה ימים יש ביניהם",
@@ -3603,7 +3794,10 @@
   "{1} stay secret until the end. Locked {2}, before the first try. A change would change the fingerprint.": "{1} נשארים סודיים עד הסוף. ננעלו {2}, לפני הניסיון הראשון. שינוי היה משנה את טביעת האצבע.",
   "Locked {1}, before the first try. A change would change the fingerprint.": "ננעל {1}, לפני הניסיון הראשון. שינוי היה משנה את טביעת האצבע.",
   "{1} check": "בדיקה {1}",
-  "{1} checks": { "two": "{1} בדיקות", "other": "{1} בדיקות" },
+  "{1} checks": {
+    "two": "{1} בדיקות",
+    "other": "{1} בדיקות"
+  },
   "It is locked before the first try, so nobody can change it afterwards.": "זה ננעל לפני הניסיון הראשון, כך שאף אחד לא יכול לשנות את זה אחר כך.",
   "Fingerprint": "טביעת אצבע",
   "Checks the worker is shown": "בדיקות שמוצגות לעובד",
@@ -3674,7 +3868,10 @@
   "No try was finished.": "אף ניסיון לא הסתיים.",
   "{1} made and none passed everything.": "נעשו {1}, ואף אחד לא עבר הכול.",
   "{1} try was": "ניסיון {1}",
-  "{1} tries were": { "two": "{1} ניסיונות", "other": "{1} ניסיונות" },
+  "{1} tries were": {
+    "two": "{1} ניסיונות",
+    "other": "{1} ניסיונות"
+  },
   "Atlas made {1}. Nothing here has passed the exam, so there is no proof card.": "Atlas ביצע {1}. שום דבר כאן לא עבר את המבחן, ולכן אין כרטיס הוכחה.",
   "Keep trying": "להמשיך לנסות",
   "It did not pass, so expect something to be wrong with it.": "זה לא עבר, ולכן צפו שמשהו בזה לא בסדר.",
@@ -3825,7 +4022,10 @@
   "Atlas answers this": "Atlas עונה על זה",
   "From {1}": "מאת {1}",
   "{1} reminder": "תזכורת {1}",
-  "{1} reminders": { "two": "{1} תזכורות", "other": "{1} תזכורות" },
+  "{1} reminders": {
+    "two": "{1} תזכורות",
+    "other": "{1} תזכורות"
+  },
   "Nothing is waiting. Add a reminder with the form, or ask a brain to set one with \"Let Atlas use tools\" switched on.": "שום דבר לא ממתין. הוסיפו תזכורת בטופס, או בקשו ממוח לקבוע אחת כשהאפשרות \"לאפשר ל-Atlas להשתמש בכלים\" מופעלת.",
   "Kept until you delete them.": "נשמרים עד שתמחקו אותם.",
   "Delivered lately": "נמסרו לאחרונה",
@@ -3865,7 +4065,10 @@
   "What Atlas keeps on this PC, and how to delete it.": "מה Atlas שומר במחשב הזה, ואיך מוחקים את זה.",
   "Atlas is not answering, so the Safety picture could not be read.": "Atlas לא עונה, ולכן לא ניתן היה לקרוא את תמונת הבטיחות.",
   "1 safeguard is off for now": "הגנה אחת כבויה כרגע",
-  "{1} safeguards are off for now": { "two": "{1} הגנות כבויות כרגע", "other": "{1} הגנות כבויות כרגע" },
+  "{1} safeguards are off for now": {
+    "two": "{1} הגנות כבויות כרגע",
+    "other": "{1} הגנות כבויות כרגע"
+  },
   "You turned off: {1}. Everything else is good.": "כיביתם: {1}. כל השאר תקין.",
   "Sharing is on: people you invited can reach Atlas, and Atlas answers in your chat rooms.": "השיתוף פועל: אנשים שהזמנת יכולים להגיע ל-Atlas, ו-Atlas עונה בחדרי הצ׳אט שלך.",
   "Sharing is on: people you invited can reach Atlas.": "השיתוף פועל: אנשים שהזמנת יכולים להגיע ל-Atlas.",
@@ -3875,7 +4078,10 @@
   "Every check is good. There is nothing you need to do.": "כל הבדיקות תקינות. אין צורך לעשות דבר.",
   "Atlas is protected": "Atlas מוגן",
   "1 thing needs your attention": "דבר אחד דורש את תשומת לבך",
-  "{1} things need your attention": { "two": "{1} דברים דורשים את תשומת לבך", "other": "{1} דברים דורשים את תשומת לבך" },
+  "{1} things need your attention": {
+    "two": "{1} דברים דורשים את תשומת לבך",
+    "other": "{1} דברים דורשים את תשומת לבך"
+  },
   "They are marked in the list below.": "הם מסומנים ברשימה למטה.",
   "{1} and {2}": "{1} וגם {2}",
   "model downloads": "הורדות מודלים",
@@ -3960,7 +4166,11 @@
   "Those of Try it, Home and the Workspace, on this PC only. What you attach is not kept, and keys, passwords and the like are blacked out. {1} now. Beyond 2,000 the oldest go first.": "השיחות של \"ניסיון\", \"בית\" ו\"סביבת עבודה\", במחשב הזה בלבד. מה שאתם מצרפים לא נשמר, ומפתחות, סיסמאות וכדומה מושחרים. {1} כרגע. מעבר ל-2,000 הישנות ביותר נמחקות ראשונות.",
   "Those of Try it, Home and the Workspace, on this PC only. What you attach is not kept, and keys, passwords and the like are blacked out.": "השיחות של \"ניסיון\", \"בית\" ו\"סביבת עבודה\", במחשב הזה בלבד. מה שאתם מצרפים לא נשמר, ומפתחות, סיסמאות וכדומה מושחרים.",
   "{1} conversation": "שיחה {1}",
-  "{1} conversations": { "one": "שיחה אחת", "two": "{1} שיחות", "other": "{1} שיחות" },
+  "{1} conversations": {
+    "one": "שיחה אחת",
+    "two": "{1} שיחות",
+    "other": "{1} שיחות"
+  },
   "Yes, keep them": "כן, לשמור אותן",
   "May Atlas download models when you ask?": "האם Atlas רשאי להוריד מודלים כשמבקשים?",
   "Only when you press Download or Look for new models on the Models screen.": "רק כשלוחצים על \"הורדה\" או על \"חיפוש מודלים חדשים\" במסך המודלים.",
@@ -4002,7 +4212,10 @@
   "Delete all saved pictures and videos": "מחיקת כל התמונות והסרטונים השמורים",
   "{1} saved on this PC now.": "{1} שמורים כרגע במחשב הזה.",
   "{1} picture or video": "{1} תמונה או סרטון",
-  "{1} pictures and videos": { "two": "{1} תמונות וסרטונים", "other": "{1} תמונות וסרטונים" },
+  "{1} pictures and videos": {
+    "two": "{1} תמונות וסרטונים",
+    "other": "{1} תמונות וסרטונים"
+  },
   "No pictures or videos are saved now.": "כרגע לא שמורים תמונות או סרטונים.",
   "Delete all saved pictures and videos?": "למחוק את כל התמונות והסרטונים השמורים?",
   "{1} will be deleted from this PC. This cannot be undone.": "{1} יימחקו מהמחשב הזה. אי אפשר לבטל את זה.",
@@ -4013,7 +4226,10 @@
   "Delete activity records": "מחיקת רישומי הפעילות",
   "{1} of what was done and when, shown on the Activity screen.": "{1} של מה שנעשה ומתי, מוצגים במסך הפעילות.",
   "{1} record": "רישום {1}",
-  "{1} records": { "two": "{1} רישומים", "other": "{1} רישומים" },
+  "{1} records": {
+    "two": "{1} רישומים",
+    "other": "{1} רישומים"
+  },
   "There are no activity records now.": "כרגע אין רישומי פעילות.",
   "Delete activity records?": "למחוק את רישומי הפעילות?",
   "Activity and Usage will not show them any more. This cannot be undone.": "פעילות ושימוש לא יציגו אותן יותר. אי אפשר לבטל את זה.",
@@ -4173,7 +4389,10 @@
   "You already have a brain: {1}.": "כבר יש לך מוח: {1}.",
   "You already have {1}: {2}.": "כבר יש לך {1}: {2}.",
   "{1} brain": "מוח {1}",
-  "{1} brains": { "two": "{1} מוחות", "other": "{1} מוחות" },
+  "{1} brains": {
+    "two": "{1} מוחות",
+    "other": "{1} מוחות"
+  },
   "Nothing more is needed here. Press Next.": "לא צריך כאן שום דבר נוסף. לחצו על \"הבא\".",
   "Atlas needs a brain to think with.": "Atlas צריך מוח כדי לחשוב איתו.",
   "A brain is an AI model. It is downloaded once, and from then on it runs on this computer.": "מוח הוא מודל בינה מלאכותית. מורידים אותו פעם אחת, ומאז הוא רץ על המחשב הזה.",
@@ -4295,7 +4514,11 @@
   "Earlier conversations": "שיחות קודמות",
   "Search names and words": "חיפוש בשמות ובמילים",
   "{1} question": "שאלה {1}",
-  "{1} questions": { "one": "שאלה אחת", "two": "{1} שאלות", "other": "{1} שאלות" },
+  "{1} questions": {
+    "one": "שאלה אחת",
+    "two": "{1} שאלות",
+    "other": "{1} שאלות"
+  },
   "Open now": "פתוחה עכשיו",
   "This conversation is open again. Go on where you left off.": "השיחה הזו פתוחה שוב. המשיכו מהמקום שבו הפסקתם.",
   "Delete {1}": "למחוק את {1}",
@@ -4372,7 +4595,10 @@
   "All off.": "הכול כבוי.",
   "{1} off": "{1} כבויים",
   "{1} tool": "כלי {1}",
-  "{1} tools": { "two": "{1} כלים", "other": "{1} כלים" },
+  "{1} tools": {
+    "two": "{1} כלים",
+    "other": "{1} כלים"
+  },
   "{1} allowed without asking": "{1} מותרים בלי לשאול",
   "{1} asks you first": "{1} שואל אותך קודם",
   "{1} ask you first": "{1} שואלים אותך קודם",
@@ -4557,11 +4783,20 @@
   "just now": "ממש עכשיו",
   "{1} seconds ago": "לפני {1} שניות",
   "1 minute ago": "לפני דקה",
-  "{1} minutes ago": { "two": "לפני {1} דקות", "other": "לפני {1} דקות" },
+  "{1} minutes ago": {
+    "two": "לפני {1} דקות",
+    "other": "לפני {1} דקות"
+  },
   "1 hour ago": "לפני שעה",
-  "{1} hours ago": { "two": "לפני שעתיים", "other": "לפני {1} שעות" },
+  "{1} hours ago": {
+    "two": "לפני שעתיים",
+    "other": "לפני {1} שעות"
+  },
   "yesterday": "אתמול",
-  "{1} days ago": { "two": "לפני יומיים", "other": "לפני {1} ימים" },
+  "{1} days ago": {
+    "two": "לפני יומיים",
+    "other": "לפני {1} ימים"
+  },
   "loading the model": "טוען את המודל",
   "reading the description": "קורא את התיאור",
   "finishing the picture": "מסיים את התמונה",
@@ -4581,7 +4816,10 @@
   "A PIN is asked for before changes on this PC. Once it is entered, this screen stays unlocked for ten minutes.": "לפני שינויים במחשב הזה מתבקש PIN. אחרי שמזינים אותו, המסך הזה נשאר פתוח עשר דקות.",
   "Type your PIN first.": "קודם הקלידו את ה-PIN.",
   "Messages that are waiting for you": "הודעות שמחכות לך",
-  "Dismiss all {1}": { "two": "לסגור את שתי ההודעות", "other": "לסגור את כל ה-{1}" },
+  "Dismiss all {1}": {
+    "two": "לסגור את שתי ההודעות",
+    "other": "לסגור את כל ה-{1}"
+  },
   "Waves rolling onto a beach at sunset, the camera moves slowly forward": "גלים מתגלגלים אל חוף בשקיעה, המצלמה נעה לאט קדימה",
   "Wide, like a TV": "רחב, כמו טלוויזיה",
   "Tall, like a phone": "גבוה, כמו טלפון",
@@ -4721,7 +4959,11 @@
   "Atlas may only read here. To change files, press Permissions above.": "Atlas רשאי רק לקרוא כאן. כדי לשנות קבצים, לחצו למעלה על \"הרשאות\".",
   "Selected: {1}": "נבחרו: {1}",
   "{1} item": "פריט אחד ({1})",
-  "{1} items": { "one": "פריט אחד ({1})", "two": "{1} פריטים", "other": "{1} פריטים" },
+  "{1} items": {
+    "one": "פריט אחד ({1})",
+    "two": "{1} פריטים",
+    "other": "{1} פריטים"
+  },
   "Project notes": "הערות הפרויקט",
   "What Atlas reads about this project before every task": "מה ש-Atlas קורא על הפרויקט הזה לפני כל משימה",
   "Older copies of files": "עותקים ישנים של קבצים",
@@ -4754,7 +4996,10 @@
   "\"{1}\": {2} in {3}": "\"{1}\": {2} בתוך {3}",
   "\"{1}\": {2} in {3}. The search stopped early, so there may be more.": "\"{1}\": {2} בתוך {3}. החיפוש נעצר מוקדם, ולכן ייתכן שיש עוד.",
   "{1} line": "שורה {1}",
-  "{1} lines": { "two": "{1} שורות", "other": "{1} שורות" },
+  "{1} lines": {
+    "two": "{1} שורות",
+    "other": "{1} שורות"
+  },
   "Files with this in their name": "קבצים שזה מופיע בשמם",
   "Line {1}": "שורה {1}",
   "and {1} more in this file": "ועוד {1} בקובץ הזה",
@@ -4873,11 +5118,17 @@
   "Add remote": "הוספת יעד מרוחק",
   "{1} not sent yet": "עדיין לא נשלחו: {1}",
   "{1} saved version": "גרסה שמורה {1}",
-  "{1} saved versions": { "two": "{1} גרסאות שמורות", "other": "{1} גרסאות שמורות" },
+  "{1} saved versions": {
+    "two": "{1} גרסאות שמורות",
+    "other": "{1} גרסאות שמורות"
+  },
   "{1} ahead": "{1} לפני",
   "{1} to get": "{1} לקבלה",
   "{1} newer version": "גרסה חדשה יותר {1}",
-  "{1} newer versions": { "two": "{1} גרסאות חדשות יותר", "other": "{1} גרסאות חדשות יותר" },
+  "{1} newer versions": {
+    "two": "{1} גרסאות חדשות יותר",
+    "other": "{1} גרסאות חדשות יותר"
+  },
   "{1} behind": "{1} מאחור",
   "Everything is sent and up to date, as far as Atlas knows.": "הכול נשלח ומעודכן, ככל ש-Atlas יודע.",
   "Up to date with {1}": "מעודכן מול {1}",
@@ -4975,7 +5226,10 @@
   "\"{1}\" is not made in this project. It may come from a package, or it is a word of the language.": "\"{1}\" לא נוצר בפרויקט הזה. ייתכן שהוא מגיע מחבילה, או שזו מילה של השפה עצמה.",
   "\"{1}\" is made in {2}": "\"{1}\" נוצר כאן: {2}",
   "{1} place": "מקום {1}",
-  "{1} places": { "two": "{1} מקומות", "other": "{1} מקומות" },
+  "{1} places": {
+    "two": "{1} מקומות",
+    "other": "{1} מקומות"
+  },
   "\"{1}\" is used in {2}": "\"{1}\" בשימוש כאן: {2}",
   "Where \"{1}\" is used": "איפה משתמשים ב-\"{1}\"",
   "\"{1}\" is not used anywhere else in this project.": "לא משתמשים ב-\"{1}\" בשום מקום אחר בפרויקט הזה.",
@@ -5258,7 +5512,10 @@
   "New {1}": "{1} חדש",
   "(no title)": "(ללא כותרת)",
   "{1} comment": "תגובה {1}",
-  "{1} comments": { "two": "{1} תגובות", "other": "{1} תגובות" },
+  "{1} comments": {
+    "two": "{1} תגובות",
+    "other": "{1} תגובות"
+  },
   "{1} into {2}": "{1} אל תוך {2}",
   "There are no {1} {2}.": "אין {2} במצב {1}.",
   "See them on GitHub": "לראות אותם ב-GitHub",
@@ -5283,7 +5540,10 @@
   "There are no automatic checks.": "אין בדיקות אוטומטיות.",
   "{1} of {2} failed.": "{1} מתוך {2} נכשלו.",
   "{1} automatic check": "בדיקה אוטומטית {1}",
-  "{1} automatic checks": { "two": "{1} בדיקות אוטומטיות", "other": "{1} בדיקות אוטומטיות" },
+  "{1} automatic checks": {
+    "two": "{1} בדיקות אוטומטיות",
+    "other": "{1} בדיקות אוטומטיות"
+  },
   "{1} of {2} still running.": "{1} מתוך {2} עדיין רצות.",
   "No automatic check failed.": "אף בדיקה אוטומטית לא נכשלה.",
   "{1}, now {2}": "{1}, כעת {2}",
@@ -5383,7 +5643,10 @@
   "Click something to ask about it": "לחצו על משהו כדי לשאול עליו",
   "Click one thing on the page, then say what should change": "לחצו על דבר אחד בדף, ואז אמרו מה צריך להשתנות",
   "{1} problem": "בעיה {1}",
-  "{1} problems": { "two": "{1} בעיות", "other": "{1} בעיות" },
+  "{1} problems": {
+    "two": "{1} בעיות",
+    "other": "{1} בעיות"
+  },
   "Stop pointing": "להפסיק להצביע",
   "Click the thing you mean on the page. Press Escape to leave.": "לחצו בדף על הדבר שאליו אתם מתכוונים. לחצו Escape כדי לצאת.",
   "{1} in this page, or more.": "{1} בדף הזה, או יותר.",
@@ -5401,7 +5664,10 @@
   "Look at this change": "להסתכל על השינוי הזה",
   "And {1}.": "ו{1}.",
   "{1} more file": "עוד קובץ {1}",
-  "{1} more files": { "two": "עוד {1} קבצים", "other": "עוד {1} קבצים" },
+  "{1} more files": {
+    "two": "עוד {1} קבצים",
+    "other": "עוד {1} קבצים"
+  },
   "These changed too while Atlas worked:": "גם אלה השתנו בזמן ש-Atlas עבד:",
   "Commands ran as well. Files they changed may not be listed here.": "הורצו גם פקודות. ייתכן שקבצים שהן שינו לא מופיעים כאן.",
   "How the work stands, as Atlas saw it": "מצב העבודה, כפי ש-Atlas ראה אותו",
@@ -5482,10 +5748,16 @@
   "What the project says about itself": "מה שהפרויקט מספר על עצמו",
   "{1}. {2} blacked out": "{1}. הושחרו: {2}",
   "{1} password or key": "סיסמה או מפתח ({1})",
-  "{1} passwords or keys": { "two": "{1} סיסמאות או מפתחות", "other": "{1} סיסמאות או מפתחות" },
+  "{1} passwords or keys": {
+    "two": "{1} סיסמאות או מפתחות",
+    "other": "{1} סיסמאות או מפתחות"
+  },
   "{1} found {2}": "מה ש-{1} מצא: {2}",
   "{1} fault": "תקלה אחת ({1})",
-  "{1} faults": { "two": "{1} תקלות", "other": "{1} תקלות" },
+  "{1} faults": {
+    "two": "{1} תקלות",
+    "other": "{1} תקלות"
+  },
   "{1} found nothing wrong": "{1} לא מצא שום דבר שגוי",
   "{1} thinks something is missing": "לדעת {1} משהו חסר",
   "{1} gave no clear answer": "{1} לא נתן תשובה ברורה",
@@ -5556,7 +5828,10 @@
   "Atlas makes {1} itself, word for word. The checker checks them and does the rest.": "Atlas יוצר את {1} בעצמו, מילה במילה. המבקר בודק אותם ועושה את השאר.",
   "Atlas makes {1} itself, word for word. Your model checks them and does the rest.": "Atlas מבצע בעצמו {1}, מילה במילה. המודל שלכם בודק ועושה את השאר.",
   "{1} change": "שינוי אחד ({1})",
-  "{1} changes": { "two": "{1} שינויים", "other": "{1} שינויים" },
+  "{1} changes": {
+    "two": "{1} שינויים",
+    "other": "{1} שינויים"
+  },
   "It cost {1}.": "זה עלה {1}.",
   "This is the opinion of a model, not a proof.": "זו דעה של מודל, לא הוכחה.",
   "What was sent": "מה נשלח",
@@ -5745,7 +6020,10 @@
   "All {1} tests passed": "כל {1} הבדיקות עברו",
   "{1} failed": "{1} נכשל",
   "{1} test": "בדיקה {1}",
-  "{1} tests": { "two": "{1} בדיקות", "other": "{1} בדיקות" },
+  "{1} tests": {
+    "two": "{1} בדיקות",
+    "other": "{1} בדיקות"
+  },
   "{1} found": "נמצאו: {1}",
   "The tests did not run": "הבדיקות לא רצו",
   "The tests could not be finished": "לא ניתן היה לסיים את הבדיקות",
@@ -5835,7 +6113,10 @@
   "Mesh - {1}": "Mesh - {1}",
   "No folders are waiting for permission.": "אין תיקיות שממתינות להרשאה.",
   "{1} more folder is waiting for permission.": "עוד {1} תיקייה ממתינה להרשאה.",
-  "{1} more folders are waiting for permission.": { "two": "עוד {1} תיקיות ממתינות להרשאה.", "other": "עוד {1} תיקיות ממתינות להרשאה." },
+  "{1} more folders are waiting for permission.": {
+    "two": "עוד {1} תיקיות ממתינות להרשאה.",
+    "other": "עוד {1} תיקיות ממתינות להרשאה."
+  },
   "Atlas will not ask about more folders by itself. When you are ready, click the Atlas icon near the clock and choose \"Folders waiting for permission\".": "Atlas לא ישאל מעצמו על תיקיות נוספות. כשתהיו מוכנים, לחצו על הסמל של Atlas ליד השעון ובחרו \"תיקיות שממתינות להרשאה\".",
   "Atlas cannot be given the folder {1}.": "אי אפשר לתת ל-Atlas את התיקייה {1}.",
   "{1} You can remove it from your workspaces.": "{1} אפשר להסיר אותה מסביבות העבודה.",
@@ -6730,10 +7011,18 @@
   "New conversations are not kept": "שיחות חדשות לא נשמרות",
   "Your conversations are not kept": "השיחות שלכם לא נשמרות",
   "Your conversations in Try it, Home and the Workspace are kept on this PC, until you delete them. Files you attach are not kept with them.{1} What people you invited ask is not kept. Activity holds counts and times, never the words. The Proof screen keeps its own work until you delete that proof. Reminders keep their words too, and finished pictures and videos are files. Right now {2} unanswered request is saved, waiting to be answered.": "השיחות שלכם ב\"ניסיון\", \"בית\" ו\"סביבת עבודה\" נשמרות במחשב הזה, עד שתמחקו אותן. קבצים שאתם מצרפים לא נשמרים איתן.{1} מה שאנשים שהזמנתם שואלים לא נשמר. פעילות מכילה מספרים וזמנים, אף פעם לא את המילים. מסך הוכחה שומר את העבודה שלו עד שתמחקו את ההוכחה. גם תזכורות שומרות את המילים שלהן, ותמונות וסרטונים מוכנים הם קבצים. כרגע שמורה {2} בקשה שלא נענתה, ומחכה למענה.",
-  "Your conversations in Try it, Home and the Workspace are kept on this PC, until you delete them. Files you attach are not kept with them.{1} What people you invited ask is not kept. Activity holds counts and times, never the words. The Proof screen keeps its own work until you delete that proof. Reminders keep their words too, and finished pictures and videos are files. Right now {2} unanswered requests are saved, waiting to be answered.": { "one": "השיחות שלכם ב\"ניסיון\", \"בית\" ו\"סביבת עבודה\" נשמרות במחשב הזה, עד שתמחקו אותן. קבצים שאתם מצרפים לא נשמרים איתן.{1} מה שאנשים שהזמנתם שואלים לא נשמר. פעילות מכילה מספרים וזמנים, אף פעם לא את המילים. מסך הוכחה שומר את העבודה שלו עד שתמחקו את ההוכחה. גם תזכורות שומרות את המילים שלהן, ותמונות וסרטונים מוכנים הם קבצים. בקשות שלא נענו ושמורות כרגע, ומחכות למענה: {2}.", "two": "השיחות שלכם ב\"ניסיון\", \"בית\" ו\"סביבת עבודה\" נשמרות במחשב הזה, עד שתמחקו אותן. קבצים שאתם מצרפים לא נשמרים איתן.{1} מה שאנשים שהזמנתם שואלים לא נשמר. פעילות מכילה מספרים וזמנים, אף פעם לא את המילים. מסך הוכחה שומר את העבודה שלו עד שתמחקו את ההוכחה. גם תזכורות שומרות את המילים שלהן, ותמונות וסרטונים מוכנים הם קבצים. כרגע שמורות {2} בקשות שלא נענו, ומחכות למענה.", "other": "השיחות שלכם ב\"ניסיון\", \"בית\" ו\"סביבת עבודה\" נשמרות במחשב הזה, עד שתמחקו אותן. קבצים שאתם מצרפים לא נשמרים איתן.{1} מה שאנשים שהזמנתם שואלים לא נשמר. פעילות מכילה מספרים וזמנים, אף פעם לא את המילים. מסך הוכחה שומר את העבודה שלו עד שתמחקו את ההוכחה. גם תזכורות שומרות את המילים שלהן, ותמונות וסרטונים מוכנים הם קבצים. כרגע שמורות {2} בקשות שלא נענו, ומחכות למענה." },
+  "Your conversations in Try it, Home and the Workspace are kept on this PC, until you delete them. Files you attach are not kept with them.{1} What people you invited ask is not kept. Activity holds counts and times, never the words. The Proof screen keeps its own work until you delete that proof. Reminders keep their words too, and finished pictures and videos are files. Right now {2} unanswered requests are saved, waiting to be answered.": {
+    "one": "השיחות שלכם ב\"ניסיון\", \"בית\" ו\"סביבת עבודה\" נשמרות במחשב הזה, עד שתמחקו אותן. קבצים שאתם מצרפים לא נשמרים איתן.{1} מה שאנשים שהזמנתם שואלים לא נשמר. פעילות מכילה מספרים וזמנים, אף פעם לא את המילים. מסך הוכחה שומר את העבודה שלו עד שתמחקו את ההוכחה. גם תזכורות שומרות את המילים שלהן, ותמונות וסרטונים מוכנים הם קבצים. בקשות שלא נענו ושמורות כרגע, ומחכות למענה: {2}.",
+    "two": "השיחות שלכם ב\"ניסיון\", \"בית\" ו\"סביבת עבודה\" נשמרות במחשב הזה, עד שתמחקו אותן. קבצים שאתם מצרפים לא נשמרים איתן.{1} מה שאנשים שהזמנתם שואלים לא נשמר. פעילות מכילה מספרים וזמנים, אף פעם לא את המילים. מסך הוכחה שומר את העבודה שלו עד שתמחקו את ההוכחה. גם תזכורות שומרות את המילים שלהן, ותמונות וסרטונים מוכנים הם קבצים. כרגע שמורות {2} בקשות שלא נענו, ומחכות למענה.",
+    "other": "השיחות שלכם ב\"ניסיון\", \"בית\" ו\"סביבת עבודה\" נשמרות במחשב הזה, עד שתמחקו אותן. קבצים שאתם מצרפים לא נשמרים איתן.{1} מה שאנשים שהזמנתם שואלים לא נשמר. פעילות מכילה מספרים וזמנים, אף פעם לא את המילים. מסך הוכחה שומר את העבודה שלו עד שתמחקו את ההוכחה. גם תזכורות שומרות את המילים שלהן, ותמונות וסרטונים מוכנים הם קבצים. כרגע שמורות {2} בקשות שלא נענו, ומחכות למענה."
+  },
   "Your conversations in Try it, Home and the Workspace are kept on this PC, until you delete them. Files you attach are not kept with them.{1} What people you invited ask is not kept. Activity holds counts and times, never the words. The Proof screen keeps its own work until you delete that proof. Reminders keep their words too, and finished pictures and videos are files.": "השיחות שלכם ב\"ניסיון\", \"בית\" ו\"סביבת עבודה\" נשמרות במחשב הזה, עד שתמחקו אותן. קבצים שאתם מצרפים לא נשמרים איתן.{1} מה שאנשים שהזמנתם שואלים לא נשמר. פעילות מכילה מספרים וזמנים, אף פעם לא את המילים. מסך הוכחה שומר את העבודה שלו עד שתמחקו את ההוכחה. גם תזכורות שומרות את המילים שלהן, ותמונות וסרטונים מוכנים הם קבצים.",
   "You turned off keeping conversations.{1} What people you invited ask is not kept. Activity holds counts and times, never the words. The Proof screen keeps its own work until you delete that proof. Reminders keep their words too, and finished pictures and videos are files. Right now {2} unanswered request is saved, waiting to be answered.": "כיביתם את שמירת השיחות.{1} מה שאנשים שהזמנתם שואלים לא נשמר. פעילות מכילה מספרים וזמנים, אף פעם לא את המילים. מסך הוכחה שומר את העבודה שלו עד שתמחקו את ההוכחה. גם תזכורות שומרות את המילים שלהן, ותמונות וסרטונים מוכנים הם קבצים. כרגע שמורה {2} בקשה שלא נענתה, ומחכה למענה.",
-  "You turned off keeping conversations.{1} What people you invited ask is not kept. Activity holds counts and times, never the words. The Proof screen keeps its own work until you delete that proof. Reminders keep their words too, and finished pictures and videos are files. Right now {2} unanswered requests are saved, waiting to be answered.": { "one": "כיביתם את שמירת השיחות.{1} מה שאנשים שהזמנתם שואלים לא נשמר. פעילות מכילה מספרים וזמנים, אף פעם לא את המילים. מסך הוכחה שומר את העבודה שלו עד שתמחקו את ההוכחה. גם תזכורות שומרות את המילים שלהן, ותמונות וסרטונים מוכנים הם קבצים. בקשות שלא נענו ושמורות כרגע, ומחכות למענה: {2}.", "two": "כיביתם את שמירת השיחות.{1} מה שאנשים שהזמנתם שואלים לא נשמר. פעילות מכילה מספרים וזמנים, אף פעם לא את המילים. מסך הוכחה שומר את העבודה שלו עד שתמחקו את ההוכחה. גם תזכורות שומרות את המילים שלהן, ותמונות וסרטונים מוכנים הם קבצים. כרגע שמורות {2} בקשות שלא נענו, ומחכות למענה.", "other": "כיביתם את שמירת השיחות.{1} מה שאנשים שהזמנתם שואלים לא נשמר. פעילות מכילה מספרים וזמנים, אף פעם לא את המילים. מסך הוכחה שומר את העבודה שלו עד שתמחקו את ההוכחה. גם תזכורות שומרות את המילים שלהן, ותמונות וסרטונים מוכנים הם קבצים. כרגע שמורות {2} בקשות שלא נענו, ומחכות למענה." },
+  "You turned off keeping conversations.{1} What people you invited ask is not kept. Activity holds counts and times, never the words. The Proof screen keeps its own work until you delete that proof. Reminders keep their words too, and finished pictures and videos are files. Right now {2} unanswered requests are saved, waiting to be answered.": {
+    "one": "כיביתם את שמירת השיחות.{1} מה שאנשים שהזמנתם שואלים לא נשמר. פעילות מכילה מספרים וזמנים, אף פעם לא את המילים. מסך הוכחה שומר את העבודה שלו עד שתמחקו את ההוכחה. גם תזכורות שומרות את המילים שלהן, ותמונות וסרטונים מוכנים הם קבצים. בקשות שלא נענו ושמורות כרגע, ומחכות למענה: {2}.",
+    "two": "כיביתם את שמירת השיחות.{1} מה שאנשים שהזמנתם שואלים לא נשמר. פעילות מכילה מספרים וזמנים, אף פעם לא את המילים. מסך הוכחה שומר את העבודה שלו עד שתמחקו את ההוכחה. גם תזכורות שומרות את המילים שלהן, ותמונות וסרטונים מוכנים הם קבצים. כרגע שמורות {2} בקשות שלא נענו, ומחכות למענה.",
+    "other": "כיביתם את שמירת השיחות.{1} מה שאנשים שהזמנתם שואלים לא נשמר. פעילות מכילה מספרים וזמנים, אף פעם לא את המילים. מסך הוכחה שומר את העבודה שלו עד שתמחקו את ההוכחה. גם תזכורות שומרות את המילים שלהן, ותמונות וסרטונים מוכנים הם קבצים. כרגע שמורות {2} בקשות שלא נענו, ומחכות למענה."
+  },
   "You turned off keeping conversations.{1} What people you invited ask is not kept. Activity holds counts and times, never the words. The Proof screen keeps its own work until you delete that proof. Reminders keep their words too, and finished pictures and videos are files.": "כיביתם את שמירת השיחות.{1} מה שאנשים שהזמנתם שואלים לא נשמר. פעילות מכילה מספרים וזמנים, אף פעם לא את המילים. מסך הוכחה שומר את העבודה שלו עד שתמחקו את ההוכחה. גם תזכורות שומרות את המילים שלהן, ותמונות וסרטונים מוכנים הם קבצים.",
   "{1} is on this PC now. You can delete it in Settings, under Clean up.": "{1} נמצא עכשיו במחשב הזה. אפשר למחוק אותו בהגדרות, תחת ניקוי.",
   "{1} is on this PC now. You can delete them in Settings, under Clean up.": "{1} נמצא עכשיו במחשב הזה. אפשר למחוק אותם בהגדרות, תחת ניקוי.",
@@ -7402,8 +7691,14 @@
   "Slow to answer": "איטי לענות",
   "Connected (an older Atlas, asked every 15 seconds)": "מחובר (Atlas ישן יותר, נשאל כל 15 שניות)",
   "{1} second": "שנייה {1}",
-  "{1} seconds": { "two": "{1} שניות", "other": "{1} שניות" },
-  "{1} minutes": { "two": "{1} דקות", "other": "{1} דקות" },
+  "{1} seconds": {
+    "two": "{1} שניות",
+    "other": "{1} שניות"
+  },
+  "{1} minutes": {
+    "two": "{1} דקות",
+    "other": "{1} דקות"
+  },
   "{1}: {2} on {3}": "{1}: {2} ב-{3}",
   "{1}, the only one that can take this right now.": "{1}, היחיד שיכול לקבל את זה כרגע.",
   "free sooner than the same model on {1}": "פנוי מוקדם יותר מאותו מודל ב-{1}",
@@ -8049,7 +8344,10 @@
   "Files changed since this was put together, so nothing was sent. Look at it once more, then send it.": "קבצים השתנו מאז שזה הוכן, ולכן לא נשלח כלום. הסתכלו עוד פעם ואז שלחו.",
   "No changed file is left in it, so there is nothing to look at.": "לא נשאר בזה קובץ ששונה, ולכן אין על מה להסתכל.",
   "{1} file of the project \"{2}\" sent to \"{3}\" ({4}) for a second opinion": "קובץ אחד ({1}) מהפרויקט \"{2}\" נשלח אל \"{3}\" ({4}) לחוות דעת שנייה",
-  "{1} files of the project \"{2}\" sent to \"{3}\" ({4}) for a second opinion": { "two": "{1} קבצים מהפרויקט \"{2}\" נשלחו אל \"{3}\" ({4}) לחוות דעת שנייה", "other": "{1} קבצים מהפרויקט \"{2}\" נשלחו אל \"{3}\" ({4}) לחוות דעת שנייה" },
+  "{1} files of the project \"{2}\" sent to \"{3}\" ({4}) for a second opinion": {
+    "two": "{1} קבצים מהפרויקט \"{2}\" נשלחו אל \"{3}\" ({4}) לחוות דעת שנייה",
+    "other": "{1} קבצים מהפרויקט \"{2}\" נשלחו אל \"{3}\" ({4}) לחוות דעת שנייה"
+  },
   "Stopped. What was sent before that cannot be taken back.": "נעצר. את מה שנשלח קודם אי אפשר להחזיר.",
   "The work stays as the first model left it.": "העבודה נשארת כפי שהמודל הראשון השאיר אותה.",
   "Atlas did not begin the repair by itself: {1}": "Atlas לא התחיל את התיקון בעצמו: {1}",
@@ -8286,7 +8584,11 @@
   "every weekday": "כל יום חול",
   "Schedule a request": "לתזמן בקשה",
   "Schedule a request (at {1}, {2}). At that time Atlas will be asked: \"{3}\"": "לתזמן בקשה (בשעה {1}, {2}). באותה שעה Atlas יתבקש: \"{3}\"",
-  "Schedule a request (in {1} minutes, {2}). At that time Atlas will be asked: \"{3}\"": { "one": "לתזמן בקשה (בעוד דקה, {2}). באותה שעה Atlas יתבקש: \"{3}\"", "two": "לתזמן בקשה (בעוד {1} דקות, {2}). באותה שעה Atlas יתבקש: \"{3}\"", "other": "לתזמן בקשה (בעוד {1} דקות, {2}). באותה שעה Atlas יתבקש: \"{3}\"" },
+  "Schedule a request (in {1} minutes, {2}). At that time Atlas will be asked: \"{3}\"": {
+    "one": "לתזמן בקשה (בעוד דקה, {2}). באותה שעה Atlas יתבקש: \"{3}\"",
+    "two": "לתזמן בקשה (בעוד {1} דקות, {2}). באותה שעה Atlas יתבקש: \"{3}\"",
+    "other": "לתזמן בקשה (בעוד {1} דקות, {2}). באותה שעה Atlas יתבקש: \"{3}\""
+  },
   "Cancel the reminder {1}": "לבטל את התזכורת {1}",
   "Cancel the reminder about \"{1}\"": "לבטל את התזכורת על \"{1}\"",
   "Choose ask, allow or off": "בחרו לשאול, להתיר או כבוי",
@@ -8504,5 +8806,122 @@
   "Facebook Marketplace, cars there, and events of a town. The words you search for, your price limits and roughly where you are, are sent to ScrapeCreators. Know this first: the rules of Facebook do not allow programs to collect its pages, and this service does that for you. It is off until you add a key, and that is your decision.": "Facebook Marketplace, מכוניות שם ואירועים בעיר. המילים שמחפשים, גבולות המחיר ובערך המקום שלך נשלחים אל ScrapeCreators. כדאי לדעת קודם: הכללים של Facebook לא מרשים לתוכנות לאסוף את הדפים שלו, והשירות הזה עושה את זה בשבילך. הוא כבוי עד שמוסיפים מפתח, וזו החלטה שלך.",
   "Your credits at {1} are used up. What needs them does not work until you add more there.": "הקרדיטים שלך אצל {1} נגמרו. מה שצריך אותם לא יעבוד עד שיתווספו שם עוד.",
   "Only {1} credit is left at {2}. Add more there, or what needs them stops.": "נשאר רק קרדיט {1} אצל {2}. כדאי להוסיף שם עוד, אחרת מה שצריך אותם ייעצר.",
-  "Only {1} credits are left at {2}. Add more there, or what needs them stops.": "נשארו רק {1} קרדיטים אצל {2}. כדאי להוסיף שם עוד, אחרת מה שצריך אותם ייעצר."
+  "Only {1} credits are left at {2}. Add more there, or what needs them stops.": "נשארו רק {1} קרדיטים אצל {2}. כדאי להוסיף שם עוד, אחרת מה שצריך אותם ייעצר.",
+  "Part {1} of {2}: {3}": "חלק {1} מתוך {2}: {3}",
+  "Only background, nothing to do: {1}": "רק מידע רקע, אין מה לעשות: {1}",
+  "The pictures of this project": "התמונות של הפרויקט הזה",
+  "Look at the pictures of this project, or have one made anew": "צפייה בתמונות של הפרויקט הזה, או הכנה מחדש של אחת מהן",
+  "Look at the pictures of this project": "צפייה בתמונות של הפרויקט הזה",
+  "{1} to be made when the work is built": "{1}: יוכנו כשהעבודה תהיה בנויה",
+  "{1} for your photos": "{1} לתצלומים שלך",
+  "Downloading a picture model": "מודל תמונות בהורדה",
+  "Loading {1}, which makes the pictures": "{1} בטעינה, והוא יכין את התמונות",
+  "{1} is making the picture": "{1} מכין את התמונה",
+  "Making picture {1} of {2}": "בהכנה: תמונה {1} מתוך {2}",
+  "{1} ready. Loading {2} again": "מוכן: {1}. {2} נטען שוב",
+  "Stopped after {1}": "נעצר אחרי: {1}",
+  "No pictures were made, because this was stopped": "לא הוכנו תמונות, כי הפעולה נעצרה",
+  "The pictures could not be made": "לא ניתן היה להכין את התמונות",
+  "{1} of {2} pictures made": "תמונות שהוכנו: {1} מתוך {2}",
+  "{1} made with {2}": "{1}, הוכנו עם {2}",
+  "The first time, so Atlas does not know yet how long it takes": "זו הפעם הראשונה, ולכן Atlas עוד לא יודע כמה זמן זה לוקח",
+  "Almost ready": "כמעט מוכן",
+  "About {1} seconds left": "נשארו בערך {1} שניות",
+  "About {1} minutes left": "נשארו בערך {1} דקות",
+  "They are made together at the end, so that the models change places only once. Until then plain grey pictures stand in for them.": "הן מוכנות יחד בסוף, כדי שהמודלים יתחלפו רק פעם אחת. עד אז תמונות אפורות פשוטות נמצאות במקומן.",
+  "This happens once. The model stays on this PC for the next pictures.": "זה קורה פעם אחת. המודל נשאר במחשב הזה לתמונות הבאות.",
+  "{1} leaves the graphics card for a moment, to make room. It comes back when all pictures are there.": "{1} עוזב לרגע את כרטיס המסך כדי לפנות מקום. הוא יחזור כשכל התמונות יהיו מוכנות.",
+  "{1} goes on when all pictures are there.": "{1} ממשיך כשכל התמונות יהיו מוכנות.",
+  "Waits": "ממתינה",
+  "Being made": "בהכנה",
+  "Not made": "לא הוכנה",
+  "Your photo goes here": "כאן יהיה התצלום שלך",
+  "A plain grey picture that keeps the place": "תמונה אפורה פשוטה ששומרת את המקום",
+  "Your own picture": "תמונה משלך",
+  "Stop this picture": "עצירת התמונה הזו",
+  "Stop the pictures": "עצירת התמונות",
+  "How far the pictures are": "התקדמות התמונות",
+  "Pictures for this project": "תמונות לפרויקט הזה",
+  "A grey place for your photo": "מקום אפור לתצלום שלך",
+  "The people in these pictures are made up.": "האנשים בתמונות האלה מומצאים.",
+  "The grey ones keep the place for photos of real people. Press one to put your photo there.": "האפורות שומרות מקום לתצלומים של אנשים אמיתיים. לחיצה על אחת מהן מאפשרת לשים שם תצלום משלך.",
+  "Look at the pictures": "צפייה בתמונות",
+  "put the earlier picture back": "להחזיר את התמונה הקודמת",
+  "The earlier picture is back.": "התמונה הקודמת חזרה.",
+  "make a new picture": "להכין תמונה חדשה",
+  "Atlas cannot open that picture. Choose a JPG, PNG or WebP file.": "Atlas לא יכול לפתוח את התמונה הזו. יש לבחור קובץ JPG, PNG או WebP.",
+  "put your picture into the project": "לשים את התמונה שלך בפרויקט",
+  "Your picture is in the project now.": "התמונה שלך נמצאת עכשיו בפרויקט.",
+  "Not made yet": "עוד לא הוכנה",
+  "Made-up people": "אנשים מומצאים",
+  "choose the picture model": "לבחור את מודל התמונות",
+  "Atlas chooses ({1})": "Atlas בוחר ({1})",
+  "Made with": "הוכן עם",
+  "Open source, free for private use and business.": "קוד פתוח, חינם לשימוש פרטי ולעסקים.",
+  "Read the terms of this model before you use its pictures in public.": "יש לקרוא את התנאים של המודל הזה לפני שימוש פומבי בתמונות שלו.",
+  "Made at the end": "תוכן בסוף",
+  "Being made anew": "בהכנה מחדש",
+  "Being made...": "בהכנה...",
+  "Make this picture": "הכנת התמונה הזו",
+  "Make a new one": "הכנת תמונה חדשה",
+  "Use my own photo...": "שימוש בתצלום שלי...",
+  "All pictures": "כל התמונות",
+  "This picture is of a real person, so Atlas does not make up a face. Put their own photo here.": "זו תמונה של אדם אמיתי, ולכן Atlas לא ממציא פנים. יש לשים כאן תצלום של האדם עצמו.",
+  "This workspace is look only. To change its pictures, press Change at the top.": "סביבת העבודה הזו לצפייה בלבד. כדי לשנות את התמונות, יש ללחוץ למעלה על \"שינוי\".",
+  "What belongs here": "מה שייך לכאן",
+  "What the picture shows": "מה רואים בתמונה",
+  "If you have a picture made here, it shows a made-up person. Do not present it as somebody real.": "תמונה שתוכן כאן תראה אדם מומצא. אין להציג אותה כאדם אמיתי.",
+  "Change the words, or leave them as they are to get another try. The earlier picture is kept.": "אפשר לשנות את המילים, או להשאיר אותן ולנסות שוב. התמונה הקודמת נשמרת.",
+  "There is no model on this PC that can make pictures.": "אין במחשב הזה מודל שיכול להכין תמונות.",
+  "Get one on the Models screen": "אפשר להשיג מודל במסך \"מודלים\"",
+  "Put the earlier one back": "החזרת הקודמת",
+  "Looking for the pictures...": "מחפש את התמונות...",
+  "No pictures yet": "אין עדיין תמונות",
+  "When you ask for a page or an app, Atlas has its pictures made here on your PC and shows them in this tab.": "כשמבקשים דף או אפליקציה, Atlas מכין את התמונות כאן במחשב שלך ומציג אותן בלשונית הזו.",
+  "This workspace is look only. To have pictures made, press Change at the top.": "סביבת העבודה הזו לצפייה בלבד. כדי להכין תמונות, יש ללחוץ למעלה על \"שינוי\".",
+  "Ask for pictures": "בקשת תמונות",
+  "Give this project fitting pictures, and put them where they belong.": "נא להוסיף לפרויקט הזה תמונות מתאימות ולשים אותן במקומן.",
+  "No picture model yet": "אין עדיין מודל תמונות",
+  "There is no model on this PC that can make pictures. Atlas offers you one when a project needs pictures, or you can choose one yourself.": "אין במחשב הזה מודל שיכול להכין תמונות. Atlas יציע מודל כשפרויקט יצטרך תמונות, או שאפשר לבחור אחד בעצמך.",
+  "Open the Models screen": "פתיחת המסך \"מודלים\"",
+  "stopped building because one answer had taken too long": "הבנייה נעצרה כי תשובה אחת נמשכה זמן רב מדי",
+  "This takes about {1} seconds.": "זה לוקח בערך {1} שניות.",
+  "This takes about {1} minutes.": "זה לוקח בערך {1} דקות.",
+  "Make 1 picture with {1} in \"{2}\".": "להכנה: תמונה 1 עם {1} ב־\"{2}\".",
+  "Make {1} pictures with {2} in \"{3}\".": {
+    "two": "להכנה: {1} תמונות עם {2} ב־\"{3}\".",
+    "other": "להכנה: {1} תמונות עם {2} ב־\"{3}\"."
+  },
+  "Places for photos of real people in \"{1}\": {2}.": "מקומות לתצלומים של אנשים אמיתיים ב־\"{1}\": {2}.",
+  "Atlas does not make up their faces.": "Atlas לא ממציא את הפנים שלהם.",
+  "They are made when all parts of the work are built.": "הן יוכנו כשכל חלקי העבודה יהיו בנויים.",
+  "{1} makes room on the graphics card and is loaded again afterwards.": "{1} מפנה מקום בכרטיס המסך ונטען שוב אחר כך.",
+  "Pictures that are there now and will be replaced: {1}.": "תמונות שנמצאות שם עכשיו ויוחלפו: {1}.",
+  "A copy of each is kept.": "נשמר עותק של כל אחת.",
+  "This project needs 1 picture, and there is no model on this PC that can make it.": "הפרויקט הזה צריך: תמונה 1. אין במחשב הזה מודל שיכול להכין תמונות.",
+  "This project needs {1} pictures, and there is no model on this PC that can make them.": {
+    "two": "הפרויקט הזה צריך: {1} תמונות. אין במחשב הזה מודל שיכול להכין תמונות.",
+    "other": "הפרויקט הזה צריך: {1} תמונות. אין במחשב הזה מודל שיכול להכין תמונות."
+  },
+  "Your yes downloads {1} ({2}) from Hugging Face, makes the pictures on this PC and saves them in \"{3}\".": "אם התשובה היא כן, {1} ({2}) יורד מ־Hugging Face, והתמונות מוכנות במחשב הזה ונשמרות ב־\"{3}\".",
+  "It is free and open source, for private use and for business.": "הוא חינמי ובקוד פתוח, לשימוש פרטי ולעסקים.",
+  "Licence: {1}.": "רישיון: {1}.",
+  "If you say no, the pictures are drawn in a simple way instead.": "אם התשובה היא לא, התמונות יצוירו במקום זאת בצורה פשוטה.",
+  "Yes, download it": "כן, להוריד",
+  "it was stopped": "זה נעצר",
+  "it could not be made": "לא ניתן היה להכין",
+  "Atlas does not know that picture any more.": "Atlas כבר לא מכיר את התמונה הזו.",
+  "There is no model on this PC that can make pictures. Get one on the Models screen first.": "אין במחשב הזה מודל שיכול להכין תמונות. קודם יש להשיג מודל במסך \"מודלים\".",
+  "This picture is being made already.": "התמונה הזו כבר בהכנה.",
+  "Say in a few more words what the picture should show.": "יש לתאר בעוד כמה מילים מה צריך לראות בתמונה.",
+  "There is no earlier version of this picture.": "אין גרסה קודמת של התמונה הזו.",
+  "That has ended already.": "זה כבר הסתיים.",
+  "That model cannot make pictures here.": "המודל הזה לא יכול להכין תמונות כאן.",
+  "That picture is too large.": "התמונה הזו גדולה מדי.",
+  "Everything on the list works. Atlas tried it.": "כל מה שברשימה עובד. Atlas ניסה את זה.",
+  "Make pictures for the project": "הכנת תמונות לפרויקט",
+  "Has real pictures (photos, illustrations, backgrounds) made by a picture model and saved as PNG files in the workspace.": "מודל תמונות מכין תמונות אמיתיות (תצלומים, איורים, רקעים), והן נשמרות כקובצי PNG בסביבת העבודה.",
+  "Get a picture model": "השגת מודל תמונות",
+  "Try a program or a server": "ניסוי תוכנית או שרת",
+  "Tries a command line program or a server in a fresh copy of the workspace, which is thrown away afterwards, and tells you what really came out.": "מנסה תוכנית שורת פקודה או שרת בעותק חדש של סביבת העבודה, שנמחק לאחר מכן, ואומר לך מה באמת יצא."
 }

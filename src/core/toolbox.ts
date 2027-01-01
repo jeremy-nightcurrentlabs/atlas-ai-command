@@ -97,16 +97,16 @@ export function wanted(all: ToolDef[], job: Want): string[] {
 }
 
 /** The sets of tools that are not described right now, in a few words each. */
-function setsLine(rest: ToolDef[]): string {
+function setsLine(rest: ToolDef[], most = 1100, each = 5): string {
   const sets = new Map<string, ToolDef[]>();
   for (const t of rest) sets.set(setOf(t), [...(sets.get(setOf(t)) ?? []), t]);
   const out: string[] = []; let size = 0, missed = 0;
   for (const [name, l] of sets) {
     const titles = l.map(t => (connectorOf(t) ? t.title.slice(t.title.indexOf(':') + 1).trim() : t.title));
-    let line = titles.slice(0, 5).join(', ').slice(0, 130);
-    if (titles.length > 5) line += ', and more';
+    let line = titles.slice(0, each).join(', ').slice(0, 130);
+    if (titles.length > each) line += ', and more';
     const s = `${connectorOf(l[0]) ? 'connector ' : ''}"${name}" (${line})`;
-    if (size + s.length > 1100) { missed++; continue; }
+    if (size + s.length > most) { missed++; continue; }
     out.push(s); size += s.length;
   }
   return out.join('; ') + (missed ? `; and ${missed} more, to be found by saying what is needed` : '');
@@ -132,10 +132,11 @@ export function choose(all: ToolDef[], job: Want, ctx: number): { tools: ToolDef
 }
 const cut = (need: ToolDef[], tools: ToolDef[]) => ({ tools, left: [...new Set(need.filter(t => !tools.includes(t)).map(setOf))] });
 
-function moreTool(rest: ToolDef[]): ToolDef {
+/** short: for a small model, which gets few tools and reads little (small.ts). */
+export function moreTool(rest: ToolDef[], short = false): ToolDef {
   return {
     name: MORE, title: 'Get more tools', group: 'Everyday', risk: 'look', everyone: true,
-    description: `Gets you tools that are not listed here yet. If the tool you need is missing, use this first and then use the tool; never say you cannot do something before trying this. Not listed yet: ${setsLine(rest)}.`,
+    description: short ? `Gets you a tool that is not listed here. There are: ${setsLine(rest, 600, 2)}.` : `Gets you tools that are not listed here yet. If the tool you need is missing, use this first and then use the tool; never say you cannot do something before trying this. Not listed yet: ${setsLine(rest)}.`,
     parameters: { type: 'object', required: ['need'], properties: { need: { type: 'string', description: 'The name of a set from the list, or a few words saying what you need to do.' } } },
     run: async () => '',      // never run through the registry: see open() below
   };

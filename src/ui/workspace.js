@@ -8,7 +8,7 @@ import { renderMarkdown } from './ws-markdown.js';
 import { makeTerminal } from './ws-terminal.js';
 import { rowsFromUnified, rowsFromTexts, countChanges, linesWords, diffTable } from './ws-diff.js';
 import { follow, keepNodes } from './follow.js';
-import { codeBar, copyAnswer, suggestName, notesLines, helperLines, planLines, AUTO, routeLine, voteButtons } from './answer-tools.js';
+import { codeBar, copyAnswer, suggestName, notesLines, helperLines, partLines, planLines, AUTO, routeLine, voteButtons } from './answer-tools.js';
 import { paceLine } from './pace.js';
 import { label, learned, widen } from './ws-learned.js';
 import { chatPicture } from './picture-keep.js';
@@ -18,6 +18,7 @@ import { flowDesk, isResting, waysList, waysRow, wayChosen, wayOf, saysGo, check
 import { teamDesk, noOnline } from './ws-team.js';
 import { taskDesk } from './ws-tasks.js';
 import { secondDesk } from './ws-second.js';
+import { makePictures } from './ws-pictures.js';
 import { splitter } from './splitter.js';
 import { need } from './page-settings.js';
 import { githubExtra } from './ws-github.js';
@@ -129,6 +130,8 @@ export function init(rootEl, liveBus) {
     const key = now ? `${now.state}:${now.title || now.name}` : '';
     const team = JSON.stringify(j?.helpers || []);
     if (j?.helpers && t.teamKey !== team) { t.teamKey = team; t.helpers = j.helpers; renderAskLog(); }
+    const parts = JSON.stringify(j?.parts || []);
+    if (j && (t.partsKey || '[]') !== parts) { t.partsKey = parts; t.parts = j.parts; renderAskLog(); }
     if ((t.toolKey || '') !== key) { t.toolKey = key; t.tool = now; renderAskLog(); }
   });
   live.on('tool', u => {
@@ -154,6 +157,7 @@ export function init(rootEl, liveBus) {
   // The safeguard against whole drives was lifted or put back: such a workspace opens or closes with it.
   let foldersLifted = null;
   live.on('state', s2 => { const now = !!s2?.guards?.lifted?.some(g => g.id === 'folders'); if (foldersLifted !== now) { const first = foldersLifted === null; foldersLifted = now; if (!first && loaded && st.list.some(w => w.wide)) loadList(); } });
+  pictures = makePictures({ live, here: () => st.id, talk: id => id === st.id ? st.ask : talks.get(id), write: canWrite, show: () => special({ key: 'pictures', type: 'pictures', title: 'Pictures' }), wrote: () => { renderAskLog(); askFollow?.wrote(); }, changed: () => lookAtDisk(0), ask: words => askAbout({ words }) });
   tests = makeTests({ live, id: () => st.id, openFile, ask: askAbout, changeMode, allowed: () => term.refresh(), changed: () => { renderTabs(); } });
   // What a tool or a command left on disk shows at once, also when it belongs to no answer of the conversation on screen.
   live.on('tool', u => { if (u.ok !== false) lookAtDisk(); });
@@ -302,7 +306,7 @@ async function openWorkspace(id, force) {
   st.tree = new Map(); st.open = new Set(['']); st.sel = null; st.search = null; st.tabs = []; st.cur = ''; st.other = ''; st.closed = [];
   st.status = null; st.log = []; st.branches = []; st.statusError = '';
   st.gitFail = ''; st.note = ''; st.connect = ''; st.addr = { open: false, draft: '', error: '' };
-  tests.reset();
+  tests.reset(); pictures.reset();
   codemap.info = null; codemap.error = '';
   layout();
   const box = els.askForm?.querySelector('textarea'); if (box && typedBefore) box.value = typedBefore;
@@ -1156,7 +1160,7 @@ function renderTabs() {
     h('button', { type: 'button', role: 'tab', class: 'ws-tab-name', 'aria-selected': t.key === st.cur ? 'true' : 'false', 'data-key': 'tab:' + t.key,
       onclick: () => toTab(t),
       onkeydown: e => { if (e.key === 'Delete' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) { e.preventDefault(); closeTab(t).then(() => { if (document.activeElement === document.body) els.tabs.querySelector('.on .ws-tab-name')?.focus(); }); } } },
-      icon(t.type === 'file' ? (t.info.kind === 'image' ? 'picture' : 'file') : t.type === 'tests' ? 'check' : 'history', 15),
+      icon(t.type === 'file' ? (t.info.kind === 'image' ? 'picture' : 'file') : t.type === 'tests' ? 'check' : t.type === 'pictures' ? 'picture' : 'history', 15),
       h('span', { text: t.title }),
       t.dirty ? [h('span', { class: 'ws-dot', 'aria-hidden': 'true' }), h('span', { class: 'sr-only', text: ' (not saved)' })] : null),
     h('button', { type: 'button', class: 'ws-tab-x', tabindex: -1, 'data-key': 'tab-x:' + t.key, 'aria-label': 'Close this tab', title: 'Close this tab', onclick: () => closeTab(t) }, icon('cross', 14)))));
@@ -1264,6 +1268,7 @@ function drawViewer() {
     return;
   }
   els.bar.hidden = false;
+  if (tab.type === 'pictures') { swap(els.bar, h('span', { class: 'ws-path wi-what', text: 'The pictures of this project' }), h('span', { class: 'grow' })); swap(els.view, pictures.el); return; }
   if (tab.type === 'tests' || tab.type === 'review') {
     swap(els.bar, tab.type === 'tests' ? h('span', { class: 'ws-path wi-what', text: 'The tests of this project' }) : tab.review.top, h('span', { class: 'grow' }));
     swap(els.view, tab.type === 'tests' ? tests.el : tab.review.el);
@@ -1714,7 +1719,7 @@ function renderDiffTab(tab) {
 
 // ---------------- finding the way, the tests, and what an answer changed ----------------
 
-let tests = null;
+let tests = null, pictures = null;
 const inView = () => loaded && !!st.id && !isShut(ws()) && !!root.offsetParent;
 const openText = () => { const t = curTab(); return t?.type === 'file' && t.info.kind === 'text' && t.mode === 'edit' && t.editor ? t : null; };
 /** The newest answer of this conversation that changed files, if there is one. */
@@ -1728,6 +1733,7 @@ function renderTools() {
   swap(els.tools,
     last ? b('wi-review', 'eye', 'Review changes', 'Look at what the last answer changed, file by file', () => openReview(last.jobId)) : null,
     tests.none() ? null : b('wi-tests', state === 'failed' ? 'cross' : 'check', state === 'asking' ? 'Tests wait for your yes' : tests.busy() ? 'Tests are running' : 'Run tests', state === 'failed' ? 'Some tests failed when they last ran. Press to run them again.' : state === 'passed' ? 'The tests passed when they last ran. Press to run them again.' : 'Run the tests of this project', () => showTests(true), state === 'failed' ? 'wi-red' : state === 'passed' ? 'wi-green' : ''),
+    b('wi-pictures', 'picture', 'Pictures', 'Look at the pictures of this project, or have one made anew', () => pictures.open()),
     b('wi-open', 'search', 'Open a file', 'Open a file by a few letters of its name (Ctrl+P)', () => showFiles()),
     b('wi-more', 'tools', 'All actions', 'Everything you can do here (Ctrl+Shift+P)', () => showCommands()));
 }
@@ -1814,6 +1820,7 @@ function showCommands(query = '') {
     cmd(true, 'Open a file', 'file', () => showFiles(), 'Ctrl+P'),
     cmd(true, 'Run the tests', 'check', () => showTests(true)),
     cmd(tests.state(), 'Show the last test result', 'check', () => showTests()),
+    cmd(true, 'Look at the pictures of this project', 'picture', () => pictures.open()),
     cmd(last, 'Review what the last answer changed', 'eye', () => openReview(last?.jobId)),
     cmd(text && c.name, `Go to where "${c?.name}" is made`, 'right', () => goToName(c.name, text.path, c.line), 'F12'),
     cmd(text && c.name, `Find where "${c?.name}" is used`, 'search', () => showUses(c.name, text.path, c.line), 'Shift+F12'),
@@ -1962,7 +1969,7 @@ function startAsk() {
 /** What the column asks the core when a workspace comes on the screen. */
 function loadAsk(id) {
   if (askFor !== id) { askFor = id; st.ask.way = ''; st.ask.part = null; waysUi.more = false; }
-  flows.load(id); team.load(id); tasks.load(id); second.load(id);
+  flows.load(id); team.load(id); tasks.load(id); second.load(id); pictures.load();
 }
 
 const companyOf = name => (live.state?.brains || []).find(b => b.name === name || b.id === name)?.company || team.company(name);
@@ -2439,7 +2446,7 @@ function renderAskLog() {
     t.meEl ||= h('div', { class: 'ws-turn me' }, h('div', { class: 'who', text: 'You' }), h('div', { class: 'text', text: t.question }),
       t.kind ? h('div', { class: 'ws-turn-file' }, icon(wayOf(t.kind)?.ico || 'try', 13), h('span', { text: wayOf(t.kind)?.name || '' })) : null,
       t.withFile ? h('div', { class: 'ws-turn-file' }, icon('file', 13), h('span', { text: `with ${t.withFile}` })) : null, seenLines(t.seen), thumbs(t.shots), lostLine(t));
-    if (!t.el) { t.whoEl = h('div', { class: 'who' }); t.bodyEl = h('div', { class: 'ws-turn-body' }); t.extraEl = h('div', { class: 'ws-turn-extra' }); t.askEl = h('div', { class: 'approval-slot' }); second.draw(t); t.flowEl = t.kind ? h('div', { class: 'ws-turn-flow' }) : null; t.el = h('div', { class: 'ws-turn' }, t.whoEl, t.flowEl, t.bodyEl, t.extraEl, t.secondEl, t.askEl); }
+    if (!t.el) { t.whoEl = h('div', { class: 'who' }); t.bodyEl = h('div', { class: 'ws-turn-body' }); t.extraEl = h('div', { class: 'ws-turn-extra' }); t.askEl = h('div', { class: 'approval-slot' }); second.draw(t); pictures.draw(t); t.flowEl = t.kind ? h('div', { class: 'ws-turn-flow' }) : null; t.el = h('div', { class: 'ws-turn' }, t.whoEl, t.flowEl, t.bodyEl, t.picEl, t.extraEl, t.secondEl, t.askEl); }
     const whoKey = t.brain + '|' + (t.ranOn || '');
     if (t.whoKey !== whoKey) { t.whoKey = whoKey; swap(t.whoEl, h('span', { text: plainBrain(t.brain, t.ranOn) }), t.ranOn ? h('span', { class: 'ran-on' }, icon('server', 13), h('span', { text: `Ran on ${t.ranOn}` })) : null); }
     if (t.flow) flows.draw(t, companyOf, () => { st.ask.way = t.flow.kind; renderAskForm(); typeInto(t.flow.goal === wayOf(t.flow.kind)?.goal ? '' : t.flow.goal); });
@@ -2460,13 +2467,13 @@ function renderAskLog() {
     }
     // what stands under the words
     const prop = proposalOf(t), open = t.done && !t.undone && !st.ask.jobId && canWrite() ? openOf(st.ask.turns, t) : [];
-    const extraKey = JSON.stringify([t.done, t.jobId, t.toolKey || '', (t.used || []).length, t.files || [], t.note || '', prop !== null, canWrite(), t.notes || [], (t.pics || []).length, t.route?.why || '', t.teamKey || '', t.plan || [], t.undoneKey || '', open, t.report || null]);
+    const extraKey = JSON.stringify([pictures.covers(t), t.done, t.jobId, t.toolKey || '', (t.used || []).length, t.files || [], t.note || '', prop !== null, canWrite(), t.notes || [], (t.pics || []).length, t.route?.why || '', t.teamKey || '', t.done || t.partsKey || '', t.plan || [], t.undoneKey || '', open, t.report || null]);
     if (t.extraKey !== extraKey) {
       t.extraKey = extraKey;
       const rep = t.done ? t.report : null, pageOf = rep && !t.undone ? rep.changed.find(f => f.change !== 'deleted' && isPage(f.path))?.path : '';
       const finish = open.length ? h('button', { type: 'button', class: 'btn small plan-finish', 'data-key': 'ask-finish', onclick: () => ask(finishWords(open), true) }, label('check', 'Finish these', 15)) : null;
       swap(t.extraEl,
-        rep ? null : planLines(t.plan, t.done, finish), t.done || (t.flow && t.helpers?.length && t.tool?.name === 'use_helpers' && t.tool.state !== 'asking') ? null : toolLine(t.tool), t.flow ? null : helperLines(rep ? t.helpers?.filter(p => !checkTold(p)) : t.helpers, companyOf), usedLine(t.used),
+        rep ? null : planLines(t.plan, t.done, finish), t.done || (t.flow && t.helpers?.length && t.tool?.name === 'use_helpers' && t.tool.state !== 'asking') || (t.tool?.state !== 'asking' && pictures.covers(t)) ? null : toolLine(t.tool), t.done ? null : partLines(t.parts), t.flow ? null : helperLines(rep ? t.helpers?.filter(p => !checkTold(p)) : t.parts && !t.done ? t.helpers?.filter(p => p.state !== 'done') : t.helpers, companyOf), usedLine(t.used),
         // Files, checks and the list stand together in the report. Without one, each stands for itself.
         rep ? reportCard(rep, { ui: (t.repUi ||= {}), list: planLines(t.plan, true), finish, extra: (t.files || []).map(f => f.path).filter(p => !rep.changed.some(f => f.path === p || p === f.path + '/')), review: t.canUndo && (!t.undone || t.undone.again) ? p => openReview(t.jobId, p) : null }) : null,
         !rep && t.files?.length ? h('ul', { class: 'ws-made', 'aria-label': 'Files this answer made or changed' }, t.files.map(f => h('li', {}, icon(f.change === 'deleted' ? 'remove' : f.change === 'made' ? 'plus' : 'pencil', 15),
@@ -2487,6 +2494,7 @@ function renderAskLog() {
             canWrite() ? h('button', { type: 'button', class: 'btn small primary', 'data-key': 'prop-apply-side', onclick: e => applyProposal(t, e.currentTarget) }, label('check', 'Apply to file', 15))
               : h('span', { class: 'hint', text: 'Atlas may only read here, so this cannot be applied.' }))) : null);
     }
+    pictures.draw(t);
     if (second.draw(t, !t.error && !!t.canUndo && (!t.undone || t.undone.again), ws()?.name || '') && t === st.ask.turns.at(-1)) begin = t.secondEl;
     // A plan that waits, or work that has just ended, is read from its beginning.
     const stage = t.flow?.state === 'waiting' ? 'waiting' : t.flow && t.done ? 'done' : '';

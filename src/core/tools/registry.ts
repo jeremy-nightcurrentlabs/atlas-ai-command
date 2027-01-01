@@ -14,7 +14,7 @@ class ToolError extends Error { status: number; constructor(status: number, msg:
 /** How long a yes may last, beyond this once. what: a full sentence saying exactly what it would cover. */
 export type Scope = { id: 'session' | 'always'; what: string };
 /** answer: the answer the question belongs to. scopes: the longer yeses that are possible for it, if any. */
-export type Approval = { id: string; answer?: string; scopes: Scope[]; tool: string; title: string; group: string; risk: ToolRisk; summary: string; detail?: string; canTrust?: boolean; remote?: string; canJob?: boolean; reads?: boolean; warn?: string; userId: string; jobId?: string; root?: string; space: string; askedAt: number; until: number };
+export type Approval = { id: string; answer?: string; scopes: Scope[]; tool: string; title: string; group: string; risk: ToolRisk; summary: string; detail?: string; canTrust?: boolean; remote?: string; canJob?: boolean; reads?: boolean; warn?: string; yes?: string; userId: string; jobId?: string; root?: string; space: string; askedAt: number; until: number };
 const NAME = /^[a-z][a-z0-9_]{1,47}$/;
 const MAX_RESULT = 60_000;                   // characters of a tool's answer handed back to the brain
 const DEFAULT: Record<ToolRisk, ToolPolicy> = { look: 'allow', change: 'ask', outside: 'ask', run: 'ask' };
@@ -32,7 +32,7 @@ export function visible(s: string, oneLine = true): string {
 export const plainPath = (p: unknown) => String(p ?? '').trim().replace(/\\/g, '/').split('/').filter(x => x && x !== '.').join('/').toLowerCase();
 const MOST_DETAIL = 60_000;
 /** The only changes "yes to every file change in this answer" covers. */
-const JOB_YES = new Set(['write_file', 'edit_file', 'make_folder']);
+const JOB_YES = new Set(['write_file', 'edit_file', 'make_folder', 'make_pictures']);
 /** What a model on another PC may be offered at all: work in the open workspace, and a few harmless helpers. */
 const REMOTE_GROUPS = new Set(['Files', 'Code map', 'Commands', 'GitHub', 'Everyday', 'Helpers']);
 /** Tools that look beyond the open workspace. */
@@ -322,17 +322,17 @@ export class Tools extends EventEmitter {
     }
   }
   /** Something is off that a request needs (access.ts). There is no longer yes for it, because what is turned on stays on. */
-  askAccess(ctx: ToolCtx, q: { title: string; summary: string; risk: 'change' | 'outside' }): Promise<boolean | 'nobody'> {
-    return this.ask({ name: 'ask_for_tools', title: q.title, group: 'Access', risk: q.risk, alwaysAsk: true, neverFree: true, description: '', parameters: { type: 'object', properties: {} }, run: async () => '' } as ToolDef, {}, visible(q.summary).slice(0, 1200), ctx);
+  askAccess(ctx: ToolCtx, q: { title: string; summary: string; risk: 'change' | 'outside'; yes?: string }): Promise<boolean | 'nobody'> {
+    return this.ask({ name: 'ask_for_tools', title: q.title, group: 'Access', risk: q.risk, alwaysAsk: true, neverFree: true, description: '', parameters: { type: 'object', properties: {} }, run: async () => '' } as ToolDef, {}, visible(q.summary).slice(0, 1200), ctx, null, undefined, undefined, 1, q.yes);
   }
-  private ask(def: ToolDef, args: Record<string, any>, summary: string, ctx: ToolCtx, trustKey: string | null = null, detail?: string, warn?: string, wait = 1): Promise<boolean | 'nobody'> {
+  private ask(def: ToolDef, args: Record<string, any>, summary: string, ctx: ToolCtx, trustKey: string | null = null, detail?: string, warn?: string, wait = 1, yes?: string): Promise<boolean | 'nobody'> {
     return new Promise(resolve => {
       const id = crypto.randomBytes(8).toString('hex');
       const finish = (ok: boolean | 'nobody') => { if (!this.waiting.delete(id)) return; clearTimeout(timer); ctx.signal.removeEventListener('abort', onAbort); this.emit('change'); resolve(ok); };
       const onAbort = () => finish(false);
       const ms = (this.d.askTimeoutMs ?? 5 * 60_000) * wait, timer = setTimeout(() => finish('nobody'), ms);
       ctx.signal.addEventListener('abort', onAbort);
-      this.waiting.set(id, { id, tool: def.name, title: visible(def.title), group: def.group, risk: def.risk, summary, ...(detail ? { detail } : {}), ...(warn ? { warn } : {}), canTrust: !!trustKey, ...(ctx.remote ? { remote: ctx.remote } : {}), canJob: this.canJob(def, ctx), ...(this.readsAsk(def, ctx) ? { reads: true } : {}), userId: ctx.userId, jobId: ctx.jobId, ...(ctx.root ? { root: ctx.root } : {}), ...(ctx.root ?? ctx.jobId ? { answer: ctx.root ?? ctx.jobId } : {}), space: ctx.space, askedAt: Date.now(), until: Date.now() + ms, done: finish, trustKey, def, ctx, args, first: this.sessionKind(def, ctx, args) });
+      this.waiting.set(id, { id, tool: def.name, title: visible(def.title), group: def.group, risk: def.risk, summary, ...(detail ? { detail } : {}), ...(warn ? { warn } : {}), ...(yes ? { yes } : {}), canTrust: !!trustKey, ...(ctx.remote ? { remote: ctx.remote } : {}), canJob: this.canJob(def, ctx), ...(this.readsAsk(def, ctx) ? { reads: true } : {}), userId: ctx.userId, jobId: ctx.jobId, ...(ctx.root ? { root: ctx.root } : {}), ...(ctx.root ?? ctx.jobId ? { answer: ctx.root ?? ctx.jobId } : {}), space: ctx.space, askedAt: Date.now(), until: Date.now() + ms, done: finish, trustKey, def, ctx, args, first: this.sessionKind(def, ctx, args) });
       this.emit('change');
       this.emit('ask', id);
     });

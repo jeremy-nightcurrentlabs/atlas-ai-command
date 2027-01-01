@@ -194,7 +194,8 @@ function install(d: PartDeps) {
       width: { type: 'integer', description: 'Width in dots, 64 to 4096. Leave out for the usual size.' },
       height: { type: 'integer', description: 'Height in dots, 64 to 4096. Leave out for the usual size.' },
     } },
-    available: ctx => !!pictureBrain(ctx.userId),
+    // In a workspace whose files may be changed, pictures go into the project (project-pictures.ts).
+    available: ctx => !!pictureBrain(ctx.userId) && core.parts.projectPictures?.may(ctx) !== true,
     summary: a => `Make a picture of "${String(a.description).slice(0, 200)}"`,
     async run(a, ctx) {
       if (typeof a.description !== 'string' || !a.description.trim() || a.description.length > 4000) throw new Error('A description of up to 4,000 letters is needed.');

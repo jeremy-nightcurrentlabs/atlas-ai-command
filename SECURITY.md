@@ -404,6 +404,10 @@ share your PC only with people you trust.
   project, the switch on the Tools screen and a safety setting that keeps work at home all count here too. The record of changes says how
   many files went to which company. The second opinion can only name faults: it has no tools, and repairs are made on your PC as an
   ordinary answer that you can review and undo.
+- Pictures for a project are made by a picture model on this PC; nothing about them is sent anywhere. Without such a model, Atlas asks
+  before it downloads one, and says from where and how large it is. What each picture shows is kept in Atlas's own folder and not in
+  the project, until the workspace is taken out of Atlas. The pictures are changes to files like any other: asked about, kept in
+  earlier versions, and undone with the answer.
 - The backup model for coding is a second opinion that counts for all projects without one of their own. It is never a model on the
   internet: Atlas refuses such a choice. So nothing is asked before it gets the work. Files that usually hold passwords stay out of what it is
   given here too. By itself it repairs only faults that point at code Atlas found in the files, and what Atlas's own checks saw to be wrong,

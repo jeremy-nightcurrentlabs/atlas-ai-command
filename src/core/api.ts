@@ -622,7 +622,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       if (req.method !== 'GET') {
         const hasBody = Number(req.headers['content-length'] ?? 0) > 0 || !!req.headers['transfer-encoding'];
         // Two addresses take a file. Its type is no more open to other sites than JSON is.
-        const file = /^\/api\/(?:adapters\/import|workspaces\/[0-9a-f]{12}\/add)\/[\w-]+$/.test(url.pathname) && req.headers['content-type'] === 'application/octet-stream';
+        const file = /^\/api\/(?:adapters\/import|project-pictures\/own|workspaces\/[0-9a-f]{12}\/add)\/[\w-]+$/.test(url.pathname) && req.headers['content-type'] === 'application/octet-stream';
         if (hasBody && !file && !/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw new HttpError(415, 'Send JSON');
       }
 

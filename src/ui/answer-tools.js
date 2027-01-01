@@ -69,15 +69,22 @@ export function helperLines(helpers, companyOf = () => '') {
   }));
 }
 
+/** Large work that is built in parts: how each stands. */
+export function partLines(parts) {
+  if (!parts?.length) return null;
+  return h('ul', { class: 'helpers' }, parts.map((p, i) => h('li', { class: p.state === 'working' ? 'running' : p.state === 'open' ? 'queued' : 'done' },
+    icon(p.state === 'done' ? 'check' : p.state === 'faults' ? 'info' : p.state === 'working' ? 'people' : 'clock', 15), h('span', { text: `Part ${i + 1} of ${parts.length}: ${p.title}` }))));
+}
+
 /** What was asked for, line by line: ticked with what Atlas measured or with what the model saw, or still open. done: the answer has ended. more: what stands under the list. */
 export function planLines(plan, done, more) {
   if (!plan?.length) return null;
-  const n = plan.filter(l => l.done).length, own = plan.filter(l => l.done && l.by === 'atlas').length;
-  const under = l => l.done ? (l.by === 'atlas' ? `Checked by Atlas: ${l.seen || 'it works'}` : l.seen ? `Not checked by Atlas. The model says: ${l.seen}` : '')
+  const asked = plan.filter(l => !l.skip), n = asked.filter(l => l.done).length, own = plan.filter(l => l.done && l.by === 'atlas').length;
+  const under = l => l.skip ? `Only background, nothing to do: ${l.skip}` : l.done ? (l.by === 'atlas' ? `Checked by Atlas: ${l.seen || 'it works'}` : l.seen ? `Not checked by Atlas. The model says: ${l.seen}` : '')
     : l.failed ? `Atlas tried it and it does not work${done ? '' : ' yet'}: ${l.failed}` : done ? 'Not confirmed. Please check this one yourself.' : '';
   return h('div', { class: 'plan' },
-    h('p', { class: 'plan-head' }, h('strong', { text: 'What you asked for' }), h('span', { text: `${n} of ${plan.length} confirmed${n ? `, ${own === n ? (n === 1 ? 'checked' : 'all checked') : own ? `${own} checked` : 'none checked'} by Atlas` : ''}` })),
-    h('ul', { 'aria-label': 'What you asked for' }, plan.map(l => h('li', { class: l.done ? (l.by === 'atlas' ? 'is-done is-proved' : 'is-done') : done || l.failed ? 'is-open' : '' }, icon(l.done ? 'check' : done || l.failed ? 'info' : 'clock', 15),
+    h('p', { class: 'plan-head' }, h('strong', { text: 'What you asked for' }), h('span', { text: `${n} of ${asked.length} confirmed${n ? `, ${own === n ? (n === 1 ? 'checked' : 'all checked') : own ? `${own} checked` : 'none checked'} by Atlas` : ''}` })),
+    h('ul', { 'aria-label': 'What you asked for' }, plan.map(l => h('li', { class: l.done ? (l.by === 'atlas' ? 'is-done is-proved' : 'is-done') : l.skip ? '' : done || l.failed ? 'is-open' : '' }, icon(l.done ? 'check' : l.skip || done || l.failed ? 'info' : 'clock', 15),
       h('span', {}, l.what, under(l) ? h('span', { class: 'plan-seen', text: under(l) }) : null)))), more);
 }
 

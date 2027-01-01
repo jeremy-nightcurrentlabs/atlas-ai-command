@@ -67,11 +67,11 @@ test('a plan, a yes, the work and its check: the work is the request the Workspa
 test('a step that makes a plan cannot change files, whatever the model tries', async () => {
   const b = await bench();
   try {
-    const r = await b.start('build', `A page with a counter for every day of the week ${write('early.txt')} then use run_command {"command":"echo hi"}`);
+    const r = await b.start('build', `Make a page with a counter for every day of the week. Each counter begins at zero. A button resets them all ${write('early.txt')} then use run_command {"command":"echo hi"}`);
     const f = await b.at(r.b.id, 'waiting');
     assert.ok(!b.has('early.txt')); assert.match(f.plan!, /no tool called "run_command"/);
     const job = b.core.jobs.get(f.steps[0].jobId!)!; assert.match(job.messages!.find(m => m.role === 'tool')!.content, /no tool called "write_file"/);
-    // Nor is it told to begin with a list it has no tool for. The work itself is.
+    // Nor is it given a list it has no tool for. The work itself is given the one Atlas makes from the request.
     let told = 0; const begin = b.core.parts.plan.begin; b.core.parts.plan.begin = (...x: any[]) => { const say = begin(...x); if (say) told++; return say; };
     await b.again(f.id, { say: 'It should count the steps of a week. '.repeat(10) }); await b.at(f.id, 'waiting'); assert.equal(told, 0);
     await b.go(f.id, { plan: 'It counts the steps of a week. '.repeat(10) }); await b.at(f.id, 'done'); assert.equal(told, 1);

@@ -23,6 +23,7 @@ export type ToolCtx = {
   aside?<T>(fn: () => Promise<T>): Promise<T>;
   /** There when the model can see: pictures (JPEG, base64) it gets to look at once, together with this tool's answer. They are not kept. */
   show?(pictures: { of: string; data: string }[]): void;
+  small?: true;                 // a small model works in a workspace (strength.ts): it is told and shown things in an easier way (small.ts)
   remote?: string;              // the PC in the pool whose model asked for this, or helped decide it: stricter rules hold (see guards.ts)
 };
 
