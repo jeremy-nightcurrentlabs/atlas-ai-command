@@ -999,9 +999,9 @@ function drawViewer() {
   }
   els.bar.hidden = false;
   const close = h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'ws-close', onclick: () => closeTab(tab) }, label('cross', 'Close', 15));
-  if (tab.type === 'pictures') { swap(els.bar, h('span', { class: 'ws-path wi-what', text: 'The pictures of this project' }), h('span', { class: 'grow' }), close); swap(els.view, pictures.el); return; }
+  if (tab.type === 'pictures') { swap(els.bar, h('span', { class: 'wi-what', text: 'The pictures of this project' }), h('span', { class: 'grow' }), close); swap(els.view, pictures.el); return; }
   if (tab.type === 'tests' || tab.type === 'review') {
-    swap(els.bar, tab.type === 'tests' ? h('span', { class: 'ws-path wi-what', text: 'The tests of this project' }) : tab.review.top, h('span', { class: 'grow' }), close);
+    swap(els.bar, tab.type === 'tests' ? h('span', { class: 'wi-what', text: 'The tests of this project' }) : tab.review.top, h('span', { class: 'grow' }), close);
     swap(els.view, tab.type === 'tests' ? tests.el : tab.review.el);
     return;
   }

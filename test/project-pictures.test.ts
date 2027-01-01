@@ -4,7 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { aboutTime, isPng, pathOf, photoPlace, pickPainter, sizeOf, wantsFrom } from '../src/core/project-pictures.ts';
+import { isPng, pathOf, photoPlace, pickPainter, sizeOf, wantsFrom } from '../src/core/project-pictures.ts';
+import { timeSaid } from '../src/core/project-pictures-said.ts';
 import { aboutPictures, fewTools } from '../src/core/small.ts';
 import type { ToolDef } from '../src/core/tools/types.ts';
 import { finished, makeRig, picCfg, sleep, tmpDir, until, type Rig } from './helpers.ts';
@@ -47,8 +48,8 @@ test('what is asked for is checked, and every size is one a picture model can ma
   assert.throws(() => wantsFrom([stage, { ...shoes, path: 'assets/images/STAGE.jpg' }]), /cannot both/);
   assert.throws(() => wantsFrom(Array.from({ length: 13 }, (_, i) => ({ ...stage, path: `${i}.png` }))), /At most 12/);
   assert.ok(isPng(photoPlace(256, 300)));
-  assert.equal(aboutTime(61_000), 'about 70 seconds');
-  assert.equal(aboutTime(130_000), 'about 3 minutes');
+  assert.equal(timeSaid(61_000), 'This takes about 70 seconds.');
+  assert.equal(timeSaid(130_000), 'This takes about 3 minutes.');
 });
 
 test('a model with an open licence is taken first, unless the person chose another', () => {
@@ -92,7 +93,7 @@ test('the person is asked first, with the pictures, the model and who waits, and
     const job = d.ask([stage, anna]);
     await until(() => d.core.tools.approvals().length > 0);
     const q = d.core.tools.approvals()[0];
-    assert.match(q.summary, /^Make 1 picture with Picture 6GB and save it in "Tap site"\. Keep 1 place for photos of real people[^]*Text 5GB makes room for it and is loaded again afterwards\./);
+    assert.match(q.summary, /^Make 1 picture with Picture 6GB in "Tap site"\. Places for photos of real people in "Tap site": 1\.[^]*Text 5GB makes room on the graphics card and is loaded again afterwards\./);
     assert.match(q.detail!, /An empty theatre stage/);
     d.core.tools.answer(q.id, false);
     assert.match((await finished(d.core, job.id)).partial, /did not approve/);
@@ -134,7 +135,7 @@ test('without a picture model the person is asked once: a no leads to drawn pict
     const q = d.core.tools.approvals()[0];
     assert.equal(q.title, 'Get a picture model');
     assert.equal(q.yes, 'Yes, download it');
-    assert.match(q.summary, /needs 1 picture,[^]*downloads Z-Image Turbo \(\d+\.\d GB\)[^]*licence: apache-2\.0/);
+    assert.match(q.summary, /needs 1 picture,[^]*downloads Z-Image Turbo \(\d+\.\d GB\)[^]*Licence: apache-2\.0/);
     d.core.tools.answer(q.id, false);
     assert.match((await finished(d.core, no.id)).partial, /does not want to get a picture model now\. Draw simple pictures yourself as SVG/);
     assert.deepEqual(wanted, []);

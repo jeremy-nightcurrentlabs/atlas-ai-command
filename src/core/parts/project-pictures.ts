@@ -16,7 +16,8 @@ import type { Job } from '../jobs.ts';
 import { aiLog, log } from '../log.ts';
 import type { Part, PartDeps } from '../parts.ts';
 import { writeFileAtomic } from '../paths.ts';
-import { MOST, aboutTime, isOpen, isPng, middle, greyPlace, photoPlace, pickPainter, promptOf, timeFor, wantsFrom, type Item, type Made, type Painter, type Phase, type Want } from '../project-pictures.ts';
+import { MOST, isOpen, isPng, middle, greyPlace, photoPlace, pickPainter, promptOf, timeFor, wantsFrom, type Item, type Made, type Painter, type Phase, type Want } from '../project-pictures.ts';
+import { OFFER_YES, WHY, offerSaid, planSaid } from '../project-pictures-said.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { Workspaces } from '../workspace.ts';
 
@@ -147,7 +148,7 @@ function install(d: PartDeps) {
   const over = (b: Batch) => b.phase === 'done' || b.phase === 'stopped' || b.phase === 'failed';
   const ended = (r: Running, phase: Phase, why?: string) => {
     Object.assign(r.view, { phase, why, until: undefined });
-    for (const i of r.view.items) if (i.state === 'waiting' || i.state === 'making') Object.assign(i, { state: 'failed', why: why ?? 'it was stopped' });
+    for (const i of r.view.items) if (i.state === 'waiting' || i.state === 'making') Object.assign(i, { state: 'failed', why: why ?? WHY.stopped });
     tell(r);
   };
 
@@ -207,7 +208,7 @@ function install(d: PartDeps) {
           } catch (error) {
             Object.assign(item, { state: 'failed', why: (error as Error).message });
           }
-        } else Object.assign(item, { state: 'failed', why: j.result === 'stopped' ? 'it was stopped' : j.detail || 'it could not be made' });
+        } else Object.assign(item, { state: 'failed', why: j.result === 'stopped' ? WHY.stopped : j.detail || WHY.not });
         reckon();
         tell(r);
         settle();
@@ -421,16 +422,7 @@ function install(d: PartDeps) {
       const swap = p && n && swaps(writer, p.brain) ? writer : undefined,
         ms = p && n ? likely(n, p.brain, swap) : undefined,
         later = n > 0 && !!inParts(ctx);
-      return [
-        n && p ? `Make ${count(n, 'picture')} with ${p.name} and save ${n === 1 ? 'it' : 'them'} in "${name}".` : '',
-        photos ? `Keep ${count(photos, 'place')} for photos of real people in "${name}". Atlas does not make up their faces.` : '',
-        later ? 'They are made when all parts of the work are built.' : '',
-        ms ? `This takes ${aboutTime(ms)}.` : '',
-        swap ? `${swap.row.name} makes room for it and is loaded again afterwards.` : '',
-        had ? `${count(had, 'picture')} that ${had === 1 ? 'is' : 'are'} there now will be replaced. A copy is kept.` : '',
-      ]
-        .filter(Boolean)
-        .join(' ');
+return planSaid({ n, model: p?.name, photos, name, had, later, ms, swap: swap?.row.name });
     },
     detail: a => lines(wantsFrom(a.pictures)),
     async run(a, ctx) {
@@ -521,9 +513,9 @@ function install(d: PartDeps) {
     if (!o) return { no: 'there is no picture model on this PC and Atlas cannot get a suitable one here. The person can look for one on the Models screen' };
     const yes = await tools.askAccess(ctx, {
       title: 'Get a picture model',
-      summary: `This project needs ${count(n, 'picture')}, and there is no model on this PC that can make pictures. Your yes downloads ${o.name} (${gb(o.bytes)}) from Hugging Face, makes the pictures on this PC and saves them in "${placeOf(ctx)?.name ?? ''}". It is free and open source (licence: ${o.licence}), for private use and for business. If you say no, the pictures are drawn in a simple way instead.`,
+      summary: offerSaid(n, { name: o.name, size: gb(o.bytes), licence: o.licence }, placeOf(ctx)?.name ?? ''),
       risk: 'outside',
-      yes: 'Yes, download it',
+      yes: OFFER_YES,
     });
     if (ctx.signal.aborted) throw new Error('Stopped.');
     if (yes !== true) {
@@ -542,7 +534,7 @@ function install(d: PartDeps) {
   const W = '/api/project-pictures/([\\w-]+)';
   const one = (ws: string, p: unknown): Made => {
     const m = load(ws).find(x => typeof p === 'string' && same(x.path, p));
-    if (!m) throw fail(404, 'Atlas does not know that picture any more.');
+    if (!m) throw fail(404, WHY.unknown);
     return m;
   };
   const open = (ws: string) => {
@@ -574,13 +566,13 @@ function install(d: PartDeps) {
     open(ws);
     const had = one(ws, b.path),
       p = painter(typeof b.brainId === 'string' && b.brainId ? b.brainId : undefined);
-    if (!p) throw fail(409, 'There is no model on this PC that can make pictures. Get one on the Models screen first.');
-    if ([...batches.values()].some(r => !over(r.view) && r.view.ws === ws && r.view.items.some(i => same(i.path, had.path) && (i.state === 'waiting' || i.state === 'making')))) throw fail(409, 'This picture is being made already.');
+    if (!p) throw fail(409, WHY.none);
+    if ([...batches.values()].some(r => !over(r.view) && r.view.ws === ws && r.view.items.some(i => same(i.path, had.path) && (i.state === 'waiting' || i.state === 'making')))) throw fail(409, WHY.twice);
     let want: Want;
     try {
       [want] = wantsFrom([{ ...had, shows: b.shows ?? had.shows, people: had.people === 'real' ? 'made_up' : had.people }]);
     } catch {
-      throw fail(400, 'Say in a few more words what the picture should show.');
+      throw fail(400, WHY.words);
     }
     const r = begin({ ws, phase: 'load', model: p.name, items: [{ ...want, path: had.path, state: 'waiting' }] });
     void paint(r, p, r.stop.signal).then(
@@ -595,7 +587,7 @@ function install(d: PartDeps) {
       b = await readJson(req);
     open(ws);
     const had = one(ws, b.path);
-    if (!had.kept) throw fail(404, 'There is no earlier version of this picture.');
+    if (!had.kept) throw fail(404, WHY.earlier);
     workspaces.restore(ws, had.kept);
     // What was there until now was kept by that, so the same button brings it back.
     const kept = workspaces.kept(ws).find((k: { path: string }) => same(k.path, had.path)) as { id: string } | undefined;
@@ -605,7 +597,7 @@ function install(d: PartDeps) {
   routes[`POST ${W}/stop`] = async (req, _r, _u, m) => {
     const b = await readJson(req),
       r = batches.get(String(b.id));
-    if (!r || r.view.ws !== m[1] || over(r.view)) throw fail(404, 'That has ended already.');
+    if (!r || r.view.ws !== m[1] || over(r.view)) throw fail(404, WHY.ended);
     r.stop.abort();
     // Nothing is being made yet, so nothing else would say that it has ended.
     if (r.view.phase === 'later') {
@@ -618,7 +610,7 @@ function install(d: PartDeps) {
   routes[`PUT ${W}`] = async (req, _r, _u, m) => {
     pin(req);
     const b = await readJson(req);
-    if (b.model !== '' && !painters().some(p => p.id === b.model)) throw fail(400, 'That model cannot make pictures here.');
+    if (b.model !== '' && !painters().some(p => p.id === b.model)) throw fail(400, WHY.model);
     store.setSetting('pictures.brain', b.model);
     return view(m[1]);
   };
@@ -632,11 +624,11 @@ function install(d: PartDeps) {
     let size = 0;
     for await (const c of req) {
       size += c.length;
-      if (size > MOST_PHOTO) throw fail(413, 'That picture is too large.');
+      if (size > MOST_PHOTO) throw fail(413, WHY.large);
       all.push(c as Buffer);
     }
     const bytes = Buffer.concat(all);
-    if (!isPng(bytes)) throw fail(400, 'That is not a picture Atlas can use.');
+    if (!isPng(bytes)) throw fail(400, WHY.kind);
     const out = workspaces.writePicture(ws, had.path, bytes);
     remember(ws, { ...had, was: about(had), kept: out.kept, photo: undefined, due: undefined, own: true, at: Date.now() });
     return view(ws);

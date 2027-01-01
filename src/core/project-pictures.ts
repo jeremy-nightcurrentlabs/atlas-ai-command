@@ -87,12 +87,6 @@ export function middle(l: number[]): number | undefined {
 }
 /** each: for one picture. load: until the picture model is ready, back: until the other one is again. undefined: it cannot be told yet. */
 export const timeFor = (n: number, each?: number, load = 0, back = 0) => (each === undefined ? undefined : Math.round(n * each + load + back));
-/** "about 40 seconds", "about 3 minutes". Rounded up, because waiting longer than promised is worse. */
-export function aboutTime(ms: number): string {
-  const s = Math.max(10, Math.ceil(ms / 10_000) * 10);
-  if (s < 90) return `about ${s} seconds`;
-  return `about ${Math.ceil(s / 60)} minutes`;
-}
 
 // ---------- the place for a photo
 

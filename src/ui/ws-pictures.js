@@ -327,7 +327,7 @@ export function makePictures(o) {
         'data-key': 'pictures-model',
         onchange: e => act(null, async () => keep(await api(url(), { method: 'PUT', body: { model: e.target.value }, pinFor: 'choose the picture model' }))),
       },
-      h('option', { value: '', selected: !now.chosen }, now.chosen ? 'Atlas chooses' : `Atlas chooses (${chosen?.name || ''})`),
+      h('option', { value: '', selected: !now.chosen }, now.chosen ? 'Atlas chooses' : `Atlas chooses (${chosen.name})`),
       m.map(x => h('option', { value: x.id, selected: now.chosen === x.id, text: x.name })),
     );
     return h(
