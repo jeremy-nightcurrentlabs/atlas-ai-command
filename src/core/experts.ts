@@ -30,18 +30,22 @@ export const ramMb = (e: Experts) => Math.ceil(e.expertsMb + e.inputMb + 1024);
 
 /** How the engine is asked to share a model, best first. When one of these cannot be loaded, the next is tried. */
 export const SPLITS = 3;
-export type Room = { step: number; keepFreeMb: number; ramFreeMb: number };
+/** commitFreeMb: what Windows can still promise to programs, less what the model takes on the card, which Windows counts too. Left out where that does not matter. */
+export type Room = { step: number; keepFreeMb: number; ramFreeMb: number; commitFreeMb?: number };
+/** Kept free besides, for a model that also reads pictures. Measured with Mistral 5 Nano: asked to leave 1,024 MB, the engine left 340 while it worked. */
+export const EYES_SPARE_MB = 1024;
 export function splitArgs(e: Experts, r: Room): string[] {
   const need = ramMb(e);
   // The engine also keeps earlier conversations in ordinary memory, 8 GB of them unless told otherwise. Not at the cost of the model.
-  const args = ['--cache-ram', String(Math.max(0, Math.min(8192, Math.floor(r.ramFreeMb - need - 6144))))];
+  const earlier = Math.max(0, Math.min(8192, Math.floor(r.ramFreeMb - need - 6144))), args = ['--cache-ram', String(earlier)];
   if (r.step >= 2) return [...args, '-ngl', '999', '--cpu-moe', '--fit', 'off'];                                       // all experts in ordinary memory: slowest, needs the least
   if (r.step === 1) return [...args, '--fit', 'on', '--fit-target', String(r.keepFreeMb + 1024)];                       // whole layers on the card while they fit
   // The engine measures, and fills the room that is left on the card with the experts in use. It may lock the experts in
   // ordinary memory, which is faster, but only where that leaves plenty for other programs. "auto" locks as much as it can: on a
   // PC with 32 GB it took 12 of them, and what Windows can hand out came within 300 MB of its limit. With "mmap" 8 GB more stay
-  // free for that, for about a tenth of the speed.
-  return [...args, '--moe-cache-fit', '--fit', 'on', '--fit-target', String(r.keepFreeMb), ...(r.ramFreeMb >= need + 8192 ? [] : ['--load-mode', 'mmap'])];
+  // free for that, for about a tenth of the speed. Free memory alone does not tell: on a PC with 64 GB, 5 GB were free and Windows could hand out 0.4.
+  const lock = r.ramFreeMb >= need + 8192 && (r.commitFreeMb ?? Infinity) >= need + earlier + 8192;
+  return [...args, '--moe-cache-fit', '--fit', 'on', '--fit-target', String(r.keepFreeMb), ...(lock ? [] : ['--load-mode', 'mmap'])];
 }
 
 type Told = { e: Experts | null; kvMb?: number };

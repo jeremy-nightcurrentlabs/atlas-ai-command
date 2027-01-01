@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import os from 'node:os';
+import { commitFreeMb } from './commit.ts';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { makePaths, writeFileAtomic, type Paths } from './paths.ts';
@@ -177,7 +178,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     wide: async b => split?.plan(b) ?? null, borrow: (b, need, here, signal) => split!.borrow(b, need, here, signal),
     remembered: id => id === LOAN ? undefined : store.get<{ vram_mb: number }>('SELECT vram_mb FROM measured WHERE brain_id = ?', id)?.vram_mb,
     remember: (id, mb) => { if (id !== LOAN) store.run('INSERT INTO measured (brain_id, vram_mb, at) VALUES (?,?,?) ON CONFLICT(brain_id) DO UPDATE SET vram_mb = excluded.vram_mb, at = excluded.at', id, mb, Date.now()); },
-    mayShare: () => store.getSetting<string>('models.runMode', 'gpu') === 'mixed',
+    commitFreeMb, mayShare: () => store.getSetting<string>('models.runMode', 'gpu') === 'mixed',
     // Some graphics cards stop the engine in the middle of an answer because of one shortcut it takes ("flash attention").
     // When that has happened with a model, the shortcut stays off for it: a little slower, but it finishes.
     // An NVIDIA card says "illegal memory access", any other card "device lost" (see stopWords).
