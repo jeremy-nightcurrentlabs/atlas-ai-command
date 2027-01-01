@@ -59,7 +59,10 @@ dialog.confirm.wide { --box-w: 680px; }
 .ws-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-row.quiet { color: var(--text-3); }
 .ws-row.on { background: var(--surface-2); }
+.ws-row { user-select: none; }
+.ws-doomed { margin: 0 0 12px; padding-inline-start: 20px; overflow-wrap: anywhere; }
 .ws-row.cur { background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface-2); border-inline-start-color: var(--brass-fill); font-weight: 650; }
+.ws-row.picked { background: color-mix(in srgb, var(--brass-fill) 24%, var(--surface)); }
 .ws-private { flex: none; font: 650 12.5px/1 var(--font-body); padding: 3px 6px; border-radius: 4px; color: var(--pause); background: var(--pause-wash); border: 1px solid color-mix(in srgb, var(--pause) 40%, transparent); }
 .ws-none { color: var(--text-3); font-size: 14.5px; padding: 8px 8px 8px 28px; padding-inline: 28px 8px; }
 .ws-foot-note { display: flex; gap: 8px; align-items: flex-start; margin: auto 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14.5px; color: var(--text-2); }

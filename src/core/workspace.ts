@@ -458,7 +458,7 @@ export class Workspaces {
   kept(id: string) {
     const w = this.get(id);
     let names: string[] = []; try { names = fs.readdirSync(this.keepDir(w)); } catch { /* nothing kept yet */ }
-    return names.sort().reverse().slice(0, 200).map(n => { try { return { id: n, ...JSON.parse(fs.readFileSync(path.join(this.keepDir(w), n, 'about.json'), 'utf8')) }; } catch { return null; } }).filter(Boolean);
+    return names.sort().reverse().slice(0, 2000).map(n => { try { return { id: n, ...JSON.parse(fs.readFileSync(path.join(this.keepDir(w), n, 'about.json'), 'utf8')) }; } catch { return null; } }).filter(Boolean);
   }
   /** The fingerprint of a kept version. there: only whether it is still there. null: it is gone. */
   keptPrint(id: string, keptId: string, there = false): string | null {

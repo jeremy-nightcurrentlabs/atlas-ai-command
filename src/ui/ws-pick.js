@@ -1,0 +1,29 @@
+// Choosing several files in the Workspace with Shift and Ctrl (Cmd on a Mac), as a file window does. No screen in here.
+// A row is { path, dir }. A choice is { items, from }: what is chosen, and the row that the next Shift starts at.
+
+const within = (path, folder) => path.startsWith(folder + '/');
+
+/** The rows that are in sight, from top to bottom: what Shift goes along. A closed folder hides what is in it. */
+export function rowsInSight(tree, open, path = '') {
+  return (tree.get(path)?.entries ?? []).flatMap(e => [{ path: e.path, dir: !!e.dir }, ...(e.dir && open.has(e.path) ? rowsInSight(tree, open, e.path) : [])]);
+}
+
+/** The choice after a click on a row. add: Ctrl or Cmd was held. range: Shift was held. */
+export function pick(rows, was, path, { add = false, range = false } = {}) {
+  const at = rows.findIndex(r => r.path === path), start = rows.findIndex(r => r.path === was.from);
+  if (at < 0) return was;
+  const chosen = new Set(was.items.map(i => i.path));
+  if (range && start >= 0) {
+    if (!add) chosen.clear();
+    for (const r of rows.slice(Math.min(at, start), Math.max(at, start) + 1)) chosen.add(r.path);
+    return { items: rows.filter(r => chosen.has(r.path)), from: was.from };
+  }
+  if (add && chosen.has(path)) chosen.delete(path); else { if (!add) chosen.clear(); chosen.add(path); }
+  return { items: rows.filter(r => chosen.has(r.path)), from: path };
+}
+
+/** What has to be deleted for these to be gone: what lies in a chosen folder goes with that folder. */
+export const outermost = items => items.filter(i => !items.some(o => o.dir && within(i.path, o.path)));
+
+/** Whether a path is gone once these are deleted. */
+export const goneWith = (items, path) => items.some(i => i.path === path || within(path, i.path));
