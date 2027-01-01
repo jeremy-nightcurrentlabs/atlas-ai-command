@@ -3,7 +3,7 @@ import {h} from './util.js';
 
 let shut = null;
 
-/** items: { text, keys?, run, off? }. at: a contextmenu event. Shift+F10 and the menu key send one as well, without a place of the mouse. */
+/** items: { text, keys?, run, off? }, or '-' for a line between them. What is not there (false) is left out. at: a contextmenu event. Shift+F10 and the menu key send one as well, without a place of the mouse. */
 export function openMenu(at, items, name) {
   at.preventDefault(); // Then the app does not bring its own
   shut?.();
@@ -31,7 +31,15 @@ export function openMenu(at, items, name) {
     }
   };
 
-  for (const i of items) {
+  for (const i of items.filter(Boolean)) {
+    if (i === '-') {
+      if (box.lastChild && box.lastChild.nodeName !== 'HR') {
+        box.append(h('hr'));
+      }
+
+      continue;
+    }
+
     box.append(h('button', {
       type: 'button', role: 'menuitem', tabindex: -1, disabled: i.off, onclick() {
         close(true);

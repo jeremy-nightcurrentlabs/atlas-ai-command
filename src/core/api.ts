@@ -414,7 +414,16 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     // One kept copy, to look at before it is put back. null: a folder, not text, or very large.
     [`GET ${W}/kept/text`]: (_q: Rq, _r: unknown, u: URL, m: RegExpMatchArray) => { workspaces.get(m[1]); return { text: workspaces.keptText(m[1], u.searchParams.get('kept') ?? '', 2_000_000) }; },
     [`POST ${W}/file`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req); return workspaces.write(m[1], b.path, b.text, { expectChangedAt: b.expectChangedAt, create: b.create === true }); },
-    [`POST ${W}/folder`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return workspaces.makeFolder(m[1], (await readJson(req)).path); },
+    [`POST ${W}/folder`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req); return workspaces.makeFolder(m[1], b.path, b.other === true); },
+    [`POST ${W}/move`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req); return workspaces.move(m[1], b.from, b.into); },
+    [`POST ${W}/copy`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req); return workspaces.copy(m[1], b.from, b.into); },
+    // A file from outside comes in two steps: the question, with the PIN, gives an address that takes this one file.
+    [`POST ${W}/add`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req); return workspaces.addBegin(m[1], b.path, b.bytes); },
+    [`POST ${W}/add/([\\w-]+)`]: (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => workspaces.addFile(m[1], m[2], req),
+    // What was typed and not saved yet. Taking it away needs no PIN: it is only Atlas's own copy, and the person was asked before.
+    [`GET ${W}/draft`]: (_q: Rq, _r: unknown, u: URL, m: RegExpMatchArray) => ({ draft: workspaces.draft(m[1], u.searchParams.get('path')) }),
+    [`POST ${W}/draft`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req, 5_000_000); return workspaces.keepDraft(m[1], b.path, b.text, b.changedAt); },
+    [`POST ${W}/draft/drop`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => workspaces.dropDraft(m[1], (await readJson(req)).path),
     [`POST ${W}/rename`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req); return workspaces.rename(m[1], b.from, b.to); },
     [`POST ${W}/delete`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return workspaces.delete(m[1], (await readJson(req)).path); },
     [`POST ${W}/undo-answer`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const id = String((await readJson(req)).answer), r = core.answers.undo(id, m[1]); core.parts.solutions?.forget(id); return r; },
@@ -610,8 +619,8 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       if (url.pathname.startsWith('/api/') && typeof site === 'string' && !['same-origin', 'none'].includes(site)) throw new HttpError(403, 'Not allowed from another site');
       if (req.method !== 'GET') {
         const hasBody = Number(req.headers['content-length'] ?? 0) > 0 || !!req.headers['transfer-encoding'];
-        // One address takes a file. Its type is no more open to other sites than JSON is.
-        const file = /^\/api\/adapters\/import\/[\w-]+$/.test(url.pathname) && req.headers['content-type'] === 'application/octet-stream';
+        // Two addresses take a file. Its type is no more open to other sites than JSON is.
+        const file = /^\/api\/(?:adapters\/import|workspaces\/[0-9a-f]{12}\/add)\/[\w-]+$/.test(url.pathname) && req.headers['content-type'] === 'application/octet-stream';
         if (hasBody && !file && !/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw new HttpError(415, 'Send JSON');
       }
 

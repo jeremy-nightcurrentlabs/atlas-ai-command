@@ -9,6 +9,8 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { Transform, type Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { gitRefusal, gitBranchOk, plainGitUrl, sendAddress, setSendAddress, readOrigin, realNative, overlapping } from './confine.ts';
 import type { Store } from './store.ts';
 import type { Paths } from './paths.ts';
@@ -35,12 +37,16 @@ const PRIVATE_NAMES = ['\\.env([._-].*)?', '.*\\.env', '\\.envrc', '.*\\.(pem|ke
   '\\.npmrc', '[._]netrc', '\\.pypirc', '\\.pgpass', '\\.my\\.cnf', '\\.htpasswd', '\\.git-credentials', '\\.dockercfg', '\\.vault-token', '\\.s3cfg', '\\.boto',
   '\\.?credentials(\\.(json|ya?ml|toml|ini|csv|txt))?', 'client[_-]?secrets?.*\\.json', '.*service[_-]?account.*\\.json', '\\.?secrets?\\.(json|ya?ml|toml|ini|txt)'];
 // A copy somebody kept beside it (.bak, .old, ~ and so on) is just as private.
-const SENSITIVE = new RegExp(`(^|[\\\\/])(${PRIVATE_NAMES.join('|')})(~|[._-](bak|backup|old|orig|save|copy|swp|tmp|\\d+))*$`, 'i');
+const PRIVATE = new RegExp(`(^|[\\\\/])(${PRIVATE_NAMES.join('|')})(~|[._-](bak|backup|old|orig|save|copy|swp|tmp|\\d+))*$`, 'i');
+/** A second one of the same name, such as "secrets (2).json", is private as well. */
+const SENSITIVE = { test: (name: string) => PRIVATE.test(name) || PRIVATE.test(name.replace(/ \((?:my copy )?\d+\)/g, '')) };
 /** A name without the characters some file systems ignore (zero-width joiners and the like), so a look-alike cannot pass for another name. */
 export const withoutIgnorable = (s: string) => s.replace(/\p{Default_Ignorable_Code_Point}/gu, '');
 /** One part of a path that is git's own folder, however it is spelled (Windows and macOS ignore case, Windows has short names such as GIT~1, and macOS ignores some invisible characters). */
 export const GIT_PART = (s: string) => { const t = withoutIgnorable(s); return /^\.git$/i.test(t) || /^git~\d+$/i.test(t); };
 const IMAGES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.avif': 'image/avif' };
+/** What is put into a workspace from outside, or copied in it, at once. */
+const MOST_ADD = 200 * 1024 * 1024, MOST_COPY = { files: 20_000, bytes: 1024 * 1024 * 1024 };
 const LANG: Record<string, string> = { '.md': 'markdown', '.markdown': 'markdown', '.html': 'html', '.htm': 'html', '.css': 'css', '.js': 'javascript', '.mjs': 'javascript', '.cjs': 'javascript', '.jsx': 'javascript',
   '.ts': 'typescript', '.tsx': 'typescript', '.json': 'json', '.py': 'python', '.rs': 'rust', '.go': 'go', '.java': 'java', '.cs': 'csharp', '.c': 'c', '.h': 'c', '.cpp': 'cpp', '.hpp': 'cpp', '.php': 'php', '.rb': 'ruby',
   '.sh': 'shell', '.ps1': 'powershell', '.bat': 'batch', '.sql': 'sql', '.yml': 'yaml', '.yaml': 'yaml', '.toml': 'toml', '.xml': 'xml', '.txt': 'text', '.csv': 'csv', '.ini': 'ini', '.swift': 'swift', '.kt': 'kotlin', '.lua': 'lua', '.vue': 'html', '.svelte': 'html' };
@@ -268,7 +274,7 @@ export class Workspaces {
     return this.list().find(x => x.id === id) ?? w;
   }
   /** Atlas forgets the folder. The folder and everything in it stay exactly as they are. */
-  remove(id: string) { const list = this.d.store.getSetting<Workspace[]>('workspaces', []); if (!list.some(w => w.id === id)) throw new WsError(404, 'That workspace does not exist'); this.save(list.filter(w => w.id !== id)); }
+  remove(id: string) { const list = this.d.store.getSetting<Workspace[]>('workspaces', []); if (!list.some(w => w.id === id)) throw new WsError(404, 'That workspace does not exist'); this.save(list.filter(w => w.id !== id)); fs.rmSync(this.draftDir({ id }), { recursive: true, force: true }); }
 
   // ---------- paths
 
@@ -534,8 +540,10 @@ export class Workspaces {
     for (let d = dir; inside(w.path, d) && !same(d, w.path) && !fs.existsSync(d); d = path.dirname(d)) out.unshift(this.rel(w, d));
     return out;
   }
-  makeFolder(id: string, rel: unknown) {
-    const w = this.get(id); const full = this.resolve(w, rel); this.canWrite(w, full);
+  /** other: when the name is taken, it is made under another one, such as "pictures (2)". */
+  makeFolder(id: string, rel: unknown, other = false) {
+    const w = this.get(id); let full = this.resolve(w, rel); this.canWrite(w, full);
+    if (other) { full = path.join(path.dirname(full), this.freeName(path.dirname(full), path.basename(full), true)); this.canWrite(w, full); }
     if (fs.existsSync(full)) throw new WsError(409, 'Something with that name is already there');
     const folders = this.missing(w, full);
     fs.mkdirSync(full, { recursive: true });
@@ -551,8 +559,130 @@ export class Workspaces {
     const folders = this.missing(w, path.dirname(b));
     fs.mkdirSync(path.dirname(b), { recursive: true });
     fs.renameSync(a, b);
+    this.draftsFollow(w, this.rel(w, a), this.rel(w, b));
     this.onFiles?.(id);
     return { path: this.rel(w, b), folders };
+  }
+
+  /** The name itself when it is free in that folder, or else the next one that is: "a.txt", "a (2).txt", "a (3).txt". */
+  private freeName(dir: string, name: string, folder: boolean): string {
+    if (!present(path.join(dir, name))) return name;
+    const ext = folder ? '' : path.extname(name), stem = name.slice(0, name.length - ext.length), had = / \((\d{1,2})\)$/.exec(stem), plain = had ? stem.slice(0, had.index) : stem;
+    for (let n = had ? Math.max(2, Number(had[1]) + 1) : 2; n < 1000; n++) { const next = `${plain} (${n})${ext}`; if (!present(path.join(dir, next))) return next; }
+    throw new WsError(409, 'Something with that name is already there');
+  }
+  /** What is moved or copied, and the folder it goes into: both in this workspace, and neither of them git's or Atlas's own. */
+  private between(id: string, from: unknown, into: unknown) {
+    const w = this.get(id), a = this.resolve(w, from, { mustExist: true }), dir = this.resolve(w, into, { mustExist: true });
+    this.canWrite(w, a); this.canWrite(w, path.join(dir, path.basename(a)));
+    if (same(a, w.path)) throw new WsError(400, 'The workspace folder itself is not moved or copied from here');
+    if (!fs.statSync(dir).isDirectory()) throw new WsError(400, 'Choose a folder to put it in');
+    if (inside(realPath(a), this.data)) throw new WsError(403, "That folder holds Atlas's own data, so it is not moved or copied from here.");
+    const st = fs.lstatSync(a);
+    if (st.isDirectory() && inside(realPath(a), realPath(dir))) throw new WsError(400, 'A folder cannot go inside itself');
+    return { w, a, dir, st };
+  }
+  /** Puts a file or folder into another folder of the workspace. What is there is never replaced: an equal name gets a number. */
+  move(id: string, from: unknown, into: unknown) {
+    const { w, a, dir, st } = this.between(id, from, into);
+    if (same(realPath(path.dirname(a)), realPath(dir))) return { path: this.rel(w, a) };      // it is there already
+    const b = path.join(dir, this.freeName(dir, path.basename(a), st.isDirectory())); this.canWrite(w, b);
+    try { fs.renameSync(a, b); } catch (e) { throw new WsError(500, `It could not be moved: ${(e as Error).message}`); }
+    this.draftsFollow(w, this.rel(w, a), this.rel(w, b));
+    this.onFiles?.(id);
+    return { path: this.rel(w, b) };
+  }
+  /** The same with a copy. Links, which may lead anywhere, and git's own folders are not copied along; `left` says how many were left out. */
+  async copy(id: string, from: unknown, into: unknown) {
+    const { w, a, dir, st } = this.between(id, from, into);
+    if (st.isSymbolicLink()) throw new WsError(400, 'This is a link to something else, so it is not copied');
+    if (!st.isDirectory() && !st.isFile()) throw new WsError(400, 'This is not a usual file, so it is not copied');
+    const files: string[] = [], folders: string[] = []; let bytes = st.isFile() ? st.size : 0, left = 0;
+    const look = (rel: string) => {
+      for (const e of fs.readdirSync(path.join(a, rel), { withFileTypes: true })) {
+        const at = path.join(rel, e.name);
+        if (e.isSymbolicLink() || GIT_PART(e.name) || !(e.isDirectory() || e.isFile())) { left++; continue; }
+        if (e.isDirectory()) { folders.push(at); look(at); } else { files.push(at); bytes += fs.statSync(path.join(a, at)).size; }
+        if (files.length + folders.length > MOST_COPY.files || bytes > MOST_COPY.bytes) throw new WsError(413, 'This is too much to copy at once (over 1 GB or 20,000 files). Use "Show in folder" and copy it there.');
+      }
+    };
+    if (st.isDirectory()) look('');
+    if (bytes > MOST_COPY.bytes) throw new WsError(413, 'This is too much to copy at once (over 1 GB or 20,000 files). Use "Show in folder" and copy it there.');
+    const b = path.join(dir, this.freeName(dir, path.basename(a), st.isDirectory())); this.canWrite(w, b);
+    const one = (x: string, y: string) => fs.promises.copyFile(x, y, fs.constants.COPYFILE_EXCL);
+    let made = false;
+    try {
+      if (st.isFile()) await one(a, b);
+      else {
+        fs.mkdirSync(b); made = true;      // it stops here when something has taken the name meanwhile
+        for (const f of folders) fs.mkdirSync(path.join(b, f));
+        for (const f of files) await one(path.join(a, f), path.join(b, f));
+      }
+    } catch (e) { if (made) fs.rmSync(b, { recursive: true, force: true }); throw new WsError(500, `It could not be copied: ${(e as Error).message}`); }
+    this.onFiles?.(id);
+    return { path: this.rel(w, b), left };
+  }
+
+  /** Files that are about to come from outside the workspace, each by the one address it may be sent to. */
+  private coming = new Map<string, { id: string; rel: string; bytes: number; until: number }>();
+  /** The first half of adding a file: may it come, and where to. rel: its path in the workspace. */
+  addBegin(id: string, rel: unknown, bytes: unknown) {
+    const w = this.get(id), full = this.resolve(w, rel); this.canWrite(w, full);
+    if (same(full, w.path) || !Number.isSafeInteger(bytes) || (bytes as number) < 0) throw new WsError(400, 'That is not a file');
+    if ((bytes as number) > MOST_ADD) throw new WsError(413, `"${path.basename(full)}" is over 200 MB, so it was not added. Use "Show in folder" and copy it there.`);
+    for (const [k, c] of this.coming) if (c.until < Date.now()) this.coming.delete(k);
+    if (this.coming.size >= 100) throw new WsError(429, 'Too many files at once. Try again in a moment.');
+    const key = crypto.randomBytes(18).toString('base64url'); this.coming.set(key, { id, rel: this.rel(w, full), bytes: bytes as number, until: Date.now() + 600_000 });
+    return { id: key };
+  }
+  /** The second half: the file itself. An equal name gets a number. */
+  async addFile(id: string, key: string, from: Readable) {
+    const c = this.coming.get(key); this.coming.delete(key);
+    if (!c || c.id !== id || c.until < Date.now()) throw new WsError(409, 'This took too long. Add the file again.');
+    const w = this.get(id), asked = this.resolve(w, c.rel); this.canWrite(w, asked);
+    const dir = path.dirname(asked); fs.mkdirSync(dir, { recursive: true });
+    const tmp = path.join(dir, `.atlas-${crypto.randomBytes(6).toString('hex')}.tmp`); let got = 0;
+    const whole = () => new WsError(400, 'The file did not arrive whole. Try again.');
+    try {
+      await pipeline(from, new Transform({ transform(x, _e, next) { got += x.length; next(got > c.bytes ? whole() : null, x); } }), fs.createWriteStream(tmp, { flags: 'wx' }));
+      if (got !== c.bytes) throw whole();
+      const full = path.join(dir, this.freeName(dir, path.basename(asked), false)); this.canWrite(w, full);
+      fs.renameSync(tmp, full);
+      this.onFiles?.(id);
+      return { path: this.rel(w, full) };
+    } catch (e) { throw e instanceof WsError ? e : new WsError(500, `The file could not be added: ${(e as Error).message}`); } finally { fs.rmSync(tmp, { force: true }); }
+  }
+
+  // Text that was typed and not saved yet. It is kept in Atlas's own folder and never over the file, so that it is still there after a crash.
+  private draftDir(w: { id: string }) { return path.join(this.d.paths.root, 'workspace-drafts', w.id); }
+  private draftFile(w: Workspace, rel: string) { return path.join(this.draftDir(w), `${crypto.createHash('sha256').update(rel).digest('hex')}.json`); }
+  /** Nothing of a private file is kept: neither by the name asked for nor by what it really is. */
+  private draftMay(full: string) { try { return ![full, realPath(full)].some(p => SENSITIVE.test(path.basename(p))); } catch { return false; } }
+  draft(id: string, rel: unknown): { text: string; at: number; changedAt: number } | null {
+    const w = this.get(id), full = this.resolve(w, rel); if (!this.draftMay(full)) return null;
+    try { const d = JSON.parse(fs.readFileSync(this.draftFile(w, this.rel(w, full)), 'utf8')); return typeof d.text === 'string' ? { text: d.text, at: Number(d.at), changedAt: Number(d.changedAt) } : null; } catch { return null; }
+  }
+  /** changedAt: when the file that was being changed had last been changed on disk. */
+  keepDraft(id: string, rel: unknown, text: unknown, changedAt: unknown) {
+    const w = this.get(id), full = this.resolve(w, rel, { mustExist: true }); this.canWrite(w, full);
+    if (typeof text !== 'string' || Buffer.byteLength(text) > MAX_TEXT) throw new WsError(400, 'That is too large to keep');
+    if (!this.draftMay(full)) throw new WsError(403, 'Nothing of a private file is kept');
+    const at = this.rel(w, full), file = this.draftFile(w, at), tmp = `${file}.tmp`;
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(tmp, JSON.stringify({ path: at, text, changedAt: Number(changedAt) || 0, at: Date.now() }), { mode: 0o600 }); fs.renameSync(tmp, file);
+    return { ok: true };
+  }
+  dropDraft(id: string, rel: unknown) { const w = this.get(id); fs.rmSync(this.draftFile(w, this.rel(w, this.resolve(w, rel))), { force: true }); return { ok: true }; }
+  /** A file or folder has another name or place: what was typed in it goes along, unless the new name is one of a private file. */
+  private draftsFollow(w: Workspace, from: string, to: string) {
+    let names: string[]; try { names = fs.readdirSync(this.draftDir(w)).filter(n => n.endsWith('.json')); } catch { return; }
+    for (const n of names) try {
+      const file = path.join(this.draftDir(w), n), d = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (d.path !== from && !String(d.path).startsWith(`${from}/`)) continue;
+      const at = to + d.path.slice(from.length);
+      if (!SENSITIVE.test(path.posix.basename(at))) fs.writeFileSync(this.draftFile(w, at), JSON.stringify({ ...d, path: at }), { mode: 0o600 });
+      if (this.draftFile(w, at) !== file || SENSITIVE.test(path.posix.basename(at))) fs.rmSync(file, { force: true });
+    } catch { /* not readable: it stays as it is */ }
   }
   /** Deleting keeps a copy in Atlas's own folder first, so it can be put back. */
   delete(id: string, rel: unknown) {

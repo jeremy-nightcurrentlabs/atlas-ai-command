@@ -1,7 +1,7 @@
 // Choosing several files in the Workspace with Shift and Ctrl, and what is then deleted.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rowsInSight, pick, outermost, goneWith, asksDelete, meantBy, shownOf, startPage } from '../src/ui/ws-pick.js';
+import { rowsInSight, pick, outermost, goneWith, asksDelete, meantBy, shownOf, startPage, movedPath, mayGoInto, reorder } from '../src/ui/ws-pick.js';
 
 const f = (path: string, dir = false) => ({ path, dir });
 const tree = new Map([
@@ -57,4 +57,13 @@ test('git\'s own folder is not in the list, and of several new pages the start p
   assert.deepEqual(shownOf([{ name: '.git' }, { name: '.GIT' }, { name: '.github' }, { name: '.gitignore' }, { name: 'a.git' }]).map((e: { name: string }) => e.name), ['.github', '.gitignore', 'a.git']);
   assert.equal(startPage(['about.html', 'old/index.html', 'index.html']), 'index.html');
   assert.equal(startPage(['about.html', 'news.html']), 'about.html'); assert.equal(startPage([]), '');
+});
+
+test('moving: the new path of what lies in a folder, where things may go, and tabs in another order', () => {
+  assert.deepEqual(['a/b.txt', 'a', 'ab/c', 'x'].map(p => movedPath(p, 'a', 'z/a')), ['z/a/b.txt', 'z/a', 'ab/c', 'x']);
+  const folder = { path: 'a', dir: true }, file = { path: 'a/b.txt', dir: false };
+  assert.deepEqual([mayGoInto([folder], 'a', false), mayGoInto([folder], 'a/c', true), mayGoInto([folder], '', false), mayGoInto([folder], '', true), mayGoInto([folder], 'ab', false)], [false, false, false, true, true]);
+  assert.deepEqual([mayGoInto([file], 'a', false), mayGoInto([file], '', false), mayGoInto([], '', false)], [false, true, false]);
+  const tabs = ['1', '2', '3'].map(key => ({ key })), keys = (l: { key: string }[]) => l.map(t => t.key).join('');
+  assert.deepEqual([reorder(tabs, '1', '3', true), reorder(tabs, '3', '1', false), reorder(tabs, '1', '2', false), reorder(tabs, '1', '1', true), reorder(tabs, 'x', '1', true)].map(keys), ['231', '312', '123', '123', '123']);
 });

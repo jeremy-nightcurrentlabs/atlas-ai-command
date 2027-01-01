@@ -66,3 +66,18 @@ export function linkedFile(dir, href) {
   }
   return at.join('/') || null;
 }
+
+/** Where a path is once `from` has become `to`: its own new path, or the same when it does not lie there. */
+export const movedPath = (path, from, to) => (path === from || within(path, from) ? to + path.slice(from.length) : path);
+
+/** Where these may be put: not a folder into itself, and not what is in that folder already, unless it is a copy. */
+export const mayGoInto = (items, into, copy) => items.length > 0 && !items.some(i => i.dir && (i.path === into || within(into, i.path)))
+  && (copy || items.some(i => i.path.slice(0, Math.max(0, i.path.lastIndexOf('/'))) !== into));
+
+/** The list with the one that has this key put before or after another one. */
+export function reorder(list, key, target, after) {
+  const one = list.find(t => t.key === key), rest = list.filter(t => t !== one), at = rest.findIndex(t => t.key === target);
+  if (!one || at < 0) return list;
+  rest.splice(at + Number(after), 0, one);
+  return rest;
+}

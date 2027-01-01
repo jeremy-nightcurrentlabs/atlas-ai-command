@@ -6,6 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { makeRig, tmpDir } from './helpers.ts';
+import { Store } from '../src/core/store.ts';
+import type { Paths } from '../src/core/paths.ts';
 import { gitTest, withoutIgnorable, GIT_PART, Workspaces } from '../src/core/workspace.ts';
 
 const J = { 'Content-Type': 'application/json' };
@@ -324,4 +326,86 @@ test('a saved version shows what it changed, and going back to one makes a new v
     await call(`/api/workspaces/${w.id}`, { write: false }, 'PATCH');
     for (const b of [{ action: 'back', hash: first.hash }, { action: 'who', name: 'A', email: 'a@b.c' }]) assert.equal((await call(git, b)).status, 403);
   } finally { await rig.close(); }
+});
+
+/** A workspace with some files, without the rest of Atlas. */
+function shelf() {
+  const root = tmpDir('ws-data'), dir = project(), store = new Store(path.join(root, 'atlas.db'));
+  const ws = new Workspaces({ store, paths: { root } as Paths, allowRemote: () => false }), id = ws.add(dir, true).id;
+  return { ws, id, dir, root, store, has: (p: string) => fs.existsSync(path.join(dir, p)), read: (p: string) => fs.readFileSync(path.join(dir, p), 'utf8'), put: (p: string, t: string) => { fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true }); fs.writeFileSync(path.join(dir, p), t); } };
+}
+
+test('files are moved and copied inside the workspace only, and an equal name gets a number', async () => {
+  const s = shelf(); s.put('docs/README.md', 'other'); s.put('docs/deep/x.txt', 'x');
+  try {
+    assert.equal(s.ws.move(s.id, 'README.md', 'docs').path, 'docs/README (2).md');
+    assert.equal(s.read('docs/README.md'), 'other'); assert.ok(!s.has('README.md'));
+    assert.equal(s.ws.move(s.id, 'docs/README (2).md', 'docs').path, 'docs/README (2).md', 'it is there already');
+    assert.equal((await s.ws.copy(s.id, 'docs/README (2).md', 'docs')).path, 'docs/README (3).md');
+    assert.equal((await s.ws.copy(s.id, 'docs', '')).path, 'docs (2)'); assert.equal(s.read('docs (2)/deep/x.txt'), 'x');
+    s.put('v1.2', ''); fs.mkdirSync(path.join(s.dir, 'pack.old'));
+    assert.equal((await s.ws.copy(s.id, 'pack.old', '')).path, 'pack.old (2)', 'a folder has no ending');
+    // A second one of a private file is private too.
+    const env = (await s.ws.copy(s.id, '.env', 'docs')).path, again = (await s.ws.copy(s.id, '.env', '')).path;
+    for (const p of [env, again]) assert.equal((s.ws.read(s.id, p) as any).sensitive, true, p);
+    assert.equal(Workspaces.describe('secrets (2).json', 0).sensitive, true); assert.equal(Workspaces.describe('notes (2).md', 0).sensitive, false);
+    assert.throws(() => s.ws.move(s.id, 'docs', 'docs/deep'), /inside itself/); await assert.rejects(s.ws.copy(s.id, 'docs', 'docs'), /inside itself/);
+    for (const [from, into] of [['../x', ''], ['src', '../'], ['src', '/etc/../..'], ['', 'docs']]) { assert.throws(() => s.ws.move(s.id, from, into)); await assert.rejects(s.ws.copy(s.id, from, into)); }
+    assert.throws(() => s.ws.move(s.id, 'docs', 'v1.2'), /Choose a folder/); assert.throws(() => s.ws.move(s.id, 'gone.txt', 'docs'), /not found/);
+    s.put('src/HEAD', 'x'); await assert.rejects(s.ws.copy(s.id, 'src/HEAD', ''), /HEAD, objects or refs/);
+    s.ws.update(s.id, { write: false }); assert.throws(() => s.ws.move(s.id, 'src', 'docs'), /look only/); await assert.rejects(s.ws.copy(s.id, 'src', 'docs'), /look only/);
+  } finally { s.store.close(); }
+});
+
+test('moving and copying never touch git\'s files and follow no link', { skip: process.platform === 'win32' && 'links need rights on Windows' }, async () => {
+  const s = shelf(), away = tmpDir('away'); fs.writeFileSync(path.join(away, 'secret.txt'), 'far');
+  try {
+    s.put('.git/config', 'c'); s.put('lib/.git/config', 'c'); s.put('lib/a.js', 'a');
+    fs.symlinkSync(away, path.join(s.dir, 'out')); fs.symlinkSync(path.join(away, 'secret.txt'), path.join(s.dir, 'lib', 'link.txt')); fs.symlinkSync('a.js', path.join(s.dir, 'lib', 'near.js'));
+    for (const run of [async (f: string, t: string) => s.ws.move(s.id, f, t), (f: string, t: string) => s.ws.copy(s.id, f, t)]) {
+      await assert.rejects(run('.git/config', 'src'), /Git's own/); await assert.rejects(run('src/app.js', '.git'), /Git's own/); await assert.rejects(run('lib/.git', 'src'), /Git's own/);
+      await assert.rejects(run('src/app.js', 'out'), /leads outside/); await assert.rejects(run('out/secret.txt', 'src'), /leads outside/); await assert.rejects(run('lib/link.txt', 'src'), /leads outside/);
+    }
+    const c = await s.ws.copy(s.id, 'lib', 'src'); assert.deepEqual(c, { path: 'src/lib', left: 3 });
+    assert.deepEqual(fs.readdirSync(path.join(s.dir, 'src', 'lib')), ['a.js']); await assert.rejects(s.ws.copy(s.id, 'lib/near.js', 'src'), /is a link/);
+    assert.deepEqual(fs.readdirSync(away), ['secret.txt']);
+  } finally { s.store.close(); }
+});
+
+test('files come in from outside by an address that takes one file, and never over another', async () => {
+  const rig = await makeRig(); const call = api(rig);
+  try {
+    const dir = project(), w = (await call('/api/workspaces', { path: dir, write: true })).body, base = `/api/workspaces/${w.id}`;
+    const send = async (at: string, body: string, type = 'application/octet-stream') => { const r = await fetch(rig.core.url + at, { method: 'POST', headers: { Authorization: 'Bearer ' + rig.core.token, 'Content-Type': type }, body }); return { status: r.status, body: await r.json() as any }; };
+    const begin = async (p: string, bytes: number) => call(`${base}/add`, { path: p, bytes });
+    const one = (await begin('README.md', 3)).body.id, got = await send(`${base}/add/${one}`, 'new');
+    assert.deepEqual(got.body, { path: 'README (2).md' }); assert.equal(fs.readFileSync(path.join(dir, 'README (2).md'), 'utf8'), 'new'); assert.match(fs.readFileSync(path.join(dir, 'README.md'), 'utf8'), /Hello/);
+    assert.equal((await send(`${base}/add/${one}`, 'new')).status, 409, 'only once');
+    for (const body of ['longer', 's']) assert.equal((await send(`${base}/add/${(await begin('b.txt', 3)).body.id}`, body)).status, 400);
+    assert.deepEqual(fs.readdirSync(dir).filter(n => n === 'b.txt' || n.endsWith('.tmp')), [], 'nothing of half a file stays');
+    assert.equal((await send(`${base}/add/${(await begin('new/sub/c.txt', 0)).body.id}`, '')).body.path, 'new/sub/c.txt');
+    for (const [p, n, status] of [['../c.txt', 1, 400], ['.git/hooks/pre-commit', 1, 403], ['big.bin', 201 * 1024 * 1024, 413], ['x', -1, 400], ['', 1, 400]] as const) assert.equal((await begin(p, n)).status, status, p);
+    assert.equal((await send(`${base}/folder`, '{"path":"x"}')).status, 415, 'no other address takes a file');
+    assert.equal((await call(`${base}/folder`, { path: 'src', other: true })).body.path, 'src (2)'); assert.equal((await call(`${base}/folder`, { path: 'src' })).status, 409);
+    const late = (await begin('late.txt', 1)).body.id;
+    await call('/api/safety/pin', { pin: '4071' });
+    for (const [at, body] of [['add', { path: 'x', bytes: 1 }], ['move', { from: 'README.md', into: 'src' }], ['copy', { from: 'README.md', into: 'src' }], ['draft', { path: 'README.md', text: 'x' }]] as const) assert.equal((await call(`${base}/${at}`, body)).status, 423, at);
+    await call(base, { write: false }, 'PATCH', (await call('/api/safety/unlock', { pin: '4071' })).body.ticket);
+    assert.equal((await send(`${base}/add/${late}`, 'x')).status, 403, 'look only since then');
+  } finally { await rig.close(); }
+});
+
+test('unsaved text is kept beside the file, goes along with a new name, and is never kept of a private file', () => {
+  const s = shelf(), drafts = () => { try { return fs.readdirSync(path.join(s.root, 'workspace-drafts', s.id)); } catch { return []; } };
+  try {
+    assert.equal(s.ws.draft(s.id, 'README.md'), null);
+    s.ws.keepDraft(s.id, 'README.md', 'typed', 5); assert.match(s.read('README.md'), /lighthouses/);
+    const d = s.ws.draft(s.id, 'README.md')!; assert.deepEqual([d.text, d.changedAt], ['typed', 5]);
+    s.ws.keepDraft(s.id, 'src/app.js', 'code', 1); s.ws.rename(s.id, 'src', 'code'); assert.equal(s.ws.draft(s.id, 'code/app.js')?.text, 'code'); assert.equal(s.ws.draft(s.id, 'src/app.js'), null);
+    s.ws.move(s.id, 'README.md', 'code'); assert.equal(s.ws.draft(s.id, 'code/README.md')?.text, 'typed');
+    s.ws.dropDraft(s.id, 'code/README.md'); assert.equal(s.ws.draft(s.id, 'code/README.md'), null); assert.equal(drafts().length, 1);
+    assert.throws(() => s.ws.keepDraft(s.id, '.env', 'PASSWORD=x', 1), /private/); assert.throws(() => s.ws.keepDraft(s.id, '../x', 'x', 1)); assert.throws(() => s.ws.keepDraft(s.id, 'nothing.md', 'x', 1), /not found/);
+    s.ws.rename(s.id, 'code/app.js', 'code/secrets.json'); assert.equal(drafts().length, 0, 'it has become a private file');
+    s.ws.keepDraft(s.id, 'code/README.md', 'typed', 5); s.ws.remove(s.id); assert.equal(drafts().length, 0);
+  } finally { s.store.close(); }
 });

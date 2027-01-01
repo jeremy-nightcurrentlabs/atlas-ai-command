@@ -62,6 +62,8 @@ dialog.confirm.wide { --box-w: 680px; }
 .ws-row { user-select: none; scroll-margin: 140px 0 120px; }
 .ws-doomed { margin: 0 0 12px; padding-inline-start: 20px; overflow-wrap: anywhere; }
 .ws-row.cur { background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface-2); border-inline-start-color: var(--brass-fill); font-weight: 650; }
+.ws-row.cut { opacity: .55; }
+.ws-row.ws-over, .ws-side-body.ws-over { outline: 2px dashed var(--brass-fill); outline-offset: -2px; }
 .ws-row.picked { background: color-mix(in srgb, var(--brass-fill) 24%, var(--surface)); }
 .ws-private { flex: none; font: 650 12.5px/1 var(--font-body); padding: 3px 6px; border-radius: 4px; color: var(--pause); background: var(--pause-wash); border: 1px solid color-mix(in srgb, var(--pause) 40%, transparent); }
 .ws-none { color: var(--text-3); font-size: 14.5px; padding: 8px 8px 8px 28px; padding-inline: 28px 8px; }
@@ -120,6 +122,37 @@ dialog.confirm.wide { --box-w: 680px; }
 .ws-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--brass-fill); flex: none; display: inline-block; }
 .ws-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); flex: none; }
 .ws-bar[hidden], .ws-tabs[hidden] { display: none; }
+/* The bar of a file is one row, however narrow: first the words of the least used buttons go, and their picture and tip stay. */
+.ws-sides { flex: 1; display: flex; min-height: 0; }
+.ws-pane { container-type: inline-size; flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ws-pane[hidden], .ws-sides:not(.two) > .split { display: none; }
+.ws-sides.two > .ws-pane:first-child { flex: 0 1 var(--ws-pair, 50%); }
+.ws-sides.two > .ws-pane > .ws-bar { border-top: 2px solid transparent; }
+.ws-sides.two > .ws-pane.in-use > .ws-bar { border-top-color: var(--brass-fill); }
+.ws-sides > .split { border-inline: 1px solid var(--line); }
+.ws-side-x { flex: none; position: sticky; inset-inline-end: 0; margin-inline-start: auto; background: var(--surface); }
+.ws-tab.beside { background: var(--surface); border-bottom-color: var(--line-2); }
+.ws-tab.put-before { box-shadow: inset 3px 0 0 var(--brass-fill); }
+.ws-tab.put-after { box-shadow: inset -3px 0 0 var(--brass-fill); }
+[dir="rtl"] .ws-tab.put-before { box-shadow: inset -3px 0 0 var(--brass-fill); }
+[dir="rtl"] .ws-tab.put-after { box-shadow: inset 3px 0 0 var(--brass-fill); }
+.ws-bar.one-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.ws-bar.one-row > * { flex: none; }
+.ws-bar.one-row > .ws-path { flex: 0 1 auto; min-width: 48px; max-width: none; }
+.ws-bar.one-row > .grow { flex: 1 1 0; min-width: 0; margin-inline-start: -10px; }
+@container (max-width: 930px) { .one-row .bar-first > span { display: none; } }
+@container (max-width: 800px) { .one-row .bar-next > span:not(.ws-dot) { display: none; } }
+@container (max-width: 580px) { .ws-bar.one-row:has(> [data-key="ws-outline"]) { gap: 6px; } .one-row:has(> [data-key="ws-outline"]) > .bar-pic, .two .one-row .bar-last > span { display: none; } }
+@container (max-width: 500px) { .one-row:has(> [data-key="ws-outline"]) .bar-last > span { display: none; } }
+@container (max-width: 430px) { .one-row .bar-last > span { display: none; } .ws-bar.one-row { gap: 6px; } }
+@container (max-width: 340px) { .one-row > .bar-first, .one-row > .bar-pic, .one-row > .btn.bar-next { display: none; } }
+/* too narrow for two beside each other: one over the other */
+.ws-main { container-name: ws-main; container-type: inline-size; }
+@container ws-main (max-width: 460px) {
+  .ws-sides.two { flex-direction: column; }
+  .ws-sides.two > .ws-pane:first-child { flex: 1 1 0; border-bottom: 1px solid var(--line-2); }
+  .ws-sides.two > .split { display: none; }
+}
 .ws-path { font: 500 14px/1.3 var(--font-mono); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40%; }
 .ws-lang { font-size: 14px; color: var(--text-3); }
 .ws-pos { font: 500 13px/1 var(--font-mono); color: var(--text-3); white-space: nowrap; }
@@ -198,6 +231,9 @@ dialog.confirm.wide { --box-w: 680px; }
 .md th { background: var(--surface-2); font-weight: 700; }
 .ws-preview-note { display: flex; align-items: center; gap: 8px; margin: 0; padding: 7px 12px; font-size: 14.5px; color: var(--text-2); background: var(--surface-2); border-bottom: 1px solid var(--line); flex: none; }
 .ws-preview-note .grow { min-width: 0; }
+.ws-live-note .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-live-note.ws-point-how .grow { white-space: normal; }
+@container (max-width: 600px) { .ws-live-note .btn > span { display: none; } }
 /* pointing at a thing in the preview, and the faults of the page (ws-point.js) */
 .ws-point-bar { flex: none; }
 .ws-point-how { color: var(--text); background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface-2); }
@@ -518,12 +554,15 @@ dialog.confirm.wide { --box-w: 680px; }
 .ws-foot-link:hover { color: var(--text); background: var(--surface-2); }
 .ws-foot-links > .ws-map:has(details[open], .busy) { grid-column: 1 / -1; }
 .ws-order { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.ws-order select { width: auto; min-height: 30px; padding-top: 2px; padding-bottom: 2px; font-size: 13.5px; border-color: transparent; background-color: transparent; color: var(--text-2); }
+.ws-side-tools { grid-template-columns: minmax(0, 1fr); }
+.ws-order select { flex: 0 1 auto; width: auto; min-width: 0; min-height: 30px; padding-top: 2px; padding-bottom: 2px; font-size: 13.5px; border-color: transparent; background-color: transparent; color: var(--text-2); }
+.ws-add-files { flex: none; gap: 5px; white-space: nowrap; margin-inline-start: auto; }
 .ws-again { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 30px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-2); cursor: pointer; }
 .ws-again:hover { background: var(--surface-2); color: var(--text); }
 .ws-menu { position: fixed; inset: auto; margin: 0; padding: 5px; min-width: 200px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--surface); color: var(--text); box-shadow: 0 8px 24px rgb(0 0 0 / .22); }
 .ws-menu:focus { outline: none; }
 .ws-menu button { display: flex; align-items: center; justify-content: space-between; gap: 24px; width: 100%; min-height: 36px; padding: 4px 10px; border: 0; border-radius: 4px; background: none; color: var(--text); font: 500 14.5px/1.3 var(--font-body); text-align: start; white-space: nowrap; cursor: pointer; }
+.ws-menu hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--line); }
 .ws-menu button:hover, .ws-menu button:focus { background: var(--surface-2); }
 .ws-menu button:disabled { color: var(--text-3); background: none; cursor: default; }
 .ws-menu kbd { font: 500 12px/1 var(--font-mono); color: var(--text-3); }
@@ -593,7 +632,7 @@ dialog.confirm.wide { --box-w: 680px; }
   & .ws-tab { min-height: 38px; }
   & .ws-term-head { min-height: 40px; }
   /* the open file keeps some room however tall the Commands panel is */
-  & .ws.term-open .ws-view { min-height: 120px; }
+  & .ws.term-open .ws-view, & .ws.term-open .ws-sides { min-height: 120px; }
   & .ws.term-open .ws-term { flex: 0 1 auto; }
 }
 
