@@ -46,6 +46,16 @@ function tested(b) {
   return out;
 }
 
+/** All of a big model locked in memory: faster, and the owner is told what it costs. */
+function fast(b, id, off) {
+  if (!b.fastest) return null;
+  const box = h('input', { type: 'checkbox', id: `tune-fast-${b.id}`, checked: b.fastest.on, disabled: off, 'data-key': `tune-fast-${b.id}`, 'aria-describedby': `tune-fast-why-${b.id}` });
+  box.addEventListener('change', async () => { if (await send(box, `/${id}`, { fastest: box.checked }, 'Saved. It counts from the next time this brain is loaded.') === undefined) render(); });
+  return h('div', { class: 'tune-fast' },
+    h('label', { class: 'tune-itself', for: `tune-fast-${b.id}` }, box, h('span', { text: 'Load it the fastest way' })),
+    h('p', { class: `row-sub${b.fastest.on ? ' strong' : ''}`, id: `tune-fast-why-${b.id}`, text: `It writes faster, but about ${mem(b.fastest.lockMb)} of this PC's memory stays locked while it is loaded, and very little is left for other programs. They can show errors or close, and unsaved work in them can be lost. Close big programs first. When there is too little memory for it, Atlas loads it the normal way.` }));
+}
+
 /** The part of one brain: how much it keeps in mind, who sets that, and the test. */
 export function part(id0) {
   const b = of(id0);
@@ -72,7 +82,8 @@ export function part(id0) {
       on ? h('div', { class: 'tune-run', role: 'status' }, h('p', { class: 'row-sub', text: 'Testing now. This can take some minutes, and this brain cannot answer meanwhile.' }), stepBar({ done: on.done, total: on.of })) : null,
       (own || !b.sets) && !on ? h('div', { class: 'tune-own' },
         pick(`tune-size-${b.id}`, 'How much it keeps in mind', [...(b.ctx ? [] : ['none']), ...(b.sets ? [] : ['auto']), ...b.sizes], b.auto && !b.sets && b.ctx ? 'auto' : b.ctx ?? 'none', v => (v === 'none' ? 'Not known' : v === 'auto' ? 'What its server says' : `${num(v)} tokens`), (s, v) => { if (v === 'auto' || v > 0) send(s, `/${id}`, { size: v }, 'Saved.'); }),
-        pick(`tune-answer-${b.id}`, 'Room for each answer', ['auto', ...new Set([...ANSWERS.filter(n => !b.ctx || n <= b.ctx / 2), ...(b.answerOwn && b.answer ? [b.answer] : [])])], b.answerOwn ? b.answer : 'auto', v => (v === 'auto' ? 'Automatic' : `${num(v)} tokens`), (s, v) => send(s, `/${id}`, { answer: v }, 'Saved.'))) : null),
+        pick(`tune-answer-${b.id}`, 'Room for each answer', ['auto', ...new Set([...ANSWERS.filter(n => !b.ctx || n <= b.ctx / 2), ...(b.answerOwn && b.answer ? [b.answer] : [])])], b.answerOwn ? b.answer : 'auto', v => (v === 'auto' ? 'Automatic' : `${num(v)} tokens`), (s, v) => send(s, `/${id}`, { answer: v }, 'Saved.'))) : null,
+      fast(b, id, !!on)),
     h('div', { class: 'tune-do' }, mode, test));
 }
 

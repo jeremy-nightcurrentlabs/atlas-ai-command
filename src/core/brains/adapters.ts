@@ -78,7 +78,7 @@ export class BuiltinTextBrain implements Brain {
   async engineSpec(env: EngineEnv, room?: Room, wide?: Wide): Promise<EngineSpec> {
     const c = this.row.config, e = this.experts();
     const log = path.join(env.logDir, `engine-${this.row.id}.log`);
-    const place = !this.usesLocalGpu ? ['--device', 'none'] : wide ? wideArgs(wide) : e && room ? splitArgs(e, { ...room, keepFreeMb: room.keepFreeMb + this.addOnMb() + this.eyesSpareMb() }) : ['-ngl', String((e ? undefined : c.gpuLayers) ?? 999)];
+    const place = !this.usesLocalGpu ? ['--device', 'none'] : wide ? wideArgs(wide) : e && room ? splitArgs(e, { ...room, fastest: c.fastest === true, keepFreeMb: room.keepFreeMb + this.addOnMb() + this.eyesSpareMb() }) : ['-ngl', String((e ? undefined : c.gpuLayers) ?? 999)];
     if (c.flashAttention === 'off') place.push('--flash-attn', 'off');       // this model stopped the engine on this card: see core.ts
     if (Array.isArray(c.engineCmd)) {   // a stand-in engine, used by tests
       return { label: this.row.name, cmd: c.engineCmd[0], args: [...c.engineCmd.slice(1), ...(e || wide ? place : [])], healthPath: '/health', logFile: log, readyTimeoutMs: c.readyTimeoutMs };

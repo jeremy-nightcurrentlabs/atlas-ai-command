@@ -30,8 +30,9 @@ export const ramMb = (e: Experts) => Math.ceil(e.expertsMb + e.inputMb + 1024);
 
 /** How the engine is asked to share a model, best first. When one of these cannot be loaded, the next is tried. */
 export const SPLITS = 3;
-/** commitFreeMb: what Windows can still promise to programs, less what the model takes on the card, which Windows counts too. Left out where that does not matter. */
-export type Room = { step: number; keepFreeMb: number; ramFreeMb: number; ramTotalMb?: number; commitFreeMb?: number };
+/** fastest: the owner chose to lock all of it, whatever that leaves for other programs.
+ *  commitFreeMb: what Windows can still promise to programs, less what the model takes on the card, which Windows counts too. Left out where that does not matter. */
+export type Room = { step: number; keepFreeMb: number; ramFreeMb: number; ramTotalMb?: number; commitFreeMb?: number; fastest?: boolean };
 /** Kept free besides, for a model that also reads pictures. Measured with Mistral 5 Nano: asked to leave 1,024 MB, the engine left 340 while it worked. */
 export const EYES_SPARE_MB = 1024;
 export function splitArgs(e: Experts, r: Room): string[] {
@@ -45,10 +46,14 @@ export function splitArgs(e: Experts, r: Room): string[] {
   // the most difference. Left to itself it locks them, a whole copy: the fastest, where that leaves plenty for other programs. "auto" locks them where
   // the file lies in memory, without a copy and only up to half of the memory less 4 GB. "mmap" locks nothing. Measured once each with Mistral 5 Nano on a
   // 16 GB card and 64 GB: 38, 32 and 26 tokens a second, and Windows could then still promise 1.4, 18 and 48 GB to other programs.
-  const promise = (r.commitFreeMb ?? Infinity) - earlier - 8192, half = Math.min(e.expertsMb, Math.max(0, (r.ramTotalMb ?? 0) / 2 - 4096));
-  const mode = r.ramFreeMb >= need + 8192 && promise >= need ? [] : ['--load-mode', half > 0 && r.ramFreeMb >= half + earlier + 12_288 && promise >= half ? 'auto' : 'mmap'];
-  // Half of the memory is locked then, and free memory went down to 2.7 GB on that PC: fewer earlier conversations are kept. One of 98,304 tokens takes about 1,000 MB.
-  if (mode[1] === 'auto') args[1] = String(Math.min(earlier, 1024));
+  const promise = (r.commitFreeMb ?? Infinity) - 8192, half = Math.min(e.expertsMb, Math.max(0, (r.ramTotalMb ?? 0) / 2 - 4096)), few = Math.min(earlier, 1024);
+  // The owner's choice counts as far as it can work: the model itself has to fit, and the engine wants 4 GB more of free memory for it.
+  const own = r.fastest === true && r.ramFreeMb >= need + 4096 && (r.commitFreeMb ?? Infinity) >= need + 2048;
+  const roomy = r.ramFreeMb >= need + 8192 && promise >= need;
+  const mode = own || roomy ? [] : ['--load-mode', half > 0 && r.ramFreeMb >= half + few + 12_288 && promise >= half + few ? 'auto' : 'mmap'];
+  // Earlier conversations get what the model leaves, never the other way round. One of 98,304 tokens takes about 1,000 MB. Where half of the memory
+  // is locked, or all of it by the owner's choice, little is left: with 3,200 MB for them free memory went down to 2.7 GB on that PC.
+  if (roomy) args[1] = String(Math.floor(Math.min(earlier, promise - need))); else if (own || mode[1] === 'auto') args[1] = String(few);
   return [...args, '--moe-cache-fit', '--fit', 'on', '--fit-target', String(r.keepFreeMb), ...mode];
 }
 
