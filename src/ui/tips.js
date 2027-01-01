@@ -87,8 +87,8 @@ export function tipBox(screen, { calm = () => true } = {}) {
 function featureRow(t, done) {
   const why = t.cannot?.() ?? '', on = !why && !!t.on?.();
   return h('li', { class: 'feature' }, h('span', { class: 'tip-ico', 'aria-hidden': 'true' }, icon(t.icon, 18)),
-    h('div', { class: 'tip-words' }, h('p', { class: 'tip-title' }, h('span', { text: t.title }), on ? h('span', { class: 'tag', text: 'On' }) : null), h('p', { text: t.text }), why ? h('p', { class: 'feature-why', text: why }) : null),
-    why ? null : h('button', { type: 'button', class: 'btn small', 'data-key': `feature-${t.id}`, 'aria-label': `${on ? 'Change' : t.button}: ${t.title}`, onclick: () => done(t) }, on ? 'Change' : t.button));
+    h('div', { class: 'tip-words' }, h('p', { class: 'tip-title' }, h('span', { id: `feature-name-${t.id}`, text: t.title }), on ? h('span', { class: 'tag', text: 'On' }) : null), h('p', { text: t.text }), why ? h('p', { class: 'feature-why', text: why }) : null),
+    why ? null : h('button', { type: 'button', class: 'btn small', 'data-key': `feature-${t.id}`, 'aria-describedby': `feature-name-${t.id}`, onclick: () => done(t) }, on ? 'Change' : t.button));
 }
 
 /** Every feature of a screen, what is on already, and the switch for the tips. */
