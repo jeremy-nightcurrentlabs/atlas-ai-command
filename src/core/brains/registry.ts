@@ -15,6 +15,16 @@ const KINDS: BrainKind[] = ['builtin-text', 'builtin-image', 'builtin-video', 'o
 /** The company a brain's questions go to, where that is known. */
 const companyOf = (b: Brain): string | undefined => (b.row.kind === 'chatgpt' ? 'OpenAI' : b.row.kind === 'grok' ? 'xAI' : b.row.kind === 'online' && isProvider(b.row.config.provider) ? PROVIDERS[b.row.config.provider].company : undefined);
 
+/** What the files of a brain take on the disk. Each file is looked at once: a model file does not change. */
+const sizes = new Map<string, number>();
+function fileBytes(b: Brain): number {
+  if (!b.managed) return 0;
+  const c = b.row.config, files = new Set([c.modelPath, c.mmprojPath, c.model, c.diffusionModel, c.highNoiseModel, c.llm, c.vae, c.t5xxl].filter((f): f is string => typeof f === 'string' && !!f));
+  let n = 0;
+  for (const f of files) { if (!sizes.has(f)) try { sizes.set(f, fs.statSync(f).size); } catch { continue; } n += sizes.get(f)!; }
+  return n;
+}
+
 export class BrainRegistry {
   private store: Store;
   private map = new Map<string, Brain>();
@@ -40,7 +50,7 @@ export class BrainRegistry {
     const brain = makeBrain(row);
     this.store.run('INSERT INTO brains (id, name, kind, config, created_at) VALUES (?,?,?,?,?)', row.id, row.name, row.kind, JSON.stringify(row.config), Date.now());
     this.store.logChange(who, `brain added: ${row.name}`, null, JSON.stringify({ kind: row.kind, config: row.config }));
-    this.map.set(row.id, brain);
+    this.map.set(row.id, brain); sizes.clear();        // a file may have been put in the place of another
     this.added?.(brain);
     return this.map.get(row.id) ?? brain;
   }
@@ -96,11 +106,11 @@ export class BrainRegistry {
   }
 
   view(b: Brain, remembered?: number) {
-    const company = companyOf(b);
+    const company = companyOf(b), disk = fileBytes(b);
     return { id: b.row.id, name: b.row.name, kind: b.row.kind, place: b.place, where: placeLabel(b.place), managed: b.managed,
       usesLocalGpu: b.usesLocalGpu, caps: b.caps, needMb: remembered ?? b.needMb(), measured: remembered !== undefined, ...(b.split?.() ? { sharesFromMb: b.split()!.leastMb } : {}),
       resume: b.caps.image || b.caps.video ? 'restarts with the same seed' : b.caps.canContinue ? 'continues where it stopped' : 'restarts on resume',
-      ...(runsOnInternet(b) ? { online: true } : {}), ...(company ? { company } : {}), ...(b.row.kind === 'online' && !hasOnlineKey(b.row.config.provider) ? { keyGone: true } : {}),
+      ...(runsOnInternet(b) ? { online: true } : {}), ...(company ? { company } : {}), ...(disk ? { fileBytes: disk } : {}), ...(b.row.kind === 'online' && !hasOnlineKey(b.row.config.provider) ? { keyGone: true } : {}),
       config: b.row.config, ...(b.pool ? { pool: b.pool } : {}) };
   }
 }

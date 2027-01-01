@@ -10,7 +10,7 @@ import { renderMarkdown } from './ws-markdown.js';
 import { codeBar, copyAnswer, saveCopy, notesLines, AUTO, routeLine, voteButtons, fileCards, filesNote } from './answer-tools.js';
 import { paceLine } from './pace.js';
 import { tooSoon, EARLY_WORDS } from './stop-guard.js';
-import { videoPanel, videoState } from './video.js';
+import { videoPanel, videoState, pickVideo } from './video.js';
 import { planLine } from './plans.js';
 import { liveTalk } from './home-live.js';
 
@@ -131,7 +131,19 @@ export function init(el, l) {
   renderPicture();
 }
 
-export function show(st) { if (st) onState(st); }
+export function show(st) {
+  const wanted = /^#\/try\/([\w-]+)$/.exec(location.hash)?.[1];       // "Try it" beside a brain
+  if (wanted) { history.replaceState(null, '', '#/try'); pick(wanted); }
+  if (st) onState(st);
+}
+
+/** One brain, chosen on another screen: it is picked here, on the side for what it makes. */
+function pick(id) {
+  const caps = (live.state?.brains || []).find(b => b.id === id)?.caps;
+  if (caps?.text) { chat.brainId = id; window.atlasKeep.set(CHAT_BRAIN, id); setMode('answer', true); }
+  else if (caps?.image) { pic.brainId = id; window.atlasKeep.set(PIC_BRAIN, id); setMode('picture', true); setPicDefaults(); }
+  else if (caps?.video) { pickVideo(id); setMode('video', true); }
+}
 
 /** Puts one of the three on the screen. The choice of the person is remembered. */
 function setMode(to, chosen = false) {

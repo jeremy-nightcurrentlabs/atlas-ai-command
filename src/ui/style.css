@@ -562,10 +562,11 @@ div.ran-on { display: flex; width: max-content; max-width: 100%; margin: 4px 0 0
 .pool-brains-panel { margin-top: var(--gap); }
 .pool-brains-pc + .pool-brains-pc { margin-top: 14px; }
 .pool-brains-pc .people-sub { display: flex; align-items: center; gap: 8px; }
-a.dash-pool { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; flex-wrap: wrap; }
-a.dash-pool[hidden] { display: none; }
+.dash-pool-box { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; }
+.dash-pool-box[hidden] { display: none; }
+a.dash-pool { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; flex-wrap: wrap; flex: 1 1 260px; }
 a.dash-pool .grow { display: grid; gap: 2px; min-width: 12ch; flex: 1; }
-a.dash-pool:hover { border-color: var(--brass); }
+a.dash-pool:hover .strong { text-decoration: underline; }
 
 /* ---- keeping a picture ---- */
 

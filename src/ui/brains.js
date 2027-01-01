@@ -1,5 +1,5 @@
 // Brains: the one list, where each brain has its own settings (tuning.js), adding a brain, the engines, and the idle unload setting.
-import { h, swap, api, act, toast, confirmBox, mb, bytes, BRAIN_KIND, VARIANT, friendlyName, nameNode } from './util.js';
+import { h, swap, api, act, toast, modal, confirmBox, mb, bytes, BRAIN_KIND, VARIANT, friendlyName, nameNode } from './util.js';
 import { refusal } from './page-settings.js';
 import { icon } from './icons.js';
 import { planForm } from './plans.js';
@@ -8,6 +8,7 @@ import * as tuning from './tuning.js';
 import * as adapters from './adapters.js';
 import { acrossLink } from './brains-across.js';
 import { keepLoaded } from './together.js';
+import { unloadModel } from './unload.js';
 
 let root, live;
 let els = {};
@@ -141,30 +142,81 @@ function newRow(id) {
 function removeButton(b) {
   const rm = h('button', { type: 'button', class: 'btn small ghost brain-remove', 'data-key': 'rm-' + b.id, 'aria-label': `Remove ${b.name}` }, icon('remove', 14), h('span', { text: 'Remove' }));
   rm.addEventListener('click', async () => {
-    if (!(await confirmBox(`Remove ${b.name}?`, 'Atlas will forget this brain, and nobody can use it until you add it again. If it is loaded it is unloaded now. No files are deleted from this PC.', 'Remove it'))) return;
-    act(rm, async () => { await api(`/api/brains/${encodeURIComponent(b.id)}`, { method: 'DELETE' }); toast(`Removed ${b.name}.`); });
+    const own = b.managed ? await act(rm, async () => (await api(`/api/brains/${encodeURIComponent(b.id)}/files`)).bytes) : 0;
+    if (own === undefined) return;
+    const say = await removeBox(b, own);
+    if (say) act(rm, async () => {
+      const out = await api(`/api/brains/${encodeURIComponent(b.id)}${say === 'files' ? '?files=delete' : ''}`, { method: 'DELETE' });
+      if (out.left) toast(`Removed ${b.name}, but its file could not be deleted. You can delete it on the Models screen, under Downloads.`, true);
+      else toast(out.freedBytes ? `Removed ${b.name}. ${bytes(out.freedBytes)} is free again.` : `Removed ${b.name}.`);
+    });
   });
   return rm;
 }
+
+/** Asks before a brain is removed. Its file goes too only when that is ticked, and the tick is there only for a file Atlas downloaded and nothing else uses. */
+function removeBox(b, own) {
+  return modal(done => {
+    const too = h('input', { type: 'checkbox', id: 'rm-files', 'data-key': 'rm-files' });
+    return [
+      h('h2', { id: 'dialog-title', text: `Remove ${b.name}?` }),
+      h('p', { text: `Atlas will forget this brain, and nobody can use it until you add it again. If it is loaded it is unloaded now.${own ? '' : ' No files are deleted from this PC.'}` }),
+      own ? h('label', { class: 'check-line', for: 'rm-files' }, too, h('span', {}, `Also delete the file (${bytes(own)})`, h('span', { class: 'check-sub', text: 'Without this tick the file stays. You can add it again or delete it on the Models screen.' }))) : null,
+      h('div', { class: 'row end' },
+        h('button', { type: 'button', class: 'btn', onclick: () => done(''), text: 'Cancel' }),
+        h('button', { type: 'button', class: 'btn danger', 'data-key': 'rm-go', onclick: () => done(too.checked ? 'files' : 'only'), text: 'Remove it' })),
+    ];
+  });
+}
+
+function renameButton(b) {
+  const btn = h('button', { type: 'button', class: 'btn small ghost brain-rename', 'data-key': 'name-' + b.id, title: 'Rename', 'aria-label': `Rename ${b.name}` }, icon('pencil', 14));
+  btn.addEventListener('click', async () => {
+    const name = await modal(done => {
+      const input = h('input', { type: 'text', id: 'brain-new-name', 'data-key': 'brain-new-name', value: b.name, maxlength: 80, autocomplete: 'off' });
+      const err = h('p', { class: 'pin-error', role: 'alert', hidden: true }), go = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'brain-rename-go', text: 'Save the name' });
+      return h('form', { onsubmit: async e => {
+        e.preventDefault();
+        const to = input.value.trim();
+        if (!to) { err.textContent = 'Type a name first.'; err.hidden = false; return; }
+        if (to === b.name) { done(''); return; }
+        go.disabled = true; done.busy(true);
+        try { await api(`/api/brains/${encodeURIComponent(b.id)}`, { method: 'PATCH', body: { name: to }, pinFor: `rename ${b.name} to ${to}` }); done(to); return; }
+        catch (x) { if (x.cancelled) { done(''); return; } err.textContent = x.message; err.hidden = false; done.busy(false, x.message); }
+        go.disabled = false;
+      } }, h('h2', { id: 'dialog-title', text: `Rename ${b.name}` }),
+      h('div', { class: 'field' }, h('label', { for: 'brain-new-name', text: 'New name' }), input), err,
+      h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(''), text: 'Cancel' }), go));
+    }, { calm: true });
+    if (name) { toast(`Saved: it is now called ${name}.`); const st = await api('/api/state').catch(() => null); if (st) { live.state = st; live.emit('state', st); } }
+  });
+  return btn;
+}
+
+/** "Try it" opens that screen with this brain chosen. One that only writes down speech has nothing to try there. */
+const canTry = b => !b.keyGone && (b.caps?.text || b.caps?.image || b.caps?.video);
 
 function drawRow(r, b, st) {
   const lw = loadedWord(b, st), tune = tuning.of(b.id), kept = (st.loaded || []).some(x => x.brainId === b.id && x.kept);
   // Something that needs the owner is not left folded away, unless the owner folds it.
   const open = !!tune && (opened.get(b.id) ?? !!tune.problem);
-  const seen = JSON.stringify([b.name, b.kind, b.where, b.company, b.caps, b.needMb, b.measured, b.sharesFromMb, b.resume, lw, kept, open, tuning.stamp(b.id)]);
+  const seen = JSON.stringify([b.name, b.kind, b.where, b.company, b.caps, b.needMb, b.measured, b.sharesFromMb, b.fileBytes, b.resume, lw, kept, open, tuning.stamp(b.id)]);
   if (r.seen === seen) return;
   r.seen = seen;
   const set = tune ? h('button', { type: 'button', class: 'btn small ghost brain-set', 'data-key': 'set-' + b.id, 'aria-expanded': open ? 'true' : 'false', 'aria-controls': r.fold.id, 'aria-label': `Settings: ${b.name}` },
     icon('sliders', 15), h('span', { text: 'Settings' })) : null;
   set?.addEventListener('click', () => { opened.set(b.id, !open); drawRow(r, b, live.state); });
+  const loaded = (st.loaded || []).some(x => x.brainId === b.id);
+  const off = loaded ? h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'unload-' + b.id, 'aria-label': `Unload ${b.name}` }, icon('unload', 14), h('span', { text: 'Unload' })) : null;
+  off?.addEventListener('click', () => unloadModel(off, b.id, b.name));
   swap(r.head,
     h('span', { class: 'kind-ico', 'aria-hidden': 'true' }, kindIcon(b)),
     h('div', { class: 'brain-words' },
-      h('div', { class: 'brain-name' }, h('span', { class: 'strong' }, nameNode(b.name)), tuning.pills(b.id), kept ? h('span', { class: 'pill grey', text: 'Kept loaded' }) : null),
-      h('div', { class: 'brain-what' }, h('span', { text: canDo(b) }), h('span', { text: b.online && b.company ? `Online, at ${b.company}` : cap1(b.where || '') })),
+      h('div', { class: 'brain-name' }, h('span', { class: 'strong' }, nameNode(b.name)), renameButton(b), tuning.pills(b.id), kept ? h('span', { class: 'pill grey', text: 'Kept loaded' }) : null),
+      h('div', { class: 'brain-what' }, h('span', { text: canDo(b) }), h('span', { text: b.online && b.company ? `Online, at ${b.company}` : cap1(b.where || '') }), b.fileBytes ? h('span', { text: `${bytes(b.fileBytes)} on disk` }) : null),
       h('div', { class: 'brain-what detail-only' }, h('span', { text: BRAIN_KIND[b.kind] || b.kind }), h('span', { text: `Memory it needs: ${memoryWord(b)}` }), b.resume ? h('span', { text: `On pause: ${b.resume}` }) : null)),
     h('span', { class: `pill ${lw.tone} brain-now`, text: lw.text }),
-    h('div', { class: 'brain-acts' }, set, removeButton(b)));
+    h('div', { class: 'brain-acts' }, off, canTry(b) ? h('a', { class: 'btn small ghost', href: '#/try/' + b.id, 'data-key': 'try-' + b.id, 'aria-label': `Try it: ${b.name}` }, icon('try', 14), h('span', { text: 'Try it' })) : null, set, removeButton(b)));
   r.fold.hidden = !open;
   if (!open) { swap(r.fold); r.drawn = ''; return; }
   const drawn = tuning.stamp(b.id);

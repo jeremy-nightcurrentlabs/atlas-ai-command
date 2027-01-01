@@ -121,6 +121,8 @@ export function gb(nMb) {
 }
 /** Memory: MB below 1 GB, otherwise both readable forms are too much, so GB with one decimal. */
 export const mem = nMb => (nMb >= 1024 ? gb(nMb) : mb(nMb));
+/** Do other programs hold much of the graphics card? The Dashboard and the Models screen go by the same rule. */
+export const heldByOthers = (otherMb, totalMb) => totalMb > 0 && otherMb > Math.max(1024, totalMb * .25);
 export function bytes(b) {
   const n = Number(b) || 0;
   if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`;
