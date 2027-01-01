@@ -24,7 +24,7 @@ export function init(el, l) {
   els.mine = h('section', { class: 'panel flush', id: 'cn-mine', 'aria-label': 'Your connectors', hidden: true });
   els.list = h('section', { class: 'panel', id: 'cn-list', 'aria-labelledby': 'cn-list-title' });
   els.own = h('div', { class: 'panel detail-only', id: 'cn-own' });
-  els.search = h('input', { type: 'search', id: 'cn-search', 'data-key': 'cn-search', autocomplete: 'off', spellcheck: 'false', placeholder: 'Search', 'aria-label': 'Search by name' });
+  els.search = h('input', { type: 'search', id: 'cn-search', 'data-key': 'cn-search', autocomplete: 'off', spellcheck: 'false', placeholder: 'Search by name or what it does', 'aria-label': 'Search by name or what it does' });
   els.search.addEventListener('input', () => { query = els.search.value.trim(); renderCan(); });
   els.count = h('span', { class: 'sr-only', role: 'status' });
   els.chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Show connectors for' });
@@ -108,7 +108,8 @@ export const whereLine = c => (c.kind === 'local' ? 'Where it runs: this PC' : `
 const wherePart = c => h('span', { class: 'cn-where' }, icon(c.kind === 'local' ? 'lock' : 'send', 14), c.kind === 'local' ? h('span', { text: whereLine(c) })
   : [h('span', { class: 'detail-only', text: whereLine(c) }), h('span', { class: 'simple-only', text: 'Goes to: a service on the internet' })]);
 const notListed = c => (c.trusted ? null : h('span', { class: 'tag plain warn', text: 'Not from the trusted list' }));
-const picture = c => h('span', { class: 'cn-ico', 'aria-hidden': 'true' }, icon(c.kind === 'local' ? 'chip' : 'connectors', 18));
+/** No connector brings a picture of its own, so each gets the first letter of its name, in a color that stays the same. */
+const picture = c => h('span', { class: 'cn-ico cn-letter', 'aria-hidden': 'true', translate: 'no', style: { color: `var(--data-${[...c.name].reduce((n, x) => (n * 31 + x.codePointAt(0)) % 997, 7) % 8 + 1})` } }, [...c.name.replace(/^[^\p{L}\p{N}]+/u, '')][0]?.toUpperCase() ?? '?');
 
 /** One connector that can be added. */
 function card(c) {

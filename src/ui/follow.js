@@ -56,7 +56,9 @@ export function follow(el, { words = 'New words below' } = {}) {
     if (!show && holder.parentNode) holder.remove();
   };
   const holds = () => { if (held && !el.contains(held)) held = null; return !!held; };
-  const down = () => { el.scrollTop = el.scrollHeight; mine = el.scrollTop; };
+  /** Nothing was said yet: only the choices to start with stand here (workspace.js). They are read from their beginning. */
+  const starts = () => !!el.querySelector?.(':scope > .ws-ask-empty');
+  const down = () => { el.scrollTop = starts() ? 0 : el.scrollHeight; mine = el.scrollTop; };
   /** Shows the part that is held, from its start or so that its end can be seen. */
   const hold = () => {
     const box = el.getBoundingClientRect(), size = box.height / el.offsetHeight || 1;      // the text size makes the page larger as a whole
@@ -88,6 +90,9 @@ export function follow(el, { words = 'New words below' } = {}) {
 
   // The area itself becomes larger or smaller, such as when the box under it opens.
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (!el.clientHeight) return; if (on && !holds()) down(); else { if (on) again(); paint(); } }).observe(el);
+
+  // The choices came back, such as after "New conversation": whatever was scrolled before them is gone.
+  if (typeof MutationObserver === 'function') new MutationObserver(l => { if (starts() && l.some(m => [...m.addedNodes].some(n => n.classList?.contains('ws-ask-empty'))) && el.scrollTop) down(); }).observe(el, { childList: true });
 
   return {
     show(part, end) {

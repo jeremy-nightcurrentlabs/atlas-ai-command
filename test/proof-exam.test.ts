@@ -447,6 +447,10 @@ test('when nothing passes it says so, and a check the owner takes out is named o
   try {
     const id = await s.begin(); await s.agree(id, 2);
     const v = await s.state(id, 'almost'); assert.equal(v.card, undefined); assert.equal(v.tries, 2); assert.equal((await s.call(`/${id}/file`)).status, 404); assert.equal((await s.call(`/${id}/work`)).status, 200, 'the best try can be looked at');
+    // It can also be opened, in the closed preview of the Workspace: under an address that gives this one page and nothing else.
+    const shown = (await s.call(`/${id}/preview`, {})).body, at = s.rig.core.url + shown.root, got = await fetch(at + shown.at), rules = got.headers.get('content-security-policy')!;
+    assert.equal(got.status, 200); assert.match(rules, /^sandbox allow-scripts allow-forms; default-src 'none'/); assert.doesNotMatch(rules, /allow-same-origin/); assert.ok((await got.text()).includes('<script>'));
+    for (const p of ['', 'card.json', '../index.html', 'index.html/x']) assert.equal((await fetch(at + p)).status, 404, p);
     assert.equal(v.disputed.length, 1); const wrong = [...v.checks.open, ...v.checks.secret].find((c: any) => c.id === v.disputed[0]); assert.match(wrong.says, /lantern/); assert.equal(v.results.checks.filter((c: any) => !c.ok).length, 1);
     assert.equal((await s.call(`/${id}/again`, { tries: 1, hours: 1 })).status, 200); assert.equal((await s.state(id, 'almost')).tries, 3);
     assert.equal((await s.call(`/${id}/drop`, { checks: ['c99'] })).status, 400); assert.equal((await s.call(`/${id}/drop`, { checks: checks(9).map(c => c.id) })).status, 400);

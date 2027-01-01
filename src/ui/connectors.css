@@ -9,7 +9,7 @@
 .cn-find { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; margin-bottom: 8px; }
 .cn-find .question { font-size: 15px; margin: 0; }
 .cn-find .chips { margin: 0; flex: 1; }
-.cn-find input { width: 230px; }
+.cn-find input { width: 290px; }
 .cn-items { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 36px; }
 .cn-item { display: flex; align-items: flex-start; gap: 13px; padding: 13px 0; border-top: 1px solid var(--line); min-width: 0; }
 .cn-item.dim :is(.cn-name, .cn-what) { color: var(--text-2); }
@@ -77,3 +77,6 @@ dialog.confirm:has(.cn-confirm) { --box-w: 600px; }
   .cn-ownform { grid-template-columns: minmax(0, 1fr); }
   .cn-tools li { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* The first letter of a connector, in its own color */
+.cn-letter { font: 700 15px/1 var(--font-body); background: color-mix(in srgb, currentColor 16%, transparent); }

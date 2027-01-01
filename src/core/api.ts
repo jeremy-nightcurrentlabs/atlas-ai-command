@@ -1,4 +1,5 @@
 import { PARTS } from './parts/index.ts';
+import { BusyMeter } from './busy.ts';
 import { aboutAtlas, steps } from './home/about.ts';
 import { LOAN } from './split.ts';
 import { keptScript } from './parts/screens.ts';
@@ -139,7 +140,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     return {
       app: { name: APP_NAME, version: APP_VERSION, build, rig: core.rigName, listening: core.url },
       switch: { state: ownerSwitch.state, report: ownerSwitch.lastReport },
-      gpu: g.gpu, loaded: g.loaded, events: g.events, heat: core.heat.view(),
+      gpu: g.gpu, loaded: g.loaded, events: g.events, heat: core.heat.view(), busy: busy.look(),
       queue: g.queue.map(q => ({ ...q, userName: person(q.userId), brainName: names.get(q.brainId) ?? (q.brainId === LOAN ? core.split.brain.row.name : '?'), kind: jobs.live.get(q.id)?.kind, waits: jobs.onlyWaits(q.id) })),
       jobs: [...jobs.live.values()].map(j => ({ ...seen(j), userName: person(j.userId) })),
       brains: brains.list().map(b => ({ ...brains.view(b, remembered(b.row.id)), ...(b.pool ? { hands: core.pool.handsOf(b) } : {}) })),
@@ -152,6 +153,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     };
   };
 
+  const busy = new BusyMeter();
   const build = buildId();        // the code that is running: read once, because an update changes the folder and not this program
   // Push a fresh picture of the state at most a few times a second.
   let pending = false;
@@ -396,7 +398,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
   Object.assign(routes, {
     'GET /api/workspaces': async () => ({ workspaces: workspaces.list(), git: await workspaces.gitInfo() }),
     'POST /api/workspaces': async (req: Rq) => { pin(req); const b = await readJson(req); return workspaces.add(b.path, b.write === true, b.name); },
-    'GET /api/folders': (req: Rq, _r: unknown, u: URL) => { pin(req); return workspaces.browse(u.searchParams.get('path')); },
+    'GET /api/folders': (req: Rq, _r: unknown, u: URL) => { pin(req); return workspaces.browse(u.searchParams.get('path'), u.searchParams.get('models') === '1'); },
     'POST /api/folders': async (req: Rq) => { pin(req); const b = await readJson(req); return workspaces.newFolder(b.path, b.name); },
     'POST /api/workspaces/clone': async (req: Rq) => { pin(req); const b = await readJson(req); return workspaces.clone(b.url, b.into, b.name); },
     [`PATCH ${W}`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); { const b = await readJson(req), w = workspaces.update(m[1], b); if (b.free === true) core.parts.terminal?.allow(w.id); return w; } },
@@ -530,7 +532,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     },
     'POST /api/safety/check-engines': () => safety.engineCheck(),
     'POST /api/safety/delete-pictures': (req: http.IncomingMessage) => { safety.needUnlocked(ticket(req)); return { deleted: safety.deletePictures() }; },
-    'POST /api/safety/delete-records': (req: http.IncomingMessage) => { safety.needUnlocked(ticket(req)); return { deleted: safety.deleteRecords() }; },
+    'POST /api/safety/delete-records': async (req: http.IncomingMessage) => { safety.needUnlocked(ticket(req)); return { deleted: safety.deleteRecords((await readJson(req))?.which ?? 'all') }; },
     // A new key: every browser is signed out and every open stream ended; this screen is signed in again at once.
     'POST /api/safety/new-key': (req: http.IncomingMessage, res: http.ServerResponse) => {
       safety.needUnlocked(ticket(req));

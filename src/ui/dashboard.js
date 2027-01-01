@@ -59,6 +59,7 @@ export function init(el, l) {
         h('div', { id: 'dash-link', class: 'panel dash-link', hidden: true }, h('div', { class: 'grow' }, h('h2', { class: 'strong', text: 'Another PC with Atlas?' }), h('p', { class: 'row-sub', text: 'Press this on both PCs, then Accept on one. They can then use each other\'s models.' })), linkButton('dash-link-start', ''))),
       h('div', { class: 'stack' },
         h('div', { id: 'dash-gpu', class: 'panel gpu' }, gpuEls.head, gpuEls.note, gpuEls.bar, gpuEls.words, gpuEls.legend, gpuEls.approx, gpuEls.loaded),
+        h('div', { id: 'dash-busy', class: 'panel', hidden: true }),
         h('div', { id: 'dash-heat', class: 'panel' }),
         h('div', { id: 'dash-events', class: 'panel log detail-only' }))));
   inUse = steady(root, () => { if (!root.hidden && live.connected) render(live.state); });
@@ -77,6 +78,7 @@ function render(st) {
   renderPool(st);
   const at = id => root.querySelector(id);
   if (!inUse(at('#dash-gpu'))) renderGpu(st);
+  if (!inUse(at('#dash-busy'))) renderBusy(at('#dash-busy'), st?.busy);
   if (st && !inUse(at('#dash-heat'))) renderHeat(at('#dash-heat'), st.heat);
   if (!inUse(at('#dash-working'))) renderWorking(st);
   if (!inUse(at('#dash-waiting'))) renderWaiting(st);
@@ -205,6 +207,20 @@ function renderGpu(st) {
                 h('span', { class: `pill ${l.state === 'busy' ? 'go' : l.state === 'loading' ? 'finish' : 'grey'}`, text: stateWord }), l.kept ? h('span', { class: 'pill grey', text: 'Kept loaded' }) : null)),
             btn);
         })));
+}
+
+// ---------------- what makes the PC busy ----------------
+
+/** The processor and the memory, with everything that runs on this PC. In words first, and a bar. */
+function renderBusy(el, b) {
+  el.hidden = !b?.memTotalMb; if (el.hidden) return;
+  const share = Math.round(b.memUsedMb / b.memTotalMb * 100), row = (name, pct, [tone, word], sub) => h('li', { class: 'heat-row' },
+    h('div', { class: 'heat-top' }, h('span', { class: 'strong', text: name }), h('span', { class: `pill ${tone}`, text: word }), h('span', { class: 'heat-num', text: pct === null ? '--' : `${pct}%` })),
+    h('div', { class: 'heat-bar', 'aria-hidden': 'true' }, h('span', { class: 'heat-fill', style: { width: `${pct ?? 0}%` } })), h('p', { class: 'row-sub', text: sub }));
+  const cpu = b.cpuPct === null ? ['grey', 'Measuring'] : b.cpuPct >= 80 ? ['pause', 'Very busy'] : b.cpuPct >= 35 ? ['go', 'Working'] : ['go', 'Mostly free'];
+  swap(el, h('div', { class: 'panel-head' }, h('h2', { text: 'How busy this PC is' })), h('ul', { class: 'heat-rows' },
+    row('Processor', b.cpuPct, cpu, 'Atlas and every other program together.'),
+    row('Memory', share, share >= 90 ? ['pause', 'Nearly full'] : share >= 70 ? ['go', 'Some room left'] : ['go', 'Plenty of room'], `${mem(b.memUsedMb)} of ${mem(b.memTotalMb)} in use. ${share >= 90 ? 'Close a program you do not need if the PC is slow.' : 'Large models may use some of the rest.'}`)));
 }
 
 // ---------------- working now ----------------

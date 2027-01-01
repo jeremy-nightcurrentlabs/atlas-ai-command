@@ -43,6 +43,9 @@ function server(v: unknown, port: number): Server {
   return { host: m[1].toLowerCase(), port: Number(m[2] ?? port) };
 }
 
+/** Who an answer goes to. Answering one's own email goes on writing to the same people. */
+export function answerTo(e: Message, own: string): Person { const p = e.replyTo ?? e.from; return p.address === own && e.to[0] ? e.to[0] : p; }
+
 export class Email {
   private store: Store; private paths: Paths;
   private refs = new Map<string, Known>(); private byKey = new Map<string, string>(); private n = 0;
@@ -158,13 +161,14 @@ export class Email {
     if (!r) throw new MailError(404, `There is no email called "${String(v).slice(0, 40)}". ${this.listed.length ? `The names in the last list are ${this.listed.slice(0, 25).join(', ')}. Use one of these.` : 'Use find_email first, and then the short name at the start of a line.'}`);
     return r;
   }
-  private row(a: Account, folder: string, validity: number, f: Found): Row {
-    const h = readHeaders(f.data); this.meet([h.from, ...h.to].map(p => p.address));
+  /** quiet: for the owner's own eyes. What a brain may write to does not change by what the owner looked at. */
+  private row(a: Account, folder: string, validity: number, f: Found, quiet = false): Row {
+    const h = readHeaders(f.data); if (!quiet) this.meet([h.from, ...h.to].map(p => p.address));
     return { ...this.known({ account: a.id, folder, validity, uid: f.uid, messageId: h.messageId, from: h.from, subject: h.subject, at: f.at || h.at }), to: h.to, unread: !f.flags.includes('\\seen'), star: f.flags.includes('\\flagged'), size: f.size };
   }
 
-  async find(q: { account?: unknown; words?: unknown; from?: unknown; to?: unknown; subject?: unknown; days?: unknown; unread?: unknown; folder?: unknown; count?: unknown }): Promise<{ rows: Row[]; total: number; where: string; note: string }> {
-    const a = this.account(q.account), t = (v: unknown) => oneLine(v, 200), most = Math.max(1, Math.min(25, Number(q.count) || 10));
+  async find(q: { account?: unknown; words?: unknown; from?: unknown; to?: unknown; subject?: unknown; days?: unknown; unread?: unknown; folder?: unknown; count?: unknown }, quiet = false): Promise<{ rows: Row[]; total: number; where: string; note: string }> {
+    const a = this.account(q.account), t = (v: unknown) => oneLine(v, 200), most = Math.max(1, Math.min(quiet ? 200 : 25, Number(q.count) || 10));
     const DULL = new Set(['the', 'and', 'for', 'from', 'with', 'about', 'email', 'emails', 'mail', 'message', 'my', 'a', 'an', 'of', 'to', 'in', 'on', 're']);
     const said = t(q.words), whole = /^"(.+)"$/.exec(said)?.[1], split = said.split(/\s+/).filter(Boolean), sharp = split.filter(w => !DULL.has(w.toLowerCase())), words = whole ? [whole] : (sharp.length ? sharp : split).slice(0, 6);
     const base: ([string] | [string, string])[] = [];
@@ -186,8 +190,8 @@ export class Email {
       let at = f, got = await look(f);
       const wide = all.find(x => x.use === 'all') ?? all.find(x => x.use === 'archive');
       if (!got.uids.length && !t(q.folder) && wide && (base.length || words.length) && q.unread !== true) { at = wide; got = await look(wide); if (got.uids.length) got.note = `Not in the inbox. Found in "${wide.name}". ${got.note}`.trim(); }
-      const rows = (await i.heads(got.uids.slice(-most))).map(x => this.row(a, at.path, i.validity, x)).sort((x, y) => y.at - x.at);
-      this.listed = rows.map(r => r.ref);
+      const rows = (await i.heads(got.uids.slice(-most))).map(x => this.row(a, at.path, i.validity, x, quiet)).sort((x, y) => y.at - x.at);
+      if (!quiet) this.listed = rows.map(r => r.ref);
       return { rows, total: got.uids.length, where: `${a.address}, ${at.name}`, note: got.note };
     });
   }
@@ -220,17 +224,19 @@ export class Email {
       return { list: list.sort((x, y) => y.at - x.at), total: uids.length };
     });
   }
-  private async fetch(i: Imap, k: Known): Promise<Message> {
+  private async fetch(i: Imap, k: Known, quiet = false): Promise<Message> {
+    const again = quiet ? 'Look at the list again.' : 'Search again with find_email.';
     await i.go(k.folder);
-    if (i.validity !== k.validity) throw new MailError(409, 'The mailbox was put in a new order. Search again with find_email.');
+    if (i.validity !== k.validity) throw new MailError(409, `The mailbox was put in a new order. ${again}`);
     const f = await i.message(k.uid, MOST_MESSAGE);
-    if (!f) throw new MailError(404, 'This email is not there any more. It was moved or deleted. Search again with find_email.');
-    const e = readMessage(f.data); this.meet([...[e.from, ...(e.replyTo ? [e.replyTo] : []), ...e.to, ...e.cc].map(p => p.address), ...(e.text.slice(0, 200_000).match(/[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63})+/g) ?? [])]);
+    if (!f) throw new MailError(404, `This email is not there any more. It was moved or deleted. ${again}`);
+    const e = readMessage(f.data); if (!quiet) this.meet([...[e.from, ...(e.replyTo ? [e.replyTo] : []), ...e.to, ...e.cc].map(p => p.address), ...(e.text.slice(0, 200_000).match(/[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63})+/g) ?? [])]);
     return e;
   }
-  async open(v: unknown): Promise<{ known: Known; email: Message; account: string }> {
+  async open(v: unknown, quiet = false): Promise<{ known: Known; email: Message; account: string }> {
+    if (quiet && !this.refs.has(String(v))) throw new MailError(404, 'This email is not in the list any more. Look at the list again.');
     const k = this.ref(v), a = this.account(k.account);
-    return { known: k, email: await this.within(a, i => this.fetch(i, k)), account: a.address };
+    return { known: k, email: await this.within(a, i => this.fetch(i, k, quiet)), account: a.address };
   }
   /** The whole talk an email belongs to, oldest first, answers of the owner included. */
   async talk(v: unknown, most = 12): Promise<{ list: { known: Known; email: Message }[]; more: number }> {
@@ -283,10 +289,8 @@ export class Email {
     if (old && this.sending.has(old.id)) throw new MailError(409, 'This draft is being sent right now.');
     let account = old ? this.account(old.account) : this.account(b.account), answers = old?.answers;
     if (b.answer !== undefined && b.answer !== '') {
-      const o = await this.open(b.answer), e = o.email; account = this.account(o.known.account);
-      answers = { ref: o.known.ref, messageId: e.messageId, references: [...e.references, ...(e.messageId ? [e.messageId] : [])].slice(-20), from: e.replyTo ?? e.from, subject: e.subject, said: `${e.from.name} ${e.from.address}\n${e.subject}\n${e.text}\n${e.quoted}`.slice(0, 40_000) };
-      // Answering one's own email goes on writing to the same people.
-      if (answers.from.address === account.address && e.to[0]) answers.from = e.to[0];
+      const o = await this.open(b.answer, !brain), e = o.email; account = this.account(o.known.account);
+      answers = { ref: o.known.ref, messageId: e.messageId, references: [...e.references, ...(e.messageId ? [e.messageId] : [])].slice(-20), from: answerTo(e, account.address), subject: e.subject, said: `${e.from.name} ${e.from.address}\n${e.subject}\n${e.text}\n${e.quoted}`.slice(0, 40_000) };
     }
     const to = b.to !== undefined && b.to !== '' ? this.who(b.to, 'to') : old?.to.length && b.answer === undefined ? old.to : answers ? this.who(answers.from.address, 'the sender') : [];
     if (!to.length) throw new MailError(400, 'Say who it goes to: an address in "to", or in "answer" the short name of the email it answers.');
@@ -303,6 +307,8 @@ export class Email {
     const subject = oneLine(b.subject, 250) || old?.subject || re, text = b.text === undefined && old ? old.text : tidyDraft(clean(b.text, 50_000), brain || !old ? account.name : '', !!brain);
     const d: Draft = { id: old?.id ?? Math.max(0, ...all.map(x => x.id), this.store.getSetting('email.lastDraft', 0)) + 1, account: account.id, to, cc, subject, text, at: Date.now(), ...(answers ? { answers } : {}), ...(brain ? { job: brain.job } : { hand: true }), found: { must: [], look: [] } };
     d.found = checkDraft(d, { me: account.name, them: answers?.from.name, known: `${asked}\n${answers?.said ?? ''}\n${old ? old.answers?.said ?? '' : ''}\n${account.name} ${account.address}` });
+    // An email the owner answers by hand stays in the mailbox: its words were only needed for the check above.
+    if (!brain && !old && d.answers) d.answers = { ...d.answers, said: '' };
     if (!old) this.store.run("INSERT INTO settings (key, value) VALUES ('email.lastDraft', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", String(d.id));
     // Others may have been written while the email that is answered was fetched.
     this.keepDrafts([...this.drafts().filter(x => x.id !== d.id), d]);

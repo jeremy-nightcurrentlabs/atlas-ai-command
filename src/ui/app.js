@@ -34,8 +34,11 @@ import * as heat from './heat.js';
 import * as link from './link.js';
 import * as asks from './asks.js';
 import * as updates from './updates.js';
+import * as downloadLine from './download-line.js';
 import { addSettingsButtons } from './page-settings.js';
-import { textKeys } from './text-keys.js';
+import { inApp, textKeys } from './text-keys.js';
+import { startShortcuts } from './shortcuts.js';
+import { canFind, openFind } from './find-bar.js';
 
 /** Shared live picture of the core, plus a tiny event hub the screens subscribe to. */
 export const live = {
@@ -389,12 +392,12 @@ function connect() {
   for (const ev of ['delta', 'reset', 'pace', 'finished', 'tool', 'plan', 'heard', 'reminder', 'terminal', 'codemap', 'mesh', 'chromium', 'speech', 'talker', 'preview', 'proof', 'home', 'home-live', 'home-news', 'self-check', 'checkins', 'tuning', 'tests', 'flow', 'tasks', 'second-look', 'talks']) es.addEventListener(ev, e => { lastHeard = Date.now(); live.emit(ev, JSON.parse(e.data)); });
 }
 
-/** Ctrl+F goes to the box to search in, on a screen that has one. Anything nearer to the keyboard that answers it first keeps it. */
+/** Ctrl+F goes to the box to search in, on a screen that has one. On any other the desktop app opens its own small bar, as a browser does. Anything nearer to the keyboard that answers it first keeps it. */
 function findOnScreen(e) {
   if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'f' || e.defaultPrevented || document.body.classList.contains('in-setup')) return;
   const open = [...document.querySelectorAll('dialog[open]')].at(-1);
   const box = [...(open ?? document.getElementById('main')).querySelectorAll('input[type="search"]')].find(x => !x.disabled && x.offsetParent);
-  if (!box) return;
+  if (!box) { if (!open && inApp() && canFind()) { e.preventDefault(); openFind(); } return; }
   e.preventDefault(); box.focus(); box.select(); box.scrollIntoView({ block: 'nearest' });
 }
 
@@ -402,6 +405,7 @@ async function start() {
   await startWords({ choice: window.atlasKeep.get('atlas-lang') || 'auto' });
   drawChrome();
   textKeys();
+  startShortcuts();
   for (const [key, sc] of Object.entries(SCREENS)) {
     if (!sc.tabs) { sc.mod.init(document.getElementById('screen-' + key), live); continue; }
     buildTabs(key, sc);
@@ -416,6 +420,7 @@ async function start() {
   link.init(live);
   asks.init(live);
   updates.init(live);
+  downloadLine.init(live);
   live.on('reminder', onReminder);
   window.addEventListener('keydown', findOnScreen);
   history.scrollRestoration = 'manual';

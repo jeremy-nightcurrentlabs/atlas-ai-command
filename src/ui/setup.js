@@ -5,6 +5,7 @@ import { h, swap, api, act, toast, confirmBox, bytes, gb, plural, friendlyName }
 import { need } from './page-settings.js';
 import { langPicker } from './lang-picker.js';
 import { icon, mark, wordmark } from './icons.js';
+import { withBrowse } from './pick-model.js';
 import { REACH, WIDER, option, setPin } from './safety.js';
 import { chooseFolder } from './workspace.js';
 import { addedWords, whereLine, HONEST, MEMORY_LINE } from './connectors.js';
@@ -51,7 +52,7 @@ export function init(el, l) {
   els.page = h('div', { class: 'setup-page', tabindex: '-1' });
   els.back = h('button', { type: 'button', class: 'btn', 'data-key': 'setup-back' }, icon('left', 17), h('span', { text: 'Back' }));
   els.back.addEventListener('click', () => go(at - 1));
-  els.skip = h('button', { type: 'button', class: 'btn ghost', 'data-key': 'setup-skip' }, h('span', { text: 'Skip for now' }));
+  els.skip = h('button', { type: 'button', class: 'btn ghost', 'data-key': 'setup-skip' }, h('span', { text: 'Skip without adding' }));
   els.skip.addEventListener('click', () => next());
   els.next = h('button', { type: 'button', class: 'btn primary', 'data-key': 'setup-next' });
   els.next.addEventListener('click', mainPress);
@@ -202,7 +203,6 @@ function renderSteps() {
   const s = data.steps[at];
   els.where.textContent = `Step ${at + 1} of ${data.steps.length}: ${s.title}${s.optional ? ' (optional)' : ''}`;
   els.back.hidden = at === 0;
-  els.skip.hidden = at === 0 || isLast();
   renderMain();
 }
 
@@ -242,8 +242,8 @@ function renderMain() {
   goldOnce();
   els.next.disabled = working; els.back.disabled = working; els.skip.disabled = working; els.close.disabled = working;
   if (working) els.next.setAttribute('aria-busy', 'true'); else els.next.removeAttribute('aria-busy');
-  // "Skip for now" leaves the picks as they are, and says so while something is picked.
-  swap(els.skip, h('span', { text: w && !working ? 'Skip without adding' : 'Skip for now' }));
+  // One button goes on. Only while something is picked there is a second one, which leaves it out.
+  els.skip.hidden = !w || working;
 }
 
 /** One gold button at a time: while the page still offers its own (a download, a folder), Next stands back. */
@@ -348,13 +348,14 @@ async function applyStart() {
 // ---------------- downloads: the same live picture the Models screen uses ----------------
 
 const keyOf = sg => `${sg.id}/${sg.file}`;
-const downloadFor = sg => (live.state?.downloads || []).find(d => d.key === keyOf(sg) && d.state !== 'cancelled');
+const downloadFor = sg => (live.state?.downloads || []).find(d => d.key === keyOf(sg) && (d.state !== 'cancelled' || d.keptBytes > 0));
 const pct = d => (d.totalBytes > 0 ? Math.min(100, Math.floor(d.doneBytes / d.totalBytes * 100)) : 0);
 function stateWords(d) {
   if (d.state === 'waiting') return 'Waiting to start';
   if (d.state === 'downloading') return `Downloading: ${pct(d)}% (${bytes(d.doneBytes)} of ${bytes(d.totalBytes)})`;
   if (d.state === 'checking') return 'Checking the download is genuine';
   if (d.state === 'done') return 'Ready. It is in your brains.';
+  if (d.state === 'cancelled') return `Paused at ${pct(d)}%. ${bytes(d.doneBytes)} of ${bytes(d.totalBytes)} is kept on this computer.`;
   if (d.state === 'failed') return d.error ? `The download did not finish. ${d.error}` : 'The download did not finish.';
   return '';
 }
@@ -377,7 +378,7 @@ function drawDownloads() {
   for (const slot of box.querySelectorAll('[data-dl]')) {
     const sg = slot._sg; if (!sg) continue;
     const d = downloadFor(sg);
-    // While it runs only the figures change, so that a press on "Cancel the download" is never lost to a new button.
+    // While it runs only the figures change, so that a press on "Pause" is never lost to a new button.
     const bar = slot.querySelector('.bar');
     if (!sg.installed && d && BUSY.includes(d.state) && bar && slot._state === d.state) {
       const p = d.state === 'checking' ? 100 : pct(d);
@@ -389,8 +390,8 @@ function drawDownloads() {
     if (sg.installed || d?.state === 'done') { swap(slot, tick(sg.installed && !d ? 'This one is already here. It is in your brains.' : 'Ready. It is in your brains.')); continue; }
     if (d && BUSY.includes(d.state)) {
       const p = d.state === 'checking' ? 100 : pct(d);
-      const cancel = h('button', { type: 'button', class: 'btn small', 'data-key': 'dl-cancel-' + d.key }, icon('cross', 15), h('span', { text: 'Cancel the download' }));
-      cancel.addEventListener('click', () => act(cancel, async () => { await api('/api/catalog/cancel', { method: 'POST', body: { key: d.key } }); toast(`Stopped downloading ${d.name}.`); }));
+      const cancel = h('button', { type: 'button', class: 'btn small', 'data-key': 'dl-cancel-' + d.key }, icon('paused', 15), h('span', { text: 'Pause' }));
+      cancel.addEventListener('click', () => act(cancel, async () => { await api('/api/catalog/cancel', { method: 'POST', body: { key: d.key } }); toast(`Paused ${d.name}. You can carry on here or under Models.`); }));
       swap(slot,
         h('p', { class: 'setup-dl-words', role: 'status', text: stateWords(d) }),
         h('div', { class: 'bar big', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': p, 'aria-label': `${d.name}: ${stateWords(d)}` }, h('span', { style: { width: p + '%' } })),
@@ -398,7 +399,7 @@ function drawDownloads() {
         cancel);
       continue;
     }
-    const btn = h('button', { type: 'button', class: 'btn primary', 'data-gold': '', 'data-key': 'dl-go-' + keyOf(sg), disabled: !slot._canFetch }, icon('download', 17), h('span', { text: d?.state === 'failed' ? 'Try the download again' : slot._label }));
+    const btn = h('button', { type: 'button', class: 'btn primary', 'data-gold': '', 'data-key': 'dl-go-' + keyOf(sg), disabled: !slot._canFetch }, icon('download', 17), h('span', { text: d?.state === 'failed' ? 'Try the download again' : d ? 'Carry on' : slot._label }));
     btn.addEventListener('click', () => act(btn, async () => {
       try {
         await api('/api/catalog/download', { method: 'POST', body: { id: sg.id, file: sg.file } });
@@ -410,6 +411,7 @@ function drawDownloads() {
     }));
     swap(slot,
       d?.state === 'failed' ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: stateWords(d) + ' You can try again, or use one of the other two choices below.' })) : null,
+      d?.state === 'cancelled' ? h('p', { class: 'setup-dl-words', role: 'status', text: stateWords(d) }) : null,
       slot._refused ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: slot._refused })) : null,
       !slot._canFetch ? need('downloads', 'Downloads are off, so Atlas cannot fetch this for you now.', { then: () => reload() }) : null,
       btn,
@@ -507,7 +509,7 @@ function fileBox() {
   onEnter(path, use); onEnter(name, use);
   return h('div', { class: 'setup-waybox' },
     h('h3', { class: 'setup-way-title', text: 'A model file on this PC' }),
-    h('div', { class: 'field' }, h('label', { for: 'setup-file-path', text: 'Where the model file is' }), path,
+    h('div', { class: 'field' }, h('label', { for: 'setup-file-path', text: 'Where the model file is' }), withBrowse(path),
       h('span', { class: 'hint', text: 'The full path to a model file (.gguf, the usual format for downloaded text models).' })),
     h('div', { class: 'field' }, h('label', { for: 'setup-file-name', text: 'What Atlas should call it' }), name),
     wrong(),
@@ -655,7 +657,7 @@ const PAGES = {
       head('Would you like Atlas to make pictures too?', 'You describe a picture in words and Atlas draws it, on this computer. This part is optional.'),
       sg ? suggestionCard(sg, canFetch, 'Download it')
         : h('p', { class: 'note' }, icon('info', 18), h('span', { text: 'Atlas has no picture model in its list that suits this computer. You can look again later on the Models screen.' })),
-      h('p', { class: 'setup-more', text: 'Not now? Press "Skip for now". You can add a picture model later on the Models screen.' }),
+      h('p', { class: 'setup-more', text: 'Not now? Press "Next". You can add a picture model later on the Models screen.' }),
     ];
   },
 

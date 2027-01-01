@@ -28,6 +28,16 @@ test('the way down is offered only when the newest words cannot be seen', async 
   } finally { g.document = was; }
 });
 
+test('the choices to start with are shown from their beginning', async () => {
+  const g = globalThis as any, was = [g.document, g.ResizeObserver]; let resized = () => { /* set below */ };
+  g.document = { createElement: node, createElementNS: node, getSelection: () => null, addEventListener() { /* nobody selects */ } }; g.ResizeObserver = class { constructor(f: () => void) { resized = f; } observe() { /* called by hand */ } };
+  try {
+    const { el, f, write } = await area(); let only = true; el.querySelector = () => only;
+    el.scrollHeight = 400; resized(); assert.equal(el.scrollTop, 0); f.start(); assert.equal(el.scrollTop, 0);
+    only = false; write(600); assert.equal(el.scrollTop, 300, 'with a conversation the newest words are followed');
+  } finally { [g.document, g.ResizeObserver] = was; }
+});
+
 test('of work that is done, its buttons are in sight, and stay there when the area gets smaller', async () => {
   const g = globalThis as any, was = [g.document, g.ResizeObserver]; let resized = () => { /* set below */ };
   g.document = { createElement: node, createElementNS: node, getSelection: () => null, addEventListener() { /* nobody selects */ } }; g.ResizeObserver = class { constructor(f: () => void) { resized = f; } observe() { /* called by hand */ } };

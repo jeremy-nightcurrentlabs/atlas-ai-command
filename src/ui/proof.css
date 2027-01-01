@@ -223,3 +223,8 @@ form.panel > .proof-longs:first-child { margin-top: 0; }
   .proof-take .row .btn, .proof-decide .row .btn { width: 100%; }
 }
 .proof-title h2:focus { outline: none; }
+
+/* A finished page, run right here in the closed preview */
+.proof-live { margin-top: 12px; }
+.proof-live .ws-live { height: min(680px, calc(var(--vh) - 180px)); min-height: 360px; border: 1px solid var(--line-2); border-radius: 10px; overflow: hidden; }
+.proof-find { width: 100%; margin-bottom: 10px; }

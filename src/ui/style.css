@@ -84,6 +84,12 @@ a { color: var(--brass); }
   font: 500 14.5px/1.2 var(--font-body); color: var(--text-2); text-align: start; cursor: pointer;
 }
 .side-btn .ico { color: var(--text-3); }
+.side-btn b { margin-inline-start: auto; font-weight: 650; font-variant-numeric: tabular-nums; }
+#dl-line { text-decoration: none; }
+#dl-line[hidden] { display: none; }
+#dl-line .ico { color: var(--brass); }
+:root:is(.rail, .le720) #dl-line { flex-direction: column; gap: 2px; min-height: 44px; }
+:root:is(.rail, .le720) #dl-line b { margin: 0; font-size: 11.5px; }
 .side-btn:hover, .side-btn[aria-expanded="true"] { color: var(--text); background: var(--surface-2); }
 
 /* folded: only the pictures. The names stay there for who listens to the screen, and as a tip. */
@@ -230,6 +236,7 @@ h1 { font: 650 24px/1.25 var(--font-body); letter-spacing: -.018em; }
 .btn.primary:hover:not(:disabled) { background: var(--primary-bg-hi); border-color: var(--primary-bg-hi); }
 .btn.primary:disabled, .btn.danger-outline:disabled { background: transparent; border-color: var(--line-2); color: var(--text-3); }
 .btn.danger { background: var(--danger-bg); border-color: var(--danger-bg); color: var(--danger-ink); }
+.btn.danger:disabled { background: transparent; border-color: var(--line-2); color: var(--text-3); }
 .btn.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger-bg) 88%, var(--text)); border-color: var(--danger-bg); }
 .btn.danger-outline { color: var(--stop); border-color: color-mix(in srgb, var(--stop) 50%, transparent); background: transparent; }
 .btn.danger-outline:hover:not(:disabled) { background: var(--stop-wash); border-color: var(--stop); }
@@ -612,3 +619,29 @@ a.dash-pool:hover .strong { text-decoration: underline; }
 [dir="rtl"] :is(.msg .text, .rem-text, .rem-answer, .em-text, textarea, input[type="text"]) { unicode-bidi: plaintext; text-align: start; }
 /* Letters that are joined, or have no capitals, are not spread out. */
 :is([lang="ar"], [lang="he"], [lang="th"], [lang="ja"], [lang="ko"], [lang="zh-Hans"]) :not(svg, svg *) { letter-spacing: 0; }
+
+/* Which records go (Clean up) */
+.tidy-spans { display: grid; gap: 4px; margin: 4px 0 14px; }
+
+/* The list of keyboard shortcuts */
+.keys-list { display: grid; gap: 4px; margin: 4px 0 14px; }
+.keys-list h3 { font: 600 14.5px/1.3 var(--font-body); margin: 12px 0 2px; }
+.keys-list dl { margin: 0; }
+.keys-list dl > div { display: grid; grid-template-columns: minmax(150px, 210px) 1fr; gap: 4px 16px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+.keys-list dt { display: flex; flex-wrap: wrap; gap: 5px; }
+.keys-list dd { margin: 0; color: var(--text-2); }
+.keys-list kbd { padding: 3px 7px; border: 1px solid var(--line-2); border-radius: 5px; background: var(--surface-2); font: 500 12.5px/1.2 var(--font-mono); white-space: nowrap; }
+dialog.confirm:has(.keys-list) { --box-w: 620px; }
+:root.le720 .keys-list dl > div { grid-template-columns: 1fr; }
+
+/* Find on a screen (desktop app) */
+.find-bar { position: fixed; top: 12px; inset-inline-end: 22px; z-index: 45; display: flex; align-items: center; gap: 4px; padding: 7px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--surface-3); box-shadow: var(--shadow); }
+.find-bar input { width: 210px; }
+.find-count { min-width: 92px; padding: 0 8px; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+::highlight(atlas-find) { background: #ffe08a; color: #1d2433; }
+::highlight(atlas-find-now) { background: #ff9f43; color: #1d2433; }
+
+/* A box for the path of a file, with "Browse" beside it */
+.path-row { display: flex; gap: 8px; }
+.path-row input { flex: 1; min-width: 0; }
+.path-row .btn { flex: none; }

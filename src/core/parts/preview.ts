@@ -96,7 +96,8 @@ function cutShort(text: string): boolean {
   return !text.trim() || (/<html[\s>]/i.test(text) && !/<\/html\s*>/i.test(text)) || n(/<script[\s>]/gi) > n(/<\/script\s*>/gi) || n(/<style[\s>]/gi) > n(/<\/style\s*>/gi);
 }
 
-type Preview = { id: string; token: string; ws: string; until: number; signedIn: () => boolean;
+/** page: one finished page that stands in no workspace (Atlas Proof). Then it is all there is at its address. */
+type Preview = { id: string; token: string; ws: string; page?: string; until: number; signedIn: () => boolean;
   at: string;                         // the page it shows now, as it stands in the address
   used: Map<string, string>;          // the files it was given or asked for in vain, each with how it was then
   seen: string; since: number };      // changes noticed, and since when they have stayed the same
@@ -114,6 +115,13 @@ function install({ core, routes, readJson, fail, send, session }: PartDeps) {
     if (!fine(w.path, full)) return false;
     try { return fine(fs.realpathSync.native(w.path), fs.realpathSync.native(full)); } catch { return !fs.existsSync(full); }
   };
+  /** A new random address for a page, for as long as the screen of this session asks for it. */
+  const begin = (req: http.IncomingMessage, what: { ws: string; at: string; page?: string }) => {
+    const p: Preview = { id: crypto.randomBytes(8).toString('hex'), token: crypto.randomBytes(32).toString('base64url'), ...what, until: Date.now() + PACE.keep, signedIn: session(req), used: new Map(), seen: '', since: 0 };
+    all.set(p.token, p);
+    while (all.size > MOST) all.delete(all.keys().next().value!);
+    return { id: p.id, root: `/preview/${p.token}/`, at: p.at };
+  };
   const byId = (id: string) => [...all.values()].find(p => p.id === id && p.until > Date.now() && p.signedIn());
 
   routes['POST /api/workspaces/([0-9a-f]{12})/preview'] = async (req, _res, _url, m) => {
@@ -121,10 +129,7 @@ function install({ core, routes, readJson, fail, send, session }: PartDeps) {
     if (!isPage(full) || !fs.statSync(full).isFile()) throw fail(400, 'Only web pages (.html) can be tried here');
     if (!allowed(w, full)) throw fail(403, 'This file is private or hidden, so it is not run in a preview. You can still read it under "Code".');
     const at = path.relative(w.path, full).split(path.sep).map(encodeURIComponent).join('/');
-    const p: Preview = { id: crypto.randomBytes(8).toString('hex'), token: crypto.randomBytes(32).toString('base64url'), ws: w.id, until: Date.now() + PACE.keep, signedIn: session(req), at, used: new Map(), seen: '', since: 0 };
-    all.set(p.token, p);
-    while (all.size > MOST) all.delete(all.keys().next().value!);
-    return { id: p.id, root: `/preview/${p.token}/`, at };
+    return begin(req, { ws: w.id, at });
   };
   // The screen says now and then that it still shows the preview. The page itself cannot do that.
   routes['POST /api/previews/([0-9a-f]{16})'] = (_req, _res, _url, m) => {
@@ -149,6 +154,8 @@ function install({ core, routes, readJson, fail, send, session }: PartDeps) {
     if (req.method !== 'GET') return no(405, 'A preview only reads.');
     if (!p || p.until < Date.now() || !p.signedIn()) { if (p) all.delete(p.token); return no(404, 'This preview has ended. Press Reload above to start it again.'); }
     const missing = 'This file is not there, or a preview may not have it.';
+    const page = (text: string) => { const body = Buffer.from(withStandIn(openScripts(noHints(text)))); res.writeHead(200, { ...heads, 'Content-Type': KINDS.html, 'Content-Length': body.length }); res.end(body); };
+    if (p.page !== undefined) { if (m![2] === p.at) page(p.page); else no(404, missing); return; }
     let full = '', w: Workspace;
     try { w = ws.get(p.ws); full = ws.resolve(w, decodeURIComponent(m![2]) + (!m![2] || m![2].endsWith('/') ? 'index.html' : '')); } catch { return no(404, missing); }
     if (!allowed(w, full)) return no(404, missing);
@@ -160,12 +167,12 @@ function install({ core, routes, readJson, fail, send, session }: PartDeps) {
     try {
       const st = fs.statSync(full);
       if (!st.isFile() || st.size > (isPage(full) ? MOST_PAGE : MOST_FILE)) return no(404, missing);
-      if (isPage(full)) { const body = Buffer.from(withStandIn(openScripts(noHints(fs.readFileSync(full, 'utf8'))))); res.writeHead(200, { ...heads, 'Content-Type': kindOf(full)!, 'Content-Length': body.length }); res.end(body); return; }
+      if (isPage(full)) { page(fs.readFileSync(full, 'utf8')); return; }
       res.writeHead(200, { ...heads, 'Content-Type': kindOf(full)! });
       fs.createReadStream(full).on('error', () => res.destroy()).pipe(res);
     } catch { if (!res.headersSent) no(404, missing); else res.destroy(); }
   };
-  core.parts.preview = { serve };
+  core.parts.preview = { serve, hold: (req: http.IncomingMessage, text: string) => begin(req, { ws: '', at: 'index.html', page: text }) };
 
   const look = () => {
     for (const p of all.values()) {
