@@ -27,6 +27,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **Try it:** ask again, change a question, add a picture or a text file, see pictures large, and choose square, wide or tall.
 - **Models:** delete the file when you remove a model, pause a download, see its speed and the time left, rename a model, and sort the list.
 - **Charts in paper trading,** and a picked stock fills in the form.
+- **Nothing left unsent without a word:** when a question in the Workspace cannot be sent yet, Atlas waits a moment for the models, or says why.
 - **Which programs use the graphics card:** on the Dashboard, press "Which programs?" to see what else holds its memory.
 - **Find words in a preview:** Ctrl+F in the Workspace also looks inside a web page that is being shown.
 - **Pictures you add in the Workspace or from your phone** now count as content from others, like in Try it. Atlas asks before it runs a command or sends something in that answer.

@@ -14,6 +14,12 @@ test('Windows: the card Atlas uses, one line for each program, without the engin
   let asked = ''; const r = await holders(card(), new Set([11]), { platform: 'win32', run: async (c, a) => { asked = c + a.join(' '); return out; } });
   assert.match(asked, /powershell\.exe.*-NoProfile.*GPUProcessMemory/s);
   assert.equal(r.known, true); assert.deepEqual(r.programs.map(p => [p.mb, p.count]), [[900, 1], [600, 2]]); assert.ok(!r.programs[0].name.includes('\u202e')); assert.equal(r.programs[1].name, 'Google Chrome');
+  // As on a real PC: a second card with eight programs that hold nothing, and a card whose programs share memory, so that they hold more together than it does.
+  const many = [3000, 100, 5].map((mb, i) => line(30 + i, A, mb, `Program ${i}`)), idle = Array.from({ length: 8 }, (_, i) => line(40 + i, '0x00000000_0x0001264E', 0, `Idle ${i}`)), names = async (rows: string[]) => (await holders(card({ usedMb: 1318 }), new Set(), { platform: 'win32', run: async () => rows.join('\r\n') })).programs.map(p => p.name);
+  assert.deepEqual(await names([...idle, ...many]), ['Program 0', 'Program 1', 'Program 2']);
+  const says = (luid: string, mb: number) => ['card', luid, mb * MB, 0].join('\t'), small = line(50, B, 900, 'On the small card');
+  assert.deepEqual(await names([says(A, 1290), says(B, 850), small, ...many]), ['Program 0', 'Program 1', 'Program 2'], 'what a card says about itself counts for more');
+  assert.deepEqual(await names([says(A, 20), says(B, 1300), small, ...many]), ['On the small card']);
   assert.deepEqual(await holders(card(), new Set(), { platform: 'win32', run: async () => { throw new Error('no counters'); } }), { known: false, programs: [] }, 'never a guess');
 });
 

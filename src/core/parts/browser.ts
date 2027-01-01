@@ -137,7 +137,13 @@ export const part: Part = {
       description: 'Opens a website on the internet in a closed browser that is signed in nowhere, does the steps you give and tells you what the page shows after each one. Use it to read documentation or to look at a page that needs a real browser. Never type passwords or anything private. It cannot reach this PC or the home network; for a site on this PC use try_site.',
       parameters: { type: 'object', required: ['address'], properties: { address: { type: 'string', description: 'The complete address, for example "https://example.com/docs".' }, steps: STEPS } },
       available: ctx => !!room && mine(ctx),
-      summary: args => { const u = address(args.address); return `Open ${u.href} in a closed browser. Your yes counts for ${u.hostname} for the rest of this answer.`; },
+      // What a yes counts for is said as it is: the registry asks each time where others' words came into the answer, or where no yes can last.
+      summary(args, ctx) {
+        const u = address(args.address), once = `Open ${u.href} in a closed browser.`;
+        if (runsScript(args)) return `${once} It runs a script of the model there, and Atlas asks you about each one.`;
+        if (core.tools.marks(ctx).wary) return `${once} This answer has read words that others wrote, so Atlas asks you each time.`;
+        return !answerOf(ctx) || !core.guards.mayBeFree(ctx) ? `${once} Atlas asks you each time.` : `${once} Your yes counts for ${u.host} for the rest of this answer. Only for a script, or after an email was read, does Atlas ask again.`;
+      },
       detail: args => Array.isArray(args.steps) && args.steps.length ? `What it does there. Whatever it types is sent to that site:\n\n${args.steps.map(String).join('\n')}` : 'It only opens the page and reads it.',
       free: (args, ctx) => !!answerOf(ctx) && !runsScript(args) && !!yes.get(answerOf(ctx))?.has(address(args.address).host),
       async run(args, ctx) {

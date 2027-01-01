@@ -8,7 +8,7 @@ if (process.argv.includes('--proof-room')) { require('../marker/room.cjs'); retu
 const crypto = require('node:crypto');
 const { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, shell, dialog, Notification, systemPreferences, clipboard, powerMonitor } = require('electron');
 const { editMenu } = require('./edit-menu.cjs');
-const { placeFor, makeTries, makeNews, NEWS, leaveQuestion, sessionOf, startingPage } = require('./window.cjs');
+const { placeFor, placeToKeep, isAway, makeTries, makeNews, NEWS, leaveQuestion, sessionOf, startingPage } = require('./window.cjs');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -323,7 +323,8 @@ function tellAsks(v) {
 // What waits for the owner while no window of Atlas is in front: a question, a reminder that is due, a long task that has ended.
 // The message says only that, never what it is about. Once for each.
 const news = makeNews(), shown = new Set();
-const away = () => !BrowserWindow.getFocusedWindow();
+let locked = false;            // the screen of this PC
+const away = () => isAway(BrowserWindow.getFocusedWindow(), locked);
 function tell(what) {
   if (!Notification.isSupported()) return;
   const n = notification(what), gone = () => shown.delete(n);
@@ -385,9 +386,10 @@ function keep(more) {
   keptWindow = { ...(keptWindow ?? readJson(keptFile())), ...more };
   try { fs.writeFileSync(keptFile(), JSON.stringify(keptWindow)); } catch (e) { console.error('the place of the window could not be kept:', e); }
 }
+let askedFor = {};             // the place the window was opened with
 function keepPlace() {
   if (!win || win.isDestroyed() || win.isMinimized() || win.isFullScreen() || !win.isVisible()) return;
-  keep({ place: { ...win.getNormalBounds(), maximized: win.isMaximized() } });
+  keep({ place: { ...placeToKeep(win.getNormalBounds(), askedFor), maximized: win.isMaximized() } });
 }
 /** F11 fills the whole screen with a window, and gives it back. */
 function fullKey(w) {
@@ -428,6 +430,7 @@ function showWindow() {
   }
   keptWindow ??= readJson(keptFile()) ?? {};
   const { maximized, ...size } = placeFor(keptWindow.place, require('electron').screen.getAllDisplays().map(d => d.workArea));
+  askedFor = size;
   win = new BrowserWindow({
     ...size, minWidth: 900, minHeight: 600, title: APP_NAME, backgroundColor: pageColour(), autoHideMenuBar: true, icon: appIcon(), show: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
@@ -623,6 +626,8 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     // No built-in menu: no developer tools or reload shortcuts in the window. A Mac needs these three, or copy and paste have no keys.
     Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
+    locked = powerMonitor.getSystemIdleState(3600) === 'locked';
+    powerMonitor.on('lock-screen', () => { locked = true; }); powerMonitor.on('unlock-screen', () => { locked = false; });
     if (process.platform !== 'win32') powerMonitor.on('shutdown', () => { endingAt = Date.now(); });
     await speak();       // before anything can go wrong
     if (!HIDDEN && !process.env.ATLAS_DESKTOP_SELFTEST) setTimeout(() => { if (!core) showStarting(); }, 1500);

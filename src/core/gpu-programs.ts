@@ -19,6 +19,9 @@ const MB = 1048576, LEAST = 1, MOST = 40;
 const run: Run = (cmd, args) => new Promise((ok, no) => execFile(cmd, args, { timeout: 15_000, windowsHide: true, maxBuffer: 8 * MB }, (e, out) => (e ? no(e) : ok(String(out)))));
 const POWERSHELL = `${process.env.SystemRoot ?? 'C:\\Windows'}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
 const ASK_WINDOWS = `[Console]::OutputEncoding=[Text.Encoding]::UTF8
+Get-CimInstance -ClassName Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdapterMemory -ErrorAction SilentlyContinue | ForEach-Object {
+  if ($_.Name -match '^luid_(0x[0-9A-Fa-f]+_0x[0-9A-Fa-f]+)') { "card\`t$($Matches[1])\`t$($_.DedicatedUsage)\`t$($_.SharedUsage)" }
+}
 Get-CimInstance -ClassName Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory -ErrorAction Stop | ForEach-Object {
   if ($_.Name -match '^pid_(\\d+)_luid_(0x[0-9A-Fa-f]+_0x[0-9A-Fa-f]+)') {
     $id = $Matches[1]; $card = $Matches[2]; $p = Get-Process -Id $id -ErrorAction SilentlyContinue
@@ -27,15 +30,22 @@ Get-CimInstance -ClassName Win32_PerfFormattedData_GPUPerformanceCounters_GPUPro
   }
 }`;
 
-/** The lines Windows gives. Of several cards it is the one whose programs together come closest to what the card holds. */
+/**
+ * The lines Windows gives. Of several cards it is the one that by itself holds closest to what Atlas measured. What its programs hold together
+ * tells less, because memory that programs share counts for each of them: 3.1 GB on a card that held 1.3. A card on which no program holds
+ * anything is never the one.
+ */
 export function fromWindows(out: string, usedMb: number, builtIn: boolean): Seen[] {
-  const cards = new Map<string, Seen[]>();
+  const cards = new Map<string, Seen[]>(), holds = new Map<string, number>();
   for (const l of out.split(/\r?\n/)) {
-    const [pid, card, own, shared, ...name] = l.split('\t'); if (!/^\d+$/.test(pid) || !card || !/^\d+$/.test(own ?? '') || !/^\d+$/.test(shared ?? '')) continue;
+    const [pid, card, own, shared, ...name] = l.split('\t');
+    if (pid === 'card' && card && /^\d+$/.test(own ?? '') && /^\d+$/.test(shared ?? '')) { holds.set(card, (holds.get(card) ?? 0) + (Number(own) + (builtIn ? Number(shared) : 0)) / MB); continue; }
+    if (!/^\d+$/.test(pid) || !card || !/^\d+$/.test(own ?? '') || !/^\d+$/.test(shared ?? '')) continue;
     cards.set(card, [...cards.get(card) ?? [], { pid: Number(pid), name: name.join(' '), mb: (Number(own) + (builtIn ? Number(shared) : 0)) / MB }]);
   }
-  const off = (l: Seen[]) => Math.abs(l.reduce((n, p) => n + (p.mb ?? 0), 0) - usedMb);
-  return [...cards.values()].sort((a, b) => off(a) - off(b))[0] ?? [];
+  const sum = (l: Seen[]) => l.reduce((n, p) => n + (p.mb ?? 0), 0), used = [...cards].filter(([, l]) => sum(l) >= LEAST), told = used.filter(([c]) => holds.has(c));
+  const off = ([c, l]: [string, Seen[]]) => Math.abs((holds.get(c) ?? sum(l)) - usedMb);
+  return (told.length ? told : used).sort((a, b) => off(a) - off(b))[0]?.[1] ?? [];
 }
 const PLAIN: Record<string, string> = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': '\'', '&amp;': '&' };
 /** What `nvidia-smi -q -x` says about the first card, the one Atlas uses. */

@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { makeRig, ROOT } from './helpers.ts';
 import { sizeFor } from '../src/ui/text-keys.js';
 
-const { placeFor, makeTries, makeNews, NEWS, leaveQuestion, sessionOf, startingPage } = createRequire(import.meta.url)('../src/desktop/window.cjs');
+const { placeFor, placeToKeep, isAway, makeTries, makeNews, NEWS, leaveQuestion, sessionOf, startingPage } = createRequire(import.meta.url)('../src/desktop/window.cjs');
 const main = fs.readFileSync(path.join(ROOT, 'src/desktop/main.cjs'), 'utf8');
 
 test('the window opens where it was left, and never on a screen that is gone', () => {
@@ -19,6 +19,19 @@ test('the window opens where it was left, and never on a screen that is gone', (
   assert.deepEqual(placeFor(left, one), { width: 1400, height: 900, maximized: true }, 'the size stays, the place does not');
   assert.deepEqual(placeFor({ x: 100, y: 1030, width: 1000, height: 700 }, one), { width: 1000, height: 700, maximized: false }, 'its upper edge would be out of reach');
   assert.deepEqual(placeFor({ x: 10, y: 10, width: 5000, height: 100 }, one), { x: 10, y: 10, width: 1920, height: 600, maximized: false });
+});
+
+test('a screen that is scaled does not make the window grow a little at every start', () => {
+  const areas = [{ x: 0, y: 0, width: 1920, height: 1040 }]; let saved: any = { x: 100, y: 50, width: 1111, height: 700, maximized: false };
+  for (let i = 0; i < 20; i++) { const { maximized, ...asked } = placeFor(saved, areas); saved = { ...placeToKeep({ x: asked.x - 1, y: asked.y, width: asked.width + 4, height: asked.height + 3 }, asked), maximized }; }
+  assert.deepEqual(saved, { x: 100, y: 50, width: 1111, height: 700, maximized: false });
+  assert.deepEqual(placeToKeep({ x: 300, y: 51, width: 1400, height: 703 }, { x: 100, y: 50, width: 1111, height: 700 }), { x: 300, y: 50, width: 1400, height: 700 }, 'what the owner changed is kept');
+  assert.deepEqual(placeToKeep({ x: 5, y: 6, width: 1283, height: 860 }, { width: 1280, height: 860 }), { x: 5, y: 6, width: 1280, height: 860 }, 'the first start asks for no place');
+});
+
+test('away: no window in front, one that is small or hidden, and a locked screen', () => {
+  const w = (small = false, seen = true) => ({ isMinimized: () => small, isVisible: () => seen });
+  assert.deepEqual([isAway(w(), false), isAway(null, false), isAway(w(true), false), isAway(w(false, false), false), isAway(w(), true)], [false, true, true, true, true]);
 });
 
 test('the core is started again a few times in a while, and later again', () => {

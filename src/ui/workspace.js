@@ -2054,7 +2054,7 @@ async function startWay(words, aloud = false) {
   if (live.state?.toolsOn === false) return ask(goal, true, aloud, true);      // Atlas asks for them in the conversation
   handsOpen = true;
   try { if (!(await toolsAllowed())) { toast('Models on that PC may not work on your files. Choose another model under "Ask Atlas".', true); return; } } finally { handsOpen = false; }
-  if (st.id !== here || st.ask.brainId !== brainId || st.ask.jobId) return;
+  if (st.id !== here || st.ask.brainId !== brainId || st.ask.jobId) return changed(here, aloud, () => startWay(words, aloud));
   const seen = pointTake(), part = st.ask.part, context = flowContext(seen), lastSpoken = !!st.ask.turns.findLast(t => t.done && !t.error && t.text)?.spoken;      // its question goes along in the context
   const after = st.ask.turns.filter(t => t.done && t.jobId).map(t => t.jobId).slice(-4);      // so that a review knows what the last answers changed
   const turn = { question: goal, sent: goal, kind: way.kind, text: '', jobId: null, done: false, brain: 'Atlas', ...(aloud ? { spoken: true } : {}), seen: [...seen.labels, ...(part ? [partName(part)] : [])] };
@@ -2253,7 +2253,7 @@ function startWords(s, j) {
 /** Something more for the answer that is being worked on. Nothing is stopped: the model reads it at its next step. */
 async function addRemark(words, aloud = false) {
   const id = st.ask.jobId, turn = st.ask.turns.find(t => t.jobId === id), box = els.askForm.querySelector('textarea');
-  if (!turn || adding) { if (aloud) throw new Error('That was not taken along. Say it again in a moment.'); return; }
+  if (!turn || adding) { if (aloud) throw new Error('That was not taken along. Say it again in a moment.'); notYet(false, 'That was not added yet. Send it again in a moment.'); return; }
   adding = true;
   const seen = pointTake(), shots = askPics.take(), part = st.ask.part, said = withShots({ text: words, read: false, seen: [...seen.labels, ...(part ? [partName(part)] : [])] }, shots);      // what was pointed at in the preview goes along
   (turn.added ||= []).push(said); st.ask.part = null;
@@ -2288,9 +2288,27 @@ async function undoAnswer(turn, btn) {
 }
 
 /** plain: a question of its own, whatever way of working is chosen. aloud: it was spoken, and is answered aloud. Gives the turn of the conversation then. */
+/** Nothing is ever not sent without a word: whoever speaks hears it from sayAloud, everybody else reads it here. What was typed stays in the box. */
+function notYet(aloud, why = 'The last request is just beginning. Send it again in a moment.') { if (!aloud) toast(why); }
+/** Right after the start the list of models may still be on its way: then a question waits for it a moment. */
+async function modelThere(aloud) {
+  const where = st.id; handsOpen = true;
+  try { for (let i = 0; i < 50 && where === st.id && !st.ask.brainId && !(live.state && !askChoices().length); i++) { renderAskHead(); if (!st.ask.brainId) await new Promise(r => setTimeout(r, 200)); } } finally { handsOpen = false; }
+  if (where === st.id && st.ask.brainId) { renderAskForm(); return true; }
+  notYet(aloud, where !== st.id ? MOVED : 'No model can answer yet. Add one on the Brains screen, then send it again.'); return false;
+}
+/** While something was looked up the model, the workspace or the conversation became another one. again: what to do when only the model did. */
+function changed(where, aloud, again) {
+  if (st.id !== where) { notYet(aloud, 'Another workspace is open now. What you typed waits in the other one.'); return; }
+  if (st.ask.jobId) { notYet(aloud); return; }
+  return again();
+}
+
 async function ask(text, plain = false, aloud = false, needsTools = false) {
-  const words = text.trim();
+  const words = text.trim(), again = () => ask(text, plain, aloud, needsTools);
   if (words && st.ask.jobId && st.ask.jobId !== 'starting') return addRemark(words);
+  if (words && (st.ask.jobId || handsOpen)) { notYet(aloud); return; }
+  if (words && !st.ask.brainId) { if (await modelThere(aloud)) return again(); return; }
   if (!plain && !st.ask.jobId && st.ask.brainId && !handsOpen) {
     const plan = flows.waiting(st.ask);
     if (plan) {
@@ -2302,19 +2320,19 @@ async function ask(text, plain = false, aloud = false, needsTools = false) {
     if (st.ask.way && !askPics.count) { await startWay(words); return; }
   }
   if (!words && askPics.count && !st.ask.jobId) { toast('Type what Atlas should do with the picture, then send.'); return; }
-  if (!words || !st.ask.brainId || st.ask.jobId || handsOpen) return;
+  if (!words) return;
   if (askPics.count) {
     const brain = st.ask.brainId, where = st.id;
     handsOpen = true;
     try { if (!(await askPics.ready(live.state?.brains || [], brain, AUTO.id))) return; } finally { handsOpen = false; }
-    if (st.ask.brainId !== brain || st.id !== where || st.ask.jobId) return;
+    if (st.ask.brainId !== brain || st.id !== where || st.ask.jobId) return changed(where, aloud, again);
   }
   let useTools = askTools && live.state?.toolsOn !== false, noHands = false;
   if (useTools) {
     const brain = st.ask.brainId, where = st.id;
     handsOpen = true;
     try { noHands = !(await toolsAllowed()); } finally { handsOpen = false; }
-    if (st.ask.brainId !== brain || st.id !== where || st.ask.jobId) return;      // something else was chosen meanwhile
+    if (st.ask.brainId !== brain || st.id !== where || st.ask.jobId) return changed(where, aloud, again);
     if (noHands) useTools = false;
   }
   const ctx = askContext();

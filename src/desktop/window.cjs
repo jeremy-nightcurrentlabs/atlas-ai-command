@@ -15,6 +15,18 @@ function placeFor(saved, areas) {
   return { width, height, maximized, ...(at ? { x: Math.round(saved.x), y: Math.round(saved.y) } : {}) };
 }
 
+/**
+ * The place to keep. With a screen scaled to 150% the window comes out a few pixels larger than it was asked for, so without this it would
+ * grow a little at every start. What is as good as asked for is kept as it was asked for. asked: what the window was opened with.
+ */
+const SLACK = 8;
+function placeToKeep(now, asked = {}) {
+  return Object.fromEntries(['x', 'y', 'width', 'height'].map(k => [k, Number.isFinite(asked[k]) && Math.abs(now[k] - asked[k]) <= SLACK ? asked[k] : now[k]]));
+}
+
+/** Is the owner not looking at this window? focused: the window that says it has the keyboard. While the screen is locked it still says so. */
+const isAway = (focused, locked) => locked || !focused || focused.isMinimized() || !focused.isVisible();
+
 /** May the core be started again now? At most `most` times in `within` milliseconds. */
 function makeTries(most = 3, within = 10 * 60_000) {
   let last = [];
@@ -76,4 +88,4 @@ function startingPage(words, dark) {
   return `<!doctype html><meta charset="utf-8"><style>body{margin:0;height:100vh;display:grid;place-items:center;font:16px system-ui,sans-serif;background:${page};color:${text}}</style><p role="status">${safe}</p>`;
 }
 
-module.exports = { placeFor, makeTries, makeNews, NEWS, leaveQuestion, sessionOf, startingPage };
+module.exports = { placeFor, placeToKeep, isAway, makeTries, makeNews, NEWS, leaveQuestion, sessionOf, startingPage };

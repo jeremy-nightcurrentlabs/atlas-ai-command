@@ -553,9 +553,9 @@ dialog.confirm.wide { --box-w: 680px; }
 .ws-foot-link { display: flex; align-items: center; min-width: 0; min-height: 32px; padding: 2px 4px; border: 0; border-radius: 4px; background: none; color: var(--text-2); font: 600 13.5px/1.25 var(--font-body); text-align: start; cursor: pointer; }
 .ws-foot-link:hover { color: var(--text); background: var(--surface-2); }
 .ws-foot-links > .ws-map:has(details[open], .busy) { grid-column: 1 / -1; }
-.ws-order { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ws-order { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 6px; }
 .ws-side-tools { grid-template-columns: minmax(0, 1fr); }
-.ws-order select { flex: 0 1 auto; width: auto; min-width: 0; min-height: 30px; padding-top: 2px; padding-bottom: 2px; font-size: 13.5px; border-color: transparent; background-color: transparent; color: var(--text-2); }
+.ws-order select { flex: 0 0 auto; width: auto; max-width: calc(100% - 40px); min-height: 30px; padding-top: 2px; padding-bottom: 2px; font-size: 13.5px; border-color: transparent; background-color: transparent; color: var(--text-2); }
 .ws-add-files { flex: none; gap: 5px; white-space: nowrap; margin-inline-start: auto; }
 .ws-again { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 30px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-2); cursor: pointer; }
 .ws-again:hover { background: var(--surface-2); color: var(--text); }

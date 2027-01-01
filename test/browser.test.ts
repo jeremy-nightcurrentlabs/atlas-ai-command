@@ -109,11 +109,14 @@ test('open_website: asked about, once for a site in one answer, and every time a
     // What is asked is looked at here, not the internet: the visit itself fails at once on a stopped request.
     const go = (args: any, more = {}) => use('open_website', args, more);
     browserTest.command = ['/nonexistent-browser'];
-    await go({ address: 'https://example.com/a' }); assert.equal(asked.length, 1); assert.match(asked[0], /example\.com/);
+    await go({ address: 'https://example.com/a' }); assert.equal(asked.length, 1); assert.match(asked[0], /Your yes counts for example\.com for the rest of this answer\. Only for a script/);
     await go({ address: 'https://example.com/b' }); assert.equal(asked.length, 1);
-    await go({ address: 'https://example.com/b', steps: ['js 1'] }); assert.equal(asked.length, 2);
+    await go({ address: 'https://example.com/b', steps: ['js 1'] }); assert.equal(asked.length, 2); assert.match(asked[1], /asks you about each one/); assert.doesNotMatch(asked[1], /Your yes counts/);
     await go({ address: 'https://example.org/' }); assert.equal(asked.length, 3);
     await go({ address: 'https://example.com/a' }, { jobId: 'job2' }); assert.equal(asked.length, 4);
+    // Where others' words came into the answer, and on Home, it is asked each time, and the question says so.
+    rig.core.tools.heard('job3'); for (let i = 0; i < 2; i++) await go({ address: 'https://example.com/a' }, { jobId: 'job3' }); assert.equal(asked.length, 6); for (const a of asked.slice(4)) assert.match(a, /words that others wrote, so Atlas asks you each time/);
+    for (let i = 0; i < 2; i++) await go({ address: 'https://example.com/a' }, { jobId: 'job4', space: 'home:pc' }); assert.equal(asked.length, 8); assert.match(asked[7], /browser\. Atlas asks you each time\.$/);
     assert.equal((await go({ address: 'file:///etc/passwd' })).ok, false); assert.equal((await go({ address: 'https://me:pw@example.com/' })).ok, false);
     assert.equal(rig.core.tools.offer(ctx({ remote: 'other-pc' })).some(t => t.group === 'Browser'), false); assert.equal(def.run, real);
   } finally { browserTest.command = command; await rig.close(); }
