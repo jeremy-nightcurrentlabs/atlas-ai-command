@@ -3,7 +3,7 @@
 import { h, swap, api, act, toast, confirmBox, modal, ago, plural } from './util.js';
 import { need } from './page-settings.js';
 import { icon } from './icons.js';
-import { yesNo, rowFold, factsLine } from './people.js';
+import { yesNo, rowFold, factsLine, typingIn } from './people.js';
 import { option } from './safety.js';
 import * as linking from './link.js';
 import { acrossLink } from './brains-across.js';
@@ -65,7 +65,8 @@ function render() {
   if (!view.on) return;
   els.far.hidden = live.safety?.settings?.reach !== 'pc';
   if (!els.far.hidden) swap(els.far, need('home', 'Atlas may send your work nowhere but this PC, so it reaches no other PC.', { then: load }));
-  renderChoices(); renderList(); renderAdd(); renderHow();
+  renderChoices(); renderList(); renderHow();
+  if (!typingIn(els.add)) renderAdd();
 }
 
 function renderCard() {
@@ -250,7 +251,7 @@ function renderList() {
 function renderAdd() {
   const d = draft;
   const name = h('input', { type: 'text', id: 'pool-name', value: d.name, maxlength: 40, autocomplete: 'off', 'data-key': 'pool-name', placeholder: 'For example: Sam\'s PC' });
-  const link = h('input', { type: 'text', id: 'pool-link', class: 'mono', value: d.link, maxlength: 60, autocomplete: 'off', spellcheck: 'false', 'data-key': 'pool-link', placeholder: 'http://100.64.0.2:47800/' });
+  const link = h('input', { type: 'text', id: 'pool-far-link', class: 'mono', value: d.link, maxlength: 60, autocomplete: 'off', spellcheck: 'false', 'data-key': 'pool-link', placeholder: 'http://100.64.0.2:47800/' });
   const code = h('input', { type: 'text', id: 'pool-code', class: 'mono', value: d.code, maxlength: 40, autocomplete: 'off', spellcheck: 'false', autocapitalize: 'characters', 'data-key': 'pool-code', placeholder: 'AAAA-BBBB-CCCC-DDDD' });
   for (const [el, k] of [[name, 'name'], [link, 'link'], [code, 'code']]) el.addEventListener('input', () => { d[k] = el.value; });
   const both = h('input', { type: 'checkbox', id: 'pool-both', 'data-key': 'pool-both', checked: !!d.both });
@@ -258,7 +259,7 @@ function renderAdd() {
   const go = h('button', { type: 'submit', class: 'btn', 'data-key': 'pool-add-go', disabled: adding }, icon('plus', 17), h('span', { text: adding ? 'Asking the other PC...' : 'Add this PC' }));
   const form = h('form', { class: 'pool-add-form', novalidate: '' },
     h('div', { class: 'field' }, h('label', { for: 'pool-name', text: 'A name for the other PC' }), name, h('span', { class: 'hint', text: 'You choose it. It is what you will see in your lists.' })),
-    h('div', { class: 'field' }, h('label', { for: 'pool-link', text: 'The link the other PC shows' }), link, h('span', { class: 'hint', text: 'Its owner finds it on the People tab, under "How do people reach this computer?".' })),
+    h('div', { class: 'field' }, h('label', { for: 'pool-far-link', text: 'The link the other PC shows' }), link, h('span', { class: 'hint', text: 'Its owner finds it on the People tab, under "How do people reach this computer?".' })),
     h('div', { class: 'field' }, h('label', { for: 'pool-code', text: 'The code its owner gave you' }), code, h('span', { class: 'hint', text: 'A code works once.' })),
     h('label', { class: 'check-line', for: 'pool-both' }, both, h('span', {}, 'Link both ways',
       h('span', { class: 'check-sub', text: 'The other PC may then also send work here. It needs a yes on both sides: its owner ticks the same box when making the code. The door of this PC must be open (People tab).' }))),
@@ -277,7 +278,7 @@ function renderAdd() {
       toast(made.bothWords ? made.bothWords : wanted && made.bothWays === false ? `${made.name} was added, one way only: its owner did not tick "Link both ways" when making the code, or it cannot reach this PC at its link.` : made.bothWays ? `${made.name} is in your pool, linked both ways.` : made.reachable ? `${made.name} is in your pool.` : `${made.name} was added. ${made.words}.`);
     } catch (x) { addError = x.cancelled ? '' : x.message; }
     adding = false;
-    await load();
+    await load(); renderAdd();
   });
   swap(els.add,
     h('div', { class: 'panel-head' }, h('h2', { text: 'Add a PC' }), h('span', { class: 'panel-meta detail-only', text: `up to ${view.most || 20}` })),

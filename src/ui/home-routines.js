@@ -7,6 +7,7 @@ import { downloadText } from './answer-tools.js';
 
 const p = {};
 let view = null, error = '', asked = 0;
+let unsaved = null;            // a new routine whose box was closed by Escape or the cross, so that nothing typed is lost
 const REPEATS = [['none', 'Only once'], ['daily', 'Every day'], ['weekdays', 'Every weekday (Monday to Friday)'], ['weekly', 'Every week'], ['weeks:2', 'Every other week'], ['monthly', 'Every month']];
 const two = n => String(n).padStart(2, '0');
 const at = ms => new Date(ms).toLocaleString(locale(), { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
@@ -30,7 +31,7 @@ export const panel = {
     p.file.addEventListener('change', () => { const f = p.file.files[0]; p.file.value = ''; if (f) take(f); });
     p.root = h('section', { class: 'panel', id: 'home-routines', 'aria-labelledby': 'rt-title' },
       h('div', { class: 'panel-head' }, h('h2', { id: 'rt-title', text: 'Routines' }),
-        h('div', { class: 'row wrap rt-top' }, button('rt-import', 'btn small ghost', 'From a file', () => p.file.click(), 'upload'), button('rt-new', 'btn small', 'New routine', () => edit(null), 'plus'))),
+        h('div', { class: 'row wrap rt-top' }, button('rt-import', 'btn small ghost', 'From a file', () => p.file.click(), 'upload'), button('rt-new', 'btn small', 'New routine', () => { if (view) edit(null); else load(); }, 'plus'))),
       h('p', { class: 'home-p', text: 'Teach Atlas a job once, in your own words. Then run it by its name, or at set times. The result comes in the Home chat.' }), p.file, p.list, p.more.el);
     let seen = ''; live.on('state', st => { const k = JSON.stringify([st.parts?.routines, st.parts?.reminders, st.safety]); if (k !== seen) { seen = k; if (view && p.root.offsetParent) load(); } });
     live.on('look', () => { if (view) draw(); });
@@ -66,7 +67,7 @@ function row(r) {
       r.times.map(t => h('div', { class: 'row-sub rt-time' }, icon('clock', 14), h('span', { text: timeWords(t) }))),
       !r.on ? h('p', { class: 'row-sub', text: r.origin === 'file' ? 'This came from a file. Read it before you turn it on.' : 'It does nothing while it is off.' }) : r.missing.map(t => h('p', { class: 'row-sub rt-missing' }, icon('info', 14), h('span', { text: t })))),
     h('div', { class: 'row wrap home-acts rt-acts' },
-      r.on ? [button('rt-run-' + r.id, 'btn small', 'Run', () => run(r), 'open'), button('rt-time-' + r.id, 'btn small ghost', 'Schedule', () => schedule(r), 'clock')] : button('rt-on-' + r.id, 'btn small', 'Read and turn on', () => turnOn(r), 'eye'),
+      r.on ? [button('rt-run-' + r.id, 'btn small', 'Run', b => act(b, () => run(r)), 'open'), button('rt-time-' + r.id, 'btn small ghost', 'Schedule', () => schedule(r), 'clock')] : button('rt-on-' + r.id, 'btn small', 'Read and turn on', () => turnOn(r), 'eye'),
       button('rt-edit-' + r.id, 'btn small ghost', 'Edit', () => edit(r), 'pencil'), del,
       r.on ? h('div', { class: 'field inline rt-may' }, h('label', { for: who.id, text: 'Who may run it' }), who) : null));
 }
@@ -87,8 +88,9 @@ function box(title, okWord, fields, work, { side = [], calm = true } = {}) {
 }
 
 function edit(r) {
-  const name = h('input', { type: 'text', id: 'rt-name', maxlength: view.most.name, autocomplete: 'off', value: r?.name ?? '', placeholder: 'For example: weekly shop' }), about = h('input', { type: 'text', id: 'rt-about', maxlength: view.most.about, autocomplete: 'off', value: r?.about ?? '' });
-  const text = h('textarea', { id: 'rt-steps', rows: 11, maxlength: view.most.steps, value: r?.steps ?? '', placeholder: '1. Make a list of what we need for a week.\n2. Sort it by the parts of the shop.' }), left = h('span', { class: 'hint rt-count' });
+  const was = r ?? unsaved;
+  const name = h('input', { type: 'text', id: 'rt-name', maxlength: view.most.name, autocomplete: 'off', value: was?.name ?? '', placeholder: 'For example: weekly shop' }), about = h('input', { type: 'text', id: 'rt-about', maxlength: view.most.about, autocomplete: 'off', value: was?.about ?? '' });
+  const text = h('textarea', { id: 'rt-steps', rows: 11, maxlength: view.most.steps, value: was?.steps ?? '', placeholder: '1. Make a list of what we need for a week.\n2. Sort it by the parts of the shop.' }), left = h('span', { class: 'hint rt-count' });
   const count = () => { left.textContent = `${text.value.length.toLocaleString(locale())} of ${view.most.steps.toLocaleString(locale())} letters`; }; text.addEventListener('input', count); count();
   const tool = (key, ico, word, fn) => done => button(key, 'btn ghost rt-side', word, b => act(b, async () => { await fn(); done(false); }), ico);
   box(r ? `Change "${r.name}"` : 'New routine', r ? 'Save the changes' : 'Save the routine', [
@@ -103,7 +105,11 @@ function edit(r) {
       h('li', { text: 'Atlas still asks you before it sends, buys or deletes anything.' })))],
   () => { const b = { name: name.value, about: about.value, steps: text.value }; return r ? patch(r, b) : api('/api/home-routines', { method: 'POST', body: b }); },
   { side: r ? [tool('rt-file', 'download', 'Save as a file', async () => { const f = await api(`/api/home-routines/${r.id}/file`); downloadText(f.name, f.text); }), ...(r.on ? [tool('rt-off', 'off', 'Switch off', async () => { await patch(r, { on: false }); toast('Switched off.'); await load(); })] : [])] : [] })
-    .then(async out => { if (!out) return; toast(out.note || 'Saved.'); await load(); });
+    .then(async out => {
+      if (!r) unsaved = out === null && (name.value + about.value + text.value).trim() ? { name: name.value, about: about.value, steps: text.value } : null;
+      if (!out) return;
+      toast(out.note || 'Saved.'); await load();
+    });
 }
 
 /** Fields for the words a routine asks for. */

@@ -13,6 +13,8 @@ let pickAddress = false;     // the owner is choosing which private address to u
 let inviteDraft = { name: '', groupId: '', days: 7, pc: false, both: false }, inviteError = '';
 let inviting = false;        // the form for a new invitation is open
 const opened = new Set();    // the people whose settings are open
+const stepsOpen = new Map(); // the steps the owner opened or closed
+const doorDraft = { port: null, address: '' };      // what was typed or picked for the door and is not saved yet
 let timer = 0;
 const els = {};
 
@@ -29,6 +31,9 @@ export async function copyText(text, what) {
   }
 }
 const copyBtn = (text, what, key) => h('button', { type: 'button', class: 'btn small nowrap', 'data-key': key, onclick: () => copyText(text, what) }, icon('copy', 16), h('span', { text: 'Copy' }));
+
+/** Somebody is filling in something in this part, so it is not drawn again under their hands. */
+export const typingIn = box => box.contains(document.activeElement) && document.activeElement.matches('input, textarea, select');
 
 /** A question with two answers, as one row: the words at the left, the two buttons at the right. */
 export function yesNo(id, title, sub, on, keys, set, words = ['Yes', 'No']) {
@@ -61,6 +66,7 @@ export function init(el, l) {
   els.list = h('div', { class: 'panel flush', id: 'people-list' });
   els.invite = h('div', { class: 'panel', id: 'people-invite', hidden: true });
   els.groups = h('div', { class: 'panel', id: 'people-groups' });
+  els.invite.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing && !fresh) showInvite(false); });
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'People' }), els.open,
       h('p', { class: 'lead', text: 'Who may use Atlas besides you, what they may do, and how they reach this computer.' })),
@@ -95,7 +101,7 @@ function render() {
   for (const p of parts) p.hidden = !ready;
   if (!ready) return;
   renderTake(); renderDoor(); renderList(); renderGroups();
-  if (inviting) renderInvite();
+  if (inviting && !typingIn(els.invite)) renderInvite();
 }
 
 /** The form for an invitation is there only while it is wanted. */
@@ -133,7 +139,7 @@ function renderTake() {
 async function setDoor(body, btn, words) {
   await act(btn, async () => {
     door = { ...door, ...(await api('/api/door', { method: 'POST', body })) };
-    pickAddress = false;
+    pickAddress = false; doorDraft.port = null; doorDraft.address = '';
     toast(words);
     await load();
   });
@@ -173,8 +179,8 @@ function encryptedNote() {
 }
 
 function steps(title, list, key, open) {
-  return h('details', { class: 'people-steps', 'data-key': key, open: open ? '' : null },
-    h('summary', {}, h('span', { text: title }), h('span', { class: 'check-more' }, h('span', { class: 'closed', text: 'Show the steps' }), h('span', { class: 'opened', text: 'Hide the steps' }))),
+  return h('details', { class: 'people-steps', 'data-key': key, open: stepsOpen.get(key) ?? open ? '' : null },
+    h('summary', { onclick: e => { stepsOpen.set(key, !e.currentTarget.parentElement.open); } }, h('span', { text: title }), h('span', { class: 'check-more' }, h('span', { class: 'closed', text: 'Show the steps' }), h('span', { class: 'opened', text: 'Hide the steps' }))),
     h('ol', {}, (list || []).map(t => h('li', { text: t }))));
 }
 
@@ -191,11 +197,11 @@ function renderDoor() {
   // The address list, when "Another private network" is being chosen or is the choice.
   let addressPart = null;
   if (pickAddress || mode === 'address') {
-    let chosen = mode === 'address' && door.address ? door.address : (others[0]?.address || '');
+    let chosen = others.some(a => a.address === doorDraft.address) ? doorDraft.address : mode === 'address' && door.address ? door.address : (others[0]?.address || '');
     const list = others.length
       ? h('div', { class: 'people-addresses', role: 'radiogroup', 'aria-label': 'This computer\'s private network addresses' }, others.map((a, i) => {
         const r = h('input', { type: 'radio', name: 'door-address', id: 'door-a-' + i, value: a.address, checked: a.address === chosen, 'data-key': 'door-a-' + i });
-        r.addEventListener('change', () => { chosen = a.address; });
+        r.addEventListener('change', () => { chosen = doorDraft.address = a.address; });
         return h('label', { class: 'people-address', for: 'door-a-' + i }, r,
           h('span', {}, h('span', { class: 'strong mono', text: a.address }), h('span', { class: 'row-sub', text: a.words })));
       }))
@@ -228,7 +234,9 @@ function renderDoor() {
   }
 
   // The port, for people who know what one is.
-  const port = h('input', { type: 'number', id: 'door-port', min: 1024, max: 65535, value: door.port, 'data-key': 'door-port' });
+  const port = h('input', { type: 'number', id: 'door-port', min: 1024, max: 65535, value: doorDraft.port ?? door.port, 'data-key': 'door-port' });
+  port.addEventListener('input', () => { doorDraft.port = port.value; });
+  port.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (!savePort.disabled) savePort.click(); } });
   const savePort = h('button', { type: 'button', class: 'btn small', 'data-key': 'door-port-save' }, h('span', { text: 'Save the port' }));
   savePort.addEventListener('click', () => {
     const n = Number(port.value);
@@ -401,12 +409,12 @@ function renderInvite() {
     e.preventDefault(); read();
     const n = Number(d.days);
     inviteError = !view.groups.length ? 'Add a group first, under Groups. Everyone you invite is in one group.' : !d.name.trim() ? (d.pc ? 'Type a name for the other PC first.' : 'Type the name of the person first.') : !Number.isInteger(n) || n < 1 || n > 30 ? 'An invitation lasts from 1 to 30 days.' : '';
-    if (inviteError) { renderInvite(); return; }
+    if (inviteError) { renderInvite(); if (!d.name.trim()) els.invite.querySelector('#inv-name').focus(); return; }
     go.disabled = true;
     try {
       const out = await api('/api/people/invite', { method: 'POST', body: { name: d.name.trim(), groupId: d.groupId, days: n, pc: !!d.pc, ...(d.pc && d.both ? { both: true } : {}) } });
       fresh = out; inviteDraft = { name: '', groupId: d.groupId, days: 7, pc: false, both: false }; inviteError = '';
-      await load();
+      await load(); renderInvite();
       els.invite.querySelector('.people-code')?.focus();
       return;
     } catch (x) { inviteError = x.cancelled ? '' : x.message; }

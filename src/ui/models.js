@@ -5,6 +5,8 @@ import { h, swap, api, act, toast, bytes, gb, plural, confirmBox } from './util.
 import { need, refusal } from './page-settings.js';
 import { locale } from './words.js';
 import { icon } from './icons.js';
+import { remember } from './guards.js';
+import { steady } from './steady.js';
 
 let root, live, cat = null, error = '';
 let task = 'all', query = '', shown = 24;
@@ -16,6 +18,7 @@ let refreshNote = '', refreshing = false;
 const refused = new Map();      // model id -> the core's own words when a download was refused
 const spots = new Map();        // download key -> the places on screen that show that download
 const els = {};
+let inUse = () => false;        // whether the person is pressing in a part, or has marked text in it
 
 const FIT = {
   great: { label: 'Runs well', cls: 'great', ico: 'check' },
@@ -50,7 +53,13 @@ export function init(el, l) {
     h('div', { class: 'page-head' }, h('h1', { text: 'Models' }),
       h('p', { class: 'lead', text: 'Download a model that suits this computer. It becomes a brain.' })),
     h('div', { class: 'stack models' }, els.wait, els.downloads, els.pc, els.good, els.all, els.fresh));
+  inUse = steady(root, () => { if (live.connected) onState(); });
   live.on('state', onState);
+  window.addEventListener('keydown', e => {
+    if (e.key.toLowerCase() !== 'f' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || !cat || !els.list.offsetParent || document.querySelector('dialog[open]')) return;
+    const box = els.all.querySelector('#models-search');
+    e.preventDefault(); box.focus(); box.select(); box.scrollIntoView({ block: 'center' });
+  });
   live.on('look', () => { if (cat) renderList(); });
   live.on('safety', () => { if (cat && !root.hidden) load(); });
   render();
@@ -86,7 +95,7 @@ function onState() {
   if (!cat || root.hidden) return;
   const list = downloads();
   const sig = JSON.stringify(list.map(d => [d.key, d.state, d.doneBytes, d.keptBytes, d.error]));
-  if (sig === lastSig) return;
+  if (sig === lastSig || inUse(root)) return;
   lastSig = sig;
   const done = list.filter(d => d.state === 'done').map(d => d.key).join('|');
   // A finished download is a new brain: read the list again so "already here" is right everywhere.
@@ -179,7 +188,7 @@ function renderDownloads() {
 function keepFocus(box, draw) {
   const key = box.contains(document.activeElement) ? document.activeElement.dataset?.key : '';
   draw();
-  if (key) box.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus();
+  if (key) box.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
 }
 
 // ---------------- the action beside a model: Download, its progress, or "already here" ----------------
@@ -341,13 +350,13 @@ function card(m) {
         m.paramsB ? h('span', {}, 'Size of the model: ', h('span', { class: 'figure', text: `${m.paramsB} billion parameters` })) : null,
         speed(v) ? h('span', { text: speed(v) }) : null,
         m.page ? h('a', { href: m.page, target: '_blank', rel: 'noopener noreferrer' }, 'See it on Hugging Face') : null),
-      others ? h('details', { class: 'variants' },
-        h('summary', {}, h('span', { text: `All ${plural(m.variants.length, 'file')} of this model` }), h('span', { class: 'check-more' }, h('span', { class: 'closed', text: 'Show' }), h('span', { class: 'opened', text: 'Hide' }))),
+      others ? remember('models-files-' + m.id, h('details', { class: 'variants' },
+        h('summary', { 'data-key': 'files-' + m.id }, h('span', { text: `All ${plural(m.variants.length, 'file')} of this model` }), h('span', { class: 'check-more' }, h('span', { class: 'closed', text: 'Show' }), h('span', { class: 'opened', text: 'Hide' }))),
         h('ul', { class: 'variant-list' }, m.variants.map(x => h('li', { class: 'variant' },
           h('div', { class: 'grow' },
             h('div', { class: 'variant-name' }, h('span', { class: 'figure', text: x.quant || x.file }), h('span', { class: 'figure', text: sizeOf(x) }), fitBadge(x), x.file === m.best ? h('span', { class: 'tag', text: 'Suggested' }) : null),
             h('div', { class: 'variant-sub', text: [x.words, x.needMb ? (fitOf(x) === 'shared' ? '' : `Needs ${gb(x.needMb)}, ${x.onCardPct}% on the graphics card.`) : '', speed(x)].filter(Boolean).join(' ') })),
-          action(m, x))))) : null));
+          action(m, x)))))) : null));
 }
 
 /** Every model the owner wants to see: abliterated ones only when asked for. */
@@ -374,7 +383,7 @@ function renderAll() {
     b.addEventListener('click', () => { task = id; shown = 24; renderAll(); els.all.querySelector(`[data-key="chip-${id}"]`)?.focus(); });
     return b;
   };
-  const search = h('input', { type: 'search', id: 'models-search', placeholder: 'Type part of a name', value: query, autocomplete: 'off' });
+  const search = h('input', { type: 'search', id: 'models-search', placeholder: 'Type part of a name', value: query, autocomplete: 'off', 'data-key': 'models-search' });
   search.addEventListener('input', () => { query = search.value; shown = 24; renderList(); });
   const only = h('input', { type: 'checkbox', id: 'models-only', checked: onlyRuns });
   only.addEventListener('change', () => { onlyRuns = only.checked; window.atlasKeep.set(SHOW_ALL, onlyRuns ? '' : '1'); shown = 24; renderList(); });

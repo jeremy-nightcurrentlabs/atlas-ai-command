@@ -5,10 +5,10 @@
 import { h, swap } from './util.js';
 import { icon } from './icons.js';
 import { tab, panel, loadStart } from './safety.js';
-import { row } from './page-settings.js';
+import { row, findKey } from './page-settings.js';
 
 let live = null, from = null, rows = [];
-const els = {}, mine = new Map();
+const els = {}, mine = new Map(), drawn = new Map();      // drawn: what each row was last drawn from
 const own = id => { const box = h('div', {}); mine.set(id, box); return box; };       // drawn here, from page-settings.js
 const at = (id, box, more = '') => { box.dataset.setting = id; box.dataset.more = more; rows.push(box); return box; };
 
@@ -36,7 +36,12 @@ const build = () => {
 
 function draw() {
   if (!live || !els.find || els.find.closest('[hidden]')) return;
-  for (const [id, box] of mine) swap(box, row(id, draw));
+  // The state comes in every second or two. A row is drawn again only when it changed, or a press that falls on that moment is lost.
+  for (const [id, box] of mine) {
+    const now = row(id, draw), same = now?.outerHTML ?? '';
+    if (drawn.get(id) === same) continue;
+    drawn.set(id, same); swap(box, now);
+  }
   if (els.find.value) find();
 }
 
@@ -76,6 +81,7 @@ export const settings = {
   init(el, l) {
     live = l;
     base.init(el, l);
+    findKey(el, els.find);
     for (const ev of ['state', 'safety', 'look']) l.on(ev, draw);
     // This runs before the screens change, so the screen that is left still has its title and its place.
     window.addEventListener('hashchange', e => {

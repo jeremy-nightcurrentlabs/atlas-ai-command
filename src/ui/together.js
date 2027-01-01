@@ -6,9 +6,13 @@ import { icon } from './icons.js';
 const KIND = { text: 'Answers', picture: 'Pictures', video: 'Videos' };
 const STATE = { busy: ['go', 'Working'], idle: ['go', 'Loaded'], loading: ['finish', 'Loading'] };
 
+let opening = false;              // a second press while the list is being read must not open a second window
+
 export async function keepLoaded() {
+  if (opening) return;
+  opening = true;
   let data;
-  try { data = await api('/api/together'); } catch (e) { toast(e.message, true); return; }
+  try { data = await api('/api/together'); } catch (e) { toast(e.message, true); return; } finally { opening = false; }
   const picked = new Set(data.chosen);
   let asked = 0;
   await modal(done => {

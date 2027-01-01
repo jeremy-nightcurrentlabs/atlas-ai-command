@@ -3,11 +3,14 @@ import { h, swap, api, act, toast, modal, confirmBox } from './util.js';
 import { icon } from './icons.js';
 import { option } from './safety.js';
 import { riskTag, spaceWords } from './approvals.js';
+import { typingIn } from './people.js';
 
 let root, live;
 let view = null, error = '';
 let spaces = [];              // workspaces, for the "program in a workspace" kind
 let form = null;              // the tool being made or changed: { id?, ...fields }, kept while typing
+let aside = null;             // a new tool that was being typed when another one was opened to change it
+let editFrom = '';            // the tool as it was when it was opened to change it
 let formError = '';
 let making = false;           // the form is there only while it is wanted
 const els = {};
@@ -31,6 +34,8 @@ export function init(el, l) {
   els.drafts = h('div', { id: 'own-drafts' });
   els.list = h('div', { class: 'panel flush', id: 'own-list' });
   els.form = h('div', { class: 'panel', id: 'own-form', hidden: true });
+  // Escape puts the form away like Cancel, but never throws away changes that were typed.
+  els.form.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.isComposing) return; keep(); if (!form?.id || JSON.stringify(body()) === editFrom) showForm(false); });
   els.open = h('button', { type: 'button', class: 'btn primary own-make', 'data-key': 'own-make', 'aria-expanded': 'false', 'aria-controls': 'own-form', hidden: true, onclick: () => showForm(!making) }, icon('plus', 16), h('span', { text: 'Make a tool' }));
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Your own tools' }), els.open,
@@ -61,7 +66,8 @@ function render() {
     return;
   }
   if (els.form.firstChild) keep();
-  renderDrafts(); renderList(); renderForm();
+  renderDrafts(); renderList();
+  if (!making || !typingIn(els.form)) renderForm();
 }
 
 /** Opens the form for a new tool, or puts it away. What was typed for a new one stays until it is made. */
@@ -106,7 +112,10 @@ function renderDrafts() {
       act(approve, async () => { await api(`/api/own-tools/${t.id}/approve`, { method: 'POST' }); toast(`"${t.title}" is now one of your tools.`); await load(); });
     });
     const del = h('button', { type: 'button', class: 'btn quiet-danger', 'data-key': 'own-delete-' + t.id }, icon('remove', 16), h('span', { text: 'Delete' }));
-    del.addEventListener('click', () => act(del, async () => { await api(`/api/own-tools/${t.id}`, { method: 'DELETE' }); toast('The suggestion is deleted.'); await load(); }));
+    del.addEventListener('click', async () => {
+      if (!(await confirmBox('Delete this?', t.title, 'Delete it'))) return;
+      act(del, async () => { await api(`/api/own-tools/${t.id}`, { method: 'DELETE' }); toast('The suggestion is deleted.'); await load(); });
+    });
     return h('section', { class: 'panel own-draft', 'aria-label': `Suggested tool: ${t.title}` },
       h('div', { class: 'own-draft-kicker' }, icon('hand', 16), h('span', { text: 'Atlas suggested a tool' })),
       h('h2', { class: 'own-title', text: t.title }),
@@ -222,9 +231,11 @@ function tryTool(t) {
 // ---------------- the form: make one, or change one ----------------
 
 function startEdit(t) {
+  if (form && !form.id) { if (els.form.firstChild) keep(); aside = form; }
   form = { ...blank(), ...t, args: (t.args || []).join('\n'), params: (t.params || []).map(p => ({ ...p })), secret: '', dropSecret: false, nameTouched: true };
   formError = ''; making = true;
   renderList(); renderForm();
+  keep(); editFrom = JSON.stringify(body());
   els.form.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   els.form.querySelector('#own-title')?.focus({ preventScroll: true });
 }
@@ -285,7 +296,7 @@ const conn = () => { if (live.connected) return true; toast('Atlas is not answer
 function renderForm() {
   els.form.hidden = !making;
   if (!making) { swap(els.form); return; }
-  if (!form) form = blank();
+  if (!form) { form = aside ?? blank(); aside = null; }
   const f = form;
   const editing = !!f.id;
   const detailed = window.atlasLook.view() === 'detailed';
@@ -306,12 +317,12 @@ function renderForm() {
   }));
 
   const params = h('div', { class: 'own-params' }, f.params.map((p, i) => h('div', { class: 'own-param' },
-    h('div', { class: 'field' }, h('label', { for: `own-p-name-${i}`, text: 'Short name' }), h('input', { id: `own-p-name-${i}`, class: 'own-param-name', type: 'text', value: p.name, maxlength: 30, placeholder: 'town', spellcheck: 'false' })),
-    h('div', { class: 'field grow' }, h('label', { for: `own-p-desc-${i}`, text: 'What it is' }), h('input', { id: `own-p-desc-${i}`, class: 'own-param-desc', type: 'text', value: p.description || '', maxlength: 300, placeholder: 'The name of the town' })),
+    h('div', { class: 'field' }, h('label', { for: `own-p-name-${i}`, text: 'Short name' }), h('input', { id: `own-p-name-${i}`, 'data-key': `own-p-name-${i}`, class: 'own-param-name', type: 'text', value: p.name, maxlength: 30, placeholder: 'town', spellcheck: 'false' })),
+    h('div', { class: 'field grow' }, h('label', { for: `own-p-desc-${i}`, text: 'What it is' }), h('input', { id: `own-p-desc-${i}`, 'data-key': `own-p-desc-${i}`, class: 'own-param-desc', type: 'text', value: p.description || '', maxlength: 300, placeholder: 'The name of the town' })),
     h('div', { class: 'field' }, h('label', { for: `own-p-type-${i}`, text: 'Kind' }), h('select', { id: `own-p-type-${i}`, class: 'own-param-type' }, TYPES.map(([v, w]) => h('option', { value: v, selected: (p.type || 'text') === v, text: w })))),
     h('label', { class: 'check-line own-param-need' }, h('input', { type: 'checkbox', class: 'own-param-req', checked: !!p.required }), h('span', { text: 'Always needed' })),
-    h('button', { type: 'button', class: 'btn small quiet-danger', onclick: () => { keep(); form.params.splice(i, 1); renderForm(); } }, icon('remove', 15), h('span', { text: 'Take out' })))));
-  const addParam = h('button', { type: 'button', class: 'btn small', 'data-key': 'own-add-param', disabled: f.params.length >= 12, onclick: () => { keep(); form.params.push({ name: '', description: '', type: 'text', required: false }); renderForm(); } }, icon('plus', 15), h('span', { text: 'Add a detail' }));
+    h('button', { type: 'button', class: 'btn small quiet-danger', onclick: () => { keep(); form.params.splice(i, 1); renderForm(); els.form.querySelector('[data-key="own-add-param"]').focus({ preventScroll: true }); } }, icon('remove', 15), h('span', { text: 'Take out' })))));
+  const addParam = h('button', { type: 'button', class: 'btn small', 'data-key': 'own-add-param', disabled: f.params.length >= 12, onclick: () => { keep(); form.params.push({ name: '', description: '', type: 'text', required: false }); renderForm(); els.form.querySelector(`#own-p-name-${form.params.length - 1}`).focus(); } }, icon('plus', 15), h('span', { text: 'Add a detail' }));
 
   let kindFields;
   if (f.kind === 'instructions') {

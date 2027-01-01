@@ -5,6 +5,7 @@ import { linkButton } from './link.js';
 import { verdictWords } from './safety.js';
 import { renderPanel as renderHeat } from './heat.js';
 import { keepLoaded } from './together.js';
+import { steady } from './steady.js';
 
 const POSITIONS = {
   open: { label: 'Open', tone: 'go', text: 'Atlas is working normally.' },
@@ -24,6 +25,8 @@ let root, live;
 let lastReport = null;     // the report from our own Pause or Stop press
 let busy = false;
 let shownState = null;     // the switch position last drawn, so a change can be marked once
+let drawnSwitch = '';      // what the switch says now: it is drawn again only when that changes
+let inUse = () => false;   // whether the person is pressing in a part, or has marked text in it
 const gpuEls = {};
 
 /** The three ways to begin: what one comes to Atlas for, one press away. */
@@ -57,6 +60,7 @@ export function init(el, l) {
         h('div', { id: 'dash-gpu', class: 'panel gpu' }, gpuEls.head, gpuEls.note, gpuEls.bar, gpuEls.words, gpuEls.legend, gpuEls.approx, gpuEls.loaded),
         h('div', { id: 'dash-heat', class: 'panel' }),
         h('div', { id: 'dash-events', class: 'panel log detail-only' }))));
+  inUse = steady(root, () => { if (!root.hidden && live.connected) render(live.state); });
   live.on('safety', renderSafety);
   renderSafety(live.safety);
   live.on('state', render);
@@ -70,11 +74,12 @@ function render(st) {
   if (root.hidden && !st) return;
   renderSwitch(st);
   renderPool(st);
-  renderGpu(st);
-  if (st) renderHeat(root.querySelector('#dash-heat'), st.heat);
-  renderWorking(st);
-  renderWaiting(st);
-  renderEvents(st);
+  const at = id => root.querySelector(id);
+  if (!inUse(at('#dash-gpu'))) renderGpu(st);
+  if (st && !inUse(at('#dash-heat'))) renderHeat(at('#dash-heat'), st.heat);
+  if (!inUse(at('#dash-working'))) renderWorking(st);
+  if (!inUse(at('#dash-waiting'))) renderWaiting(st);
+  if (!inUse(at('#dash-events'))) renderEvents(st);
 }
 
 // ---------------- owner switch ----------------
@@ -124,14 +129,18 @@ function renderSwitch(st) {
   el.dataset.tone = stale ? '' : pos.tone;
   el.classList.toggle('changed', changed);
   el.classList.toggle('stale', stale);
+  const report = rep && state !== 'open' && !stale ? reportText(rep, st) : '', hot = state === 'paused' && !!st?.heat?.tripped;
+  const now = JSON.stringify([state, stale, report, rep?.at, hot]);
+  if (now === drawnSwitch || (!changed && inUse(el))) return;
+  drawnSwitch = now;
   swap(el,
     h('div', { class: 'switch-read' },
       h('span', { class: 'switch-sign', 'aria-hidden': 'true' }, icon(stale ? 'off' : POSITIONS[state] ? state : 'open', 20)),
       h('div', { class: 'switch-words' },
         h('h2', { class: 'eyebrow', text: stale ? 'Last known' : 'Owner switch' }),
         h('div', { class: 'switch-now', 'aria-live': 'polite' }, h('span', { text: pos.label })),
-        h('p', { class: 'switch-text', text: stale ? 'Atlas is not answering, so this may be out of date.' : state === 'paused' && st?.heat?.tripped ? 'Atlas paused itself because this PC got too hot. Running work kept its place. Press Open when it has cooled down.' : pos.text }),
-        rep && state !== 'open' && !stale ? h('p', { class: 'report' }, reportText(rep, st), ' ', h('span', { class: 'report-at', text: `(at ${clock(rep.at)})` })) : null)),
+        h('p', { class: 'switch-text', text: stale ? 'Atlas is not answering, so this may be out of date.' : hot ? 'Atlas paused itself because this PC got too hot. Running work kept its place. Press Open when it has cooled down.' : pos.text }),
+        report ? h('p', { class: 'report' }, report, ' ', h('span', { class: 'report-at', text: `(at ${clock(rep.at)})` })) : null)),
     h('div', { class: 'switch-keys', role: 'group', 'aria-label': 'Owner switch' },
       BUTTONS.map(b => {
         const on = b.state === state;

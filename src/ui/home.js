@@ -5,7 +5,7 @@ import { need } from './page-settings.js';
 import { locale } from './words.js';
 import { icon, mark } from './icons.js';
 import { follow, keepNodes } from './follow.js';
-import { downloadText } from './answer-tools.js';
+import { copyText, downloadText } from './answer-tools.js';
 import { drawn } from './ask-pictures.js';
 import { place, sync as showQuestion, toolLine, toolNow } from './approvals.js';
 import { readButton, talkBox } from './home-voice.js';
@@ -56,6 +56,13 @@ const money = n => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigi
 const away = (url, text, cls) => h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', class: cls || null }, text);
 const say = (text, voice = false) => api('/api/home/say', { method: 'POST', body: { text, ...(voice ? { voice } : {}) } });
 const isText = b => b.caps?.text;
+
+/** Draws a screen whose boxes are kept and only put in place again. The one being typed in keeps the keyboard, and its place in the words. */
+export function steady(drawIt) {
+  const at = document.activeElement;
+  drawIt();
+  if (at !== document.activeElement && at?.isConnected && at !== document.body) at.focus({ preventScroll: true });
+}
 
 /** Setup that folds itself away once it is done, and is opened by itself while something is missing, until the person opens or folds it. */
 export function setupFold(id, title, cls = '') {
@@ -201,11 +208,12 @@ function givenOf(g) {
   return img;
 }
 
+const copyButton = t => h('button', { type: 'button', class: 'voice-read', 'data-key': 'home-copy-' + t.id, title: 'Copy answer', 'aria-label': 'Copy answer', onclick: () => copyText(t.text, 'Answer copied') }, icon('file', 15));
 function bubble(t) {
   let el = bubbles.get(t.id);
   if (!el) {
     el = h('div', { class: `msg ${t.from === 'you' ? 'user' : 'brain'}` },
-      h('div', { class: 'who' }, t.from === 'you' ? 'You' : 'Atlas', h('span', { class: 'home-at', text: new Date(t.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) }), t.from === 'atlas' && t.text ? readButton(t) : null),
+      h('div', { class: 'who' }, t.from === 'you' ? 'You' : 'Atlas', h('span', { class: 'home-at', text: new Date(t.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) }), t.from === 'atlas' && t.text ? [readButton(t), copyButton(t)] : null),
       t.given ? h('div', { class: 'home-given' }, t.given.map(givenOf)) : null,
       t.picture ? h('img', { class: 'home-pic', src: t.picture, alt: t.text || 'A picture Atlas made' }) : null,
       t.file ? h('div', { class: 'text' }, h('button', { type: 'button', class: 'btn small', 'data-key': 'home-file-' + t.id, onclick: () => downloadText(t.file.name, t.file.text) }, icon('download', 16), h('span', { text: t.file.name }))) : null,
@@ -507,7 +515,8 @@ export const games = {
       h('div', { class: 'page-head' }, h('h1', { text: 'Games' }),
         h('p', { class: 'lead', text: 'Games and polls, here or in a chat room with everyone in it. The points are shared.' })),
       h('div', { class: 'grid home-grid' }, g.play, h('div', { class: 'stack' }, g.poll, g.scores)));
-    screen(el, drawGames);
+    g.topic.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); g.play.querySelector('[data-key="hg-go"]')?.click(); } });
+    screen(el, () => steady(drawGames));
   },
   show() { load(); },
 };

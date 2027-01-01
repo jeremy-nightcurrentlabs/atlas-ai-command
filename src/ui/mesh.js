@@ -278,6 +278,7 @@ function renderPrefs() {
 function renderTrial() {
   const input = h('textarea', { id: 'mesh-try', rows: 2, 'data-key': 'mesh-try', value: trial.text, maxlength: 4000, placeholder: 'For example: write a small web page for my bakery' });
   input.addEventListener('input', () => { trial.text = input.value; });
+  input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); input.form.requestSubmit(); } });
   const form = h('form', { onsubmit: async e => {
     e.preventDefault();
     if (!trial.text.trim() || trial.busy) return;

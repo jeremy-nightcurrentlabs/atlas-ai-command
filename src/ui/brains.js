@@ -24,6 +24,7 @@ export function init(el, l) {
   els.open = h('button', { type: 'button', class: 'btn primary small brains-add', 'data-key': 'brain-add-open', 'aria-expanded': 'false', 'aria-controls': 'brain-add', onclick: () => showAdd(els.add.hidden) }, icon('plus', 15), h('span', { text: 'Add a brain' }));
   els.list = h('div', { id: 'brain-list' });
   els.add = h('div', { id: 'brain-add', class: 'panel', hidden: true });
+  els.add.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && !(e.target.matches('input[type="search"], input[type="password"]') && e.target.value)) { e.preventDefault(); showAdd(false); els.open.focus({ preventScroll: true }); } });
   els.engines = h('div', { id: 'brain-engines' });
   els.settings = h('div', { id: 'brain-settings' });
   els.adapters = h('div', { id: 'brain-adapters', class: 'panel adapters' });
@@ -235,7 +236,7 @@ const MODES = [
 ];
 
 async function discover(mode, url) {
-  foundError[mode] = ''; foundStatus[mode] = 0; found[mode] = 'loading'; renderAdd();
+  foundError[mode] = ''; foundStatus[mode] = 0; found[mode] = 'loading'; delete keep[mode + '-pick']; renderAdd();
   try {
     if (mode === 'store') found.store = await api('/api/discover/ollama-store');
     if (mode === 'ollama') found.ollama = await api('/api/discover/ollama?url=' + encodeURIComponent(url));
@@ -257,7 +258,7 @@ async function addBrain(btn, name, kind, config) {
 async function run(btn, fn) {
   addRefused = '';
   if (btn) btn.disabled = true;
-  try { await fn(); showAdd(false); } catch (e) { if (e.status === 403) { addRefused = e.message; } else if (!e.cancelled) toast(e.message, true); else toast(e.message); }
+  try { await fn(); keep = {}; showAdd(false); } catch (e) { if (e.status === 403) { addRefused = e.message; } else if (!e.cancelled) toast(e.message, true); else toast(e.message); }
   if (btn && btn.isConnected) btn.disabled = false;
   if (addRefused) renderAdd();
 }
@@ -280,7 +281,9 @@ function pickList(mode, items, toOption) {
   }
   if (!items) return null;
   if (!items.length) return h('p', { class: 'empty', text: 'No models found there.' });
-  const sel = h('select', { size: Math.min(6, Math.max(2, items.length)) }, items.map((it, i) => h('option', { value: String(i), ...toOption(it), selected: i === 0 })));
+  const now = items[keep[mode + '-pick']] ? Number(keep[mode + '-pick']) : 0;
+  const sel = h('select', { size: Math.min(6, Math.max(2, items.length)) }, items.map((it, i) => h('option', { value: String(i), ...toOption(it), selected: i === now })));
+  sel.addEventListener('change', () => { keep[sel.id] = sel.value; });
   return sel;
 }
 
@@ -299,9 +302,12 @@ function renderAdd() {
       h('div', { class: 'add-form' }, h('p', { class: 'add-about', text: MODES.find(m => m.key === addMode).sub }), formFor(addMode), refused ? refusal(refused, { then: renderAdd }) : null)));
 }
 
+/** A path as it was typed or pasted. Windows puts quotes round one that is copied with "Copy as path". */
+const pathOf = el => el.value.trim().replace(/^"(.*)"$/, '$1').trim();
+
 function remember(form) {
   for (const el of form.querySelectorAll('input[type="text"], input[type="url"]')) {
-    if (el.id && keep[el.id] !== undefined && el.id.endsWith('-name') === false) el.value = keep[el.id];
+    if (el.id && (el.id.endsWith('-name') ? keep[el.id] : keep[el.id] !== undefined)) el.value = keep[el.id];
     el.addEventListener('input', () => { if (el.id) keep[el.id] = el.value; });
   }
   return form;
@@ -317,9 +323,8 @@ function buildForm(mode) {
     const items = Array.isArray(found.store) ? found.store : null;
     const sel = pickList('store', items, it => ({ text: `${it.name}  (${bytes(it.sizeBytes)})` }));
     const idLine = h('span', { class: 'hint' });
-    const pick = it => { name.value = friendlyName(it.name); idLine.textContent = `Its name there is ${it.name}`; };
-    if (items?.length) pick(items[0]);
-    if (sel instanceof HTMLSelectElement) sel.id = 'store-pick', sel.addEventListener('change', () => pick(items[Number(sel.value)]));
+    const pick = it => { if (!keep[name.id]) name.value = friendlyName(it.name); idLine.textContent = `Its name there is ${it.name}`; };
+    if (sel instanceof HTMLSelectElement) pick(items[Number(sel.value)]), sel.id = 'store-pick', sel.addEventListener('change', () => pick(items[Number(sel.value)]));
     return h('form', { onsubmit: e => {
       e.preventDefault();
       const it = items?.[Number(sel?.value)];
@@ -327,7 +332,7 @@ function buildForm(mode) {
       addBrain(addBtn, name.value, 'builtin-text', { modelPath: it.modelPath, ctx: 8192, thinking: false });
     } },
       h('div', { class: 'field' }, h('label', { for: 'store-pick', text: 'Models found on this PC' }), sel || h('span'),
-        h('button', { type: 'button', class: 'btn small', onclick: () => discover('store') }, icon('refresh', 13), h('span', { text: 'Look again' }))),
+        h('button', { type: 'button', class: 'btn small', 'data-key': 'store-again', onclick: () => discover('store') }, icon('refresh', 13), h('span', { text: 'Look again' }))),
       field('store-name', 'Name', name), idLine, h('div', { class: 'row end' }, addBtn));
   }
 
@@ -338,11 +343,12 @@ function buildForm(mode) {
     const sel = pickList(mode, items, it => (isOllama ? { text: `${it.name}${it.sizeBytes ? '  (' + bytes(it.sizeBytes) + ')' : ''}` } : { text: String(it) }));
     const label = it => (isOllama ? it.name : String(it));
     const idLine = h('span', { class: 'hint' });
-    const pick = it => { name.value = friendlyName(label(it)); idLine.textContent = `The server calls it ${label(it)}`; };
-    if (items?.length) pick(items[0]);
-    if (sel instanceof HTMLSelectElement) sel.id = mode + '-pick', sel.addEventListener('change', () => pick(items[Number(sel.value)]));
-    const find = h('button', { type: 'button', class: 'btn nowrap' }, icon('search', 15), h('span', { text: 'Find models' }));
+    const pick = it => { if (!keep[name.id]) name.value = friendlyName(label(it)); idLine.textContent = `The server calls it ${label(it)}`; };
+    if (sel instanceof HTMLSelectElement) pick(items[Number(sel.value)]), sel.id = mode + '-pick', sel.addEventListener('change', () => pick(items[Number(sel.value)]));
+    const find = h('button', { type: 'button', class: 'btn nowrap', 'data-key': `${mode}-find` }, icon('search', 15), h('span', { text: 'Find models' }));
     find.addEventListener('click', () => { found[mode + 'Url'] = url.value.trim(); discover(mode, url.value.trim()); });
+    url.dataset.key = `${mode}-url`;
+    url.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (url.value.trim()) find.click(); } });
     return h('form', { onsubmit: e => {
       e.preventDefault();
       const it = items?.[Number(sel?.value)];
@@ -370,8 +376,8 @@ function buildForm(mode) {
     const path = h('input', { type: 'text', placeholder: 'C:\\Models\\my-model.gguf' });
     return h('form', { onsubmit: e => {
       e.preventDefault();
-      if (!path.value.trim()) { toast('Type where the model file is.', true); return; }
-      addBrain(addBtn, name.value || friendlyName(path.value), 'builtin-text', { modelPath: path.value.trim(), ctx: 8192 });
+      if (!pathOf(path)) { toast('Type where the model file is.', true); return; }
+      addBrain(addBtn, name.value || friendlyName(pathOf(path)), 'builtin-text', { modelPath: pathOf(path), ctx: 8192 });
     } },
       h('div', { class: 'field' }, h('label', { for: 'file-kind', text: 'What kind of model' }), kindSel),
       field('file-path', 'Where the model file is', path, 'The full path to a model file (.gguf, the usual format for downloaded text models), for example C:\\Models\\qwen.gguf'),
@@ -382,9 +388,9 @@ function buildForm(mode) {
   const vae = h('input', { type: 'text', placeholder: 'C:\\Models\\vae.safetensors' });
   return h('form', { onsubmit: e => {
     e.preventDefault();
-    if (!dm.value.trim() || !llm.value.trim() || !vae.value.trim()) { toast('Fill in all three paths.', true); return; }
-    addBrain(addBtn, name.value || friendlyName(dm.value), 'builtin-image',
-      { diffusionModel: dm.value.trim(), llm: llm.value.trim(), vae: vae.value.trim(), steps: 8, cfg: 1 });
+    if (!pathOf(dm) || !pathOf(llm) || !pathOf(vae)) { toast('Fill in all three paths.', true); return; }
+    addBrain(addBtn, name.value || friendlyName(pathOf(dm)), 'builtin-image',
+      { diffusionModel: pathOf(dm), llm: pathOf(llm), vae: pathOf(vae), steps: 8, cfg: 1 });
   } },
     h('div', { class: 'field' }, h('label', { for: 'file-kind', text: 'What kind of model' }), kindSel),
     field('file-dm', 'Picture model file', dm),
@@ -431,7 +437,7 @@ function renderSettings(st) {
     h('form', { class: 'row wrap baseline', onsubmit: e => {
       e.preventDefault();
       const v = Number(input.value);
-      if (!(v >= 0)) { toast('Type a number of minutes.', true); return; }
+      if (!input.value || !(v >= 0)) { toast('Type a number of minutes.', true); return; }
       act(save, async () => {
         const out = await api('/api/settings', { method: 'POST', body: { idleUnloadMs: Math.round(v * 60000) } });
         if (live.state) live.state.settings = out;

@@ -41,7 +41,12 @@ function renderControls() {
 }
 
 async function load() {
-  try { data = await api(`/api/usage?by=${by}&days=${days}`); error = ''; } catch (e) { error = e.message; data = null; }
+  const wanted = `by=${by}&days=${days}`;
+  let got = null, wrong = '';
+  try { got = await api('/api/usage?' + wanted); } catch (e) { wrong = e.message; }
+  // Another choice was pressed meanwhile: its own answer is on the way.
+  if (wanted !== `by=${by}&days=${days}`) return;
+  data = got; error = wrong;
   render();
 }
 

@@ -2,6 +2,7 @@
 import { h, api, act, toast, modal } from './util.js';
 import { need } from './page-settings.js';
 import { icon } from './icons.js';
+import { copyText } from './answer-tools.js';
 
 export const USAGE_PAGE = 'https://chatgpt.com/settings/usage';
 const GROK_INSTALL = 'irm https://x.ai/cli/install.ps1 | iex';
@@ -15,6 +16,8 @@ const mem = { chatgpt: { yes: false, model: '', name: '' }, grok: { yes: false, 
 
 const say = (tone, ico, ...words) => h('div', { class: `note${tone ? ' ' + tone : ''}`, role: 'status' }, icon(ico, 20), h('div', {}, words));
 const line = text => h('p', { class: 'muted small', text });
+/** A command to paste elsewhere, with a button that copies it. */
+const command = (key, text) => h('div', { class: 'row wrap' }, h('code', { text }), h('button', { type: 'button', class: 'btn small', style: { margin: '0' }, 'data-key': key, onclick: () => copyText(text) }, icon('copy', 14), h('span', { text: 'Copy' })));
 const out = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer', text });
 
 async function look(kind, redraw) {
@@ -73,7 +76,7 @@ export function planForm(kind, { live, run, redraw }) {
   if (m.error) return h('div', { class: 'stack' }, h('p', { class: 'note bad', text: m.error }), h('div', {}, again));
   if (!s) return h('div', {}, h('p', { class: 'muted', text: `Looking whether you are signed in with ${w.product}...` }));
   if (s.state === 'missing') return h('div', { class: 'stack' }, say('warn', 'info', h('div', { class: 'strong', text: 'First install Grok Build, xAI\'s own program.' }),
-    line('xAI lets other programs use a Grok subscription through it. In PowerShell on Windows, paste:'), h('p', {}, h('code', { text: GROK_INSTALL })), line('On Linux or macOS, in a terminal:'), h('p', {}, h('code', { text: GROK_INSTALL_UNIX })), line('You need not sign in there. Come back here and press Look again.')), h('div', {}, again));
+    line('xAI lets other programs use a Grok subscription through it. In PowerShell on Windows, paste:'), command('grok-copy-win', GROK_INSTALL), line('On Linux or macOS, in a terminal:'), command('grok-copy-unix', GROK_INSTALL_UNIX), line('You need not sign in there. Come back here and press Look again.')), h('div', {}, again));
   if (s.state === 'unknown') return h('div', { class: 'stack' }, say('warn', 'info', h('div', { text: 'Grok Build did not answer. Type "grok update" in a terminal, then press Look again.' })), h('div', {}, again));
   if (!s.allowed) return h('div', { class: 'stack' }, need('internet', `${w.product} works on the internet, and your safety setting does not allow that yet.`, { then: () => { m.status = null; m.error = ''; look(kind, redraw); redraw(); } }), h('div', {}, again));
   if (s.signingIn || !ready(kind, s)) return signIn(kind, redraw);

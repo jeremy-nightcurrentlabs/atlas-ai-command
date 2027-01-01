@@ -377,6 +377,15 @@ function drawDownloads() {
   for (const slot of box.querySelectorAll('[data-dl]')) {
     const sg = slot._sg; if (!sg) continue;
     const d = downloadFor(sg);
+    // While it runs only the figures change, so that a press on "Cancel the download" is never lost to a new button.
+    const bar = slot.querySelector('.bar');
+    if (!sg.installed && d && BUSY.includes(d.state) && bar && slot._state === d.state) {
+      const p = d.state === 'checking' ? 100 : pct(d);
+      slot.querySelector('.setup-dl-words').textContent = stateWords(d);
+      bar.setAttribute('aria-valuenow', p); bar.setAttribute('aria-label', `${d.name}: ${stateWords(d)}`); bar.firstChild.style.width = p + '%';
+      continue;
+    }
+    slot._state = d?.state;
     if (sg.installed || d?.state === 'done') { swap(slot, tick(sg.installed && !d ? 'This one is already here. It is in your brains.' : 'Ready. It is in your brains.')); continue; }
     if (d && BUSY.includes(d.state)) {
       const p = d.state === 'checking' ? 100 : pct(d);
@@ -449,6 +458,9 @@ async function useBrain(btn, name, config) {
   return ok;
 }
 
+/** Enter in a box does what the button under it does. */
+const onEnter = (input, btn) => input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); btn.click(); } });
+
 const fileName = () => draft.fileName.trim() || friendlyName(draft.filePath.trim().split(/[\\/]/).pop().replace(/\.gguf$/i, ''));
 
 const wrong = () => (draft.error ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: draft.error })) : null);
@@ -464,6 +476,7 @@ function storeBox() {
   const picked = !!store[draft.pick];
   const use = h('button', { type: 'button', class: 'btn', 'data-key': 'brain-store-use', disabled: !picked }, icon('check', 17), h('span', { text: 'Use this one' }));
   use.addEventListener('click', () => { const it = store[draft.pick]; if (it) useBrain(use, draft.storeName, { modelPath: it.modelPath, ctx: 8192, thinking: false }); });
+  onEnter(name, use);
   return h('div', { class: 'setup-waybox' },
     h('h3', { class: 'setup-way-title', id: 'setup-store-title', text: 'Models found on this PC' }),
     h('p', { class: 'setup-more', text: 'Pick one. Atlas runs it itself, and nothing is downloaded or changed.' }),
@@ -491,6 +504,7 @@ function fileBox() {
     if (!draft.filePath.trim()) { draft.error = 'Type where the model file is first.'; renderPage(true); return; }
     useBrain(use, fileName(), { modelPath: draft.filePath.trim(), ctx: 8192 });
   });
+  onEnter(path, use); onEnter(name, use);
   return h('div', { class: 'setup-waybox' },
     h('h3', { class: 'setup-way-title', text: 'A model file on this PC' }),
     h('div', { class: 'field' }, h('label', { for: 'setup-file-path', text: 'Where the model file is' }), path,

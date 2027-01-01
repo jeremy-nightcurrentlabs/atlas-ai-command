@@ -76,6 +76,8 @@ function modelForm(p, { live, run, redraw }) {
   pick.addEventListener('change', () => { if (pick.value) { mem.pick[p.id] = pick.value; tell(); } });
   const find = all.length > MANY ? h('input', { type: 'search', id: 'online-find', value: mem.find, placeholder: 'Part of its name', autocomplete: 'off' }) : null;
   find?.addEventListener('input', () => { mem.find = find.value; fill(); });
+  // Enter while searching goes on to the models found. It must not add the brain.
+  find?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); pick.focus(); } });
   fill();
   const tick = h('input', { type: 'checkbox', id: 'online-yes', 'data-key': 'online-yes', checked: mem.yes });
   const add = h('button', { type: 'submit', class: 'btn primary', disabled: !mem.yes, 'data-key': 'online-add' }, icon('plus', 15), h('span', { text: 'Add this brain' }));

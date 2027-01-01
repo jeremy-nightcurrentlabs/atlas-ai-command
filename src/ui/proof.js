@@ -44,6 +44,10 @@ export function init(el, l) {
   els.fresh = h('button', { type: 'button', class: 'btn proof-new', 'data-key': 'proof-new', onclick: () => go('') }, say('plus', 'Ask for something new'));
   // In a narrow window the list and the work take turns: this is the way back to the list.
   els.back = h('button', { type: 'button', class: 'btn ghost proof-back', 'data-key': 'proof-back', onclick: () => { go('', false); els.list.scrollIntoView({ block: 'start' }); const t = els.list.querySelector('h2'); t.tabIndex = -1; t.focus({ preventScroll: true }); } }, say('left', 'Your proofs'));
+  els.list.addEventListener('keydown', e => {
+    const p = e.key === 'Delete' && home?.proofs.find(x => 'proof-row-' + x.id === e.target.dataset?.key);
+    if (p && (p.state === 'agree' || MOMENT[p.state] === 3)) { e.preventDefault(); removeRow(p); }       // one that is being worked on is stopped first
+  });
   buildAsk();
   els.body = h('div', { class: 'proof-body' }, els.list, h('div', { class: 'proof-front' }, els.steps, els.main));
   root.append(
@@ -359,10 +363,23 @@ function titleRow() {
   const stop = h('button', { type: 'button', class: 'btn small danger-outline', 'data-key': 'proof-stop', onclick: () => press(stop, async () => { const v = await api(url(id, '/stop'), { method: 'POST', pinFor: 'stop this proof' }); took(v); loadHome(); return v; }) }, say('stop', 'Stop'));
   return h('div', { class: 'proof-title' }, h('h2', { text: view.title || 'Untitled' }), busy ? stop : del);
 }
+const sureToDelete = what => confirmBox(`Delete "${what}"?`, ['The work, the exam and the card are deleted from this PC. This cannot be undone.', 'Copies you downloaded or saved stay where they are.'], 'Delete');
 async function remove(id, btn) {
-  const what = view?.title || 'this proof';
-  if (!(await confirmBox(`Delete "${what}"?`, ['The work, the exam and the card are deleted from this PC. This cannot be undone.', 'Copies you downloaded or saved stay where they are.'], 'Delete'))) return;
+  if (!(await sureToDelete(view?.title || 'this proof'))) return;
   await press(btn, async () => { await api(url(id), { method: 'DELETE', pinFor: 'delete this proof' }); toast('Deleted.'); if (open === id) go(''); loadHome(); return true; });
+}
+/** Delete pressed on a row of the list. The keyboard goes on at the row that takes its place. */
+async function removeRow(p) {
+  const at = home.proofs.findIndex(x => x.id === p.id);
+  if (!(await sureToDelete(p.title || 'this proof'))) return;
+  await act(null, async () => {
+    await api(url(p.id), { method: 'DELETE', pinFor: 'delete this proof' });
+    toast('Deleted.');
+    if (open === p.id) go('', false);
+    await loadHome();
+    const rows = els.list.querySelectorAll('.proof-row');
+    (rows[Math.min(at, rows.length - 1)] || els.ask).focus();
+  });
 }
 const asked = () => (view.ask ? remember('proof-asked-' + open, h('details', { class: 'tech proof-asked' }, h('summary', { 'data-key': 'proof-asked', text: 'What you asked for' }), h('p', { class: 'proof-words', text: view.ask }))) : null);
 

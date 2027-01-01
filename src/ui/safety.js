@@ -219,7 +219,7 @@ function renderSelf() {
       r.trouble.map(t => row(t, '', null, 'pause', 'warn')))
       : h('p', { class: 'note' }, icon(r ? 'check' : 'info', 18), h('span', { text: r ? 'Nothing has changed, and nothing is wrong.' : 'It has not looked yet. The first look only writes down how things are.' })),
     h('div', { class: 'row wrap' },
-      button('self-run', selfBusy ? 'Checking...' : 'Check now', 'refresh', async b => { selfBusy = true; await go(b, '/run'); selfBusy = false; renderSelf(); }),
+      button('self-run', selfBusy ? 'Checking...' : 'Check now', 'refresh', async b => { selfBusy = true; b.lastChild.textContent = 'Checking...'; await go(b, '/run'); selfBusy = false; renderSelf(); }),
       r?.changed.length > 1 ? button('self-all', 'All of it was me', 'check', b => go(b, '/fine', { all: true })) : null,
       button('self-on', self.on ? 'Stop checking at night' : 'Check every night', '', b => go(b, '', { on: !self.on }))));
 }
@@ -293,7 +293,7 @@ function pinDialog(title, intro, fields, okLabel, send) {
       if (problem) { say(problem); return; }
       go.disabled = true; done.busy(true);
       try { done(await send.run()); return; } catch (err) { say(err.message); done.busy(false, err.cancelled ? '' : err.message); }
-      go.disabled = false;
+      go.disabled = false; fields[0].input.focus(); fields[0].input.select();
     });
     return form;
   }, { calm: true });

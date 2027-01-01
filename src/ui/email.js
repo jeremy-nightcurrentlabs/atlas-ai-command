@@ -97,7 +97,7 @@ function renderTrusted() {
   const typed = els.trusted.querySelector('input')?.value ?? '', field = h('input', { type: 'email', id: 'em-trust', 'data-key': 'em-trust', placeholder: 'name@example.com', autocomplete: 'off', spellcheck: 'false', value: typed, 'aria-label': 'An address to trust' });
   const add = h('button', { type: 'submit', class: 'btn', 'data-key': 'em-trust-add' }, icon('plus', 15), h('span', { text: 'Trust it' }));
   const form = h('form', { class: 'em-trust' }, field, add);
-  form.addEventListener('submit', async e => { e.preventDefault(); const a = field.value; if (!a.trim()) return; const before = view; await trust(add, a, true); if (view !== before) { const f = els.trusted.querySelector('input'); f.value = ''; f.focus(); } });
+  form.addEventListener('submit', async e => { e.preventDefault(); const a = field.value; if (!a.trim()) { field.focus(); return; } const before = view; await trust(add, a, true); if (view !== before) { const f = els.trusted.querySelector('input'); f.value = ''; f.focus(); } });
   swap(els.trusted,
     h('div', { class: 'panel-head' }, h('h2', { text: 'Trusted addresses' }), h('span', { class: 'panel-meta', text: view.trusted.length ? plural(view.trusted.length, 'address', 'addresses') : '' })),
     h('p', { class: 'question-sub', text: 'Atlas sends email to these addresses and to nobody else, whoever asks. Only you can change this list.' }),

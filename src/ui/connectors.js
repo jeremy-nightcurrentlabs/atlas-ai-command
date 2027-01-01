@@ -1,7 +1,7 @@
 // Connectors: links from Atlas to other services and tools. Nothing is connected until the owner
 // adds it, and adding always shows what will leave this computer first.
 import { h, swap, api, act, toast, confirmBox, modal, pinField, plural } from './util.js';
-import { need, refusal } from './page-settings.js';
+import { need, refusal, findKey } from './page-settings.js';
 import { icon } from './icons.js';
 import { signInPart, signInFlow } from './connector-signin.js';
 import * as apps from './apps.js';
@@ -37,6 +37,7 @@ export function init(el, l) {
         h('p', { class: 'tools-honest' }, icon('info', 16), h('span', { text: HONEST })),
         h('p', { class: 'tools-honest', 'data-key': 'cn-memory-line' }, icon('chip', 16), h('span', { text: MEMORY_LINE })))));
   apps.init(els.apps);
+  findKey(root, els.search);
   live.on('state', st => {
     apps.hear(st, root.hidden);
     if (root.hidden || !st) return;
@@ -295,10 +296,10 @@ const keepOwn = { url: '', name: '', key: '' };
 
 function renderOwn() {
   const off = !view.allowed;
-  const url = h('input', { id: 'own-url', type: 'url', placeholder: 'https://', spellcheck: 'false', autocomplete: 'off', value: keepOwn.url, disabled: off });
-  const name = h('input', { id: 'own-name', type: 'text', maxlength: 60, autocomplete: 'off', value: keepOwn.name, disabled: off });
+  const url = h('input', { id: 'own-url', 'data-key': 'own-url', type: 'url', placeholder: 'https://', spellcheck: 'false', autocomplete: 'off', value: keepOwn.url, disabled: off });
+  const name = h('input', { id: 'own-name', 'data-key': 'own-name', type: 'text', maxlength: 60, autocomplete: 'off', value: keepOwn.name, disabled: off });
   const key = pinField('own-key', 'Key (only if the service needs one)', 'Kept in a private file on this PC and never shown again.');
-  key.input.value = keepOwn.key; key.input.maxLength = 4000; key.input.disabled = off;
+  key.input.value = keepOwn.key; key.input.maxLength = 4000; key.input.disabled = off; key.input.dataset.key = 'own-key';
   const refused = h('div', { class: 'cn-refused' });
   const go = h('button', { type: 'submit', class: 'btn', 'data-key': 'own-go', disabled: off }, icon('plus', 17), h('span', { text: 'Add my own connector' }));
   const form = h('form', { class: 'cn-ownform' },

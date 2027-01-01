@@ -45,8 +45,10 @@ function change(m) {
   modal(done => {
     const text = h('textarea', { id: 'mem-new', rows: 3, maxlength: LONGEST, value: m.text, dir: 'auto' }), err = h('p', { class: 'pin-error', role: 'alert', hidden: true });
     const go = h('button', { type: 'submit', class: 'btn primary' }, h('span', { text: 'Save' }));
+    // One fact is one line, as in the box where it was typed.
+    text.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); text.form.requestSubmit(); } });
     return h('form', { class: 'home-box mem-box', onsubmit: async e => {
-      e.preventDefault(); go.disabled = true; err.hidden = true; done.busy(true);
+      e.preventDefault(); if (go.disabled) return; go.disabled = true; err.hidden = true; done.busy(true);
       try { await send('/' + m.id, { method: 'PATCH', body: { text: text.value } }); done(true); return; }
       catch (x) { if (!x.cancelled) { err.textContent = x.message; err.hidden = false; } done.busy(false, x.cancelled ? '' : x.message); }
       go.disabled = false;

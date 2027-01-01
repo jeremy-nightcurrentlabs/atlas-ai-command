@@ -52,6 +52,7 @@ const st = {
   tabs: [], cur: '',                    // open files and before/after views
   status: null, log: [], branches: [], statusError: '',
   gitFail: '',                          // why the last Send or Get the latest did not work; stays until the next action
+  note: '', connect: '',                // typed in the Changes tab and not used yet: the note for a version, and an address
   addr: { open: false, draft: '', error: '' },   // the form for the address Atlas sends to
   ask: { brainId: '', turns: [], jobId: null },
 };
@@ -247,9 +248,12 @@ function drawMap() {
 }
 
 let typedBefore = '';
+const mayLeave = async () => !st.tabs.some(t => t.dirty) || confirmBox('Leave unsaved changes?', 'Some open files have changes you have not saved. They will be lost.', 'Leave without saving');
 async function openWorkspace(id, force) {
   if (!force && id === st.id) return;
-  if (st.tabs.some(t => t.dirty) && !(await confirmBox('Leave unsaved changes?', 'Some open files have changes you have not saved. They will be lost.', 'Leave without saving'))) { renderPicker(); return; }
+  // Until the person says yes, the open files still belong to the workspace on screen.
+  if (showing && st.tabs.some(t => t.dirty)) st.id = showing;
+  if (!(await mayLeave())) { renderPicker(); return; }
   if (showing !== id) {
     if (showing) talks.set(showing, { turns: st.ask.turns, jobId: st.ask.jobId, stopSince: st.ask.stopSince, typed: els.askForm?.querySelector('textarea')?.value || '', heard: askVoice.heard() });
     const was = talks.get(id); talks.delete(id);
@@ -261,7 +265,7 @@ async function openWorkspace(id, force) {
   window.atlasKeep.set(REMEMBER, id);
   st.tree = new Map(); st.open = new Set(['']); st.sel = null; st.search = null; st.tabs = []; st.cur = '';
   st.status = null; st.log = []; st.branches = []; st.statusError = '';
-  st.gitFail = ''; st.addr = { open: false, draft: '', error: '' };
+  st.gitFail = ''; st.note = ''; st.connect = ''; st.addr = { open: false, draft: '', error: '' };
   tests.reset();
   codemap.info = null; codemap.error = '';
   layout();
@@ -293,6 +297,7 @@ function layout() {
   }
   els.sideTabs = h('div', { class: 'tabs ws-side-tabs', role: 'tablist', 'aria-label': 'Files or changes' });
   els.side = h('div', { class: 'ws-side-body' });
+  els.side.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing && st.search && st.side === 'files') { e.preventDefault(); st.search = null; renderFiles(); els.side.querySelector('#ws-q')?.focus(); } });
   els.tabs = h('div', { class: 'ws-tabs', role: 'tablist', 'aria-label': 'Open files' });
   els.tools = h('div', { class: 'wi-tools' });
   els.bar = h('div', { class: 'ws-bar' });
@@ -435,7 +440,7 @@ async function changeMode(btn) {
 
 async function forget(btn) {
   const w = ws(); if (!w) return;
-  if (!(await confirmBox(`Forget "${w.name}"?`, ['Atlas forgets this workspace. The folder and everything in it stay exactly as they are on your PC.', 'You can add the folder again at any time.'], 'Forget it', false))) return;
+  if (!(await confirmBox(`Forget "${w.name}"?`, ['Atlas forgets this workspace. The folder and everything in it stay exactly as they are on your PC.', 'You can add the folder again at any time.'], 'Forget it', false)) || !(await mayLeave())) return;
   await act(btn, async () => { await api(base(), { method: 'DELETE' }); st.tabs = []; toast(`Atlas has forgotten "${w.name}". The folder was not touched.`); st.id = ''; loaded = false; await loadList(); });
 }
 
@@ -529,13 +534,14 @@ async function addFolder(btn) {
   });
 }
 
+let cloning = { url: '', into: '' };      // kept when it did not work, so nothing has to be typed again
 async function cloneProject(btn) {
   const off = st.git && st.git.remoteAllowed === false;
   if (st.git && !st.git.installed) { await modal(done => [h('h2', { id: 'dialog-title', text: 'Git is needed for this' }), h('p', { text: st.git.message }), h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn primary', onclick: () => done(true), text: 'OK' }))], { calm: true }); return; }
-  let into = '';
+  let { into } = cloning;
   const out = await modal(done => {
-    const url = h('input', { id: 'clone-url', type: 'url', placeholder: 'https://github.com/name/project', autocomplete: 'off', spellcheck: 'false' });
-    const where = h('span', { class: 'ws-into', text: 'No folder chosen yet' });
+    const url = h('input', { id: 'clone-url', type: 'url', placeholder: 'https://github.com/name/project', value: cloning.url, autocomplete: 'off', spellcheck: 'false' });
+    const where = h('span', { class: 'ws-into', title: into || null, text: into ? `Inside "${nameOf(into)}"` : 'No folder chosen yet' });
     const error = h('p', { class: 'pin-error', role: 'alert', hidden: true });
     const submit = h('button', { type: 'submit', class: 'btn primary', disabled: off }, label('download', 'Get the project'));
     const form = h('form', {},
@@ -552,15 +558,17 @@ async function cloneProject(btn) {
     form.addEventListener('submit', e => {
       e.preventDefault();
       const problem = !url.value.trim() ? 'Paste the address of the project first.' : !into ? 'Choose the folder to put it in.' : '';
-      if (problem) { error.textContent = problem; error.hidden = false; return; }
+      if (problem) { error.textContent = problem; error.hidden = false; (url.value.trim() ? form.querySelector('[data-key="clone-where"]') : url).focus(); return; }
       done({ url: url.value.trim(), into });
     });
     return form;
   }, { calm: true });
   if (!out) return;
+  cloning = out;
   toast('Getting the project. This can take a minute...');
   await act(btn, async () => {
     const w = await api('/api/workspaces/clone', { method: 'POST', body: { url: out.url, into: out.into } });
+    cloning = { url: '', into: '' };
     toast(`"${w.name}" is ready.`);
     st.id = w.id; loaded = false; await loadList();
   });
@@ -695,7 +703,7 @@ async function openNotes(btn) {
   if (tab?.mode === 'edit') tab.editor?.focus({ preventScroll: true });
 }
 
-function askName(title, intro, start, okLabel) {
+function askName(title, intro, start, okLabel, slashes = false) {
   return modal(done => {
     const input = h('input', { id: 'ws-name', type: 'text', value: start || '', autocomplete: 'off', spellcheck: 'false', maxlength: 200 });
     const error = h('p', { class: 'pin-error', role: 'alert', hidden: true });
@@ -706,7 +714,7 @@ function askName(title, intro, start, okLabel) {
       e.preventDefault();
       const v = input.value.trim();
       if (!v) { error.textContent = 'Type a name first.'; error.hidden = false; return; }
-      if (/[\\/]/.test(v)) { error.textContent = 'A name cannot have a slash in it.'; error.hidden = false; return; }
+      if (!slashes && /[\\/]/.test(v)) { error.textContent = 'A name cannot have a slash in it.'; error.hidden = false; return; }
       done(v);
     });
     queueMicrotask(() => { input.focus(); const dot = input.value.lastIndexOf('.'); input.setSelectionRange(0, dot > 0 ? dot : input.value.length); });
@@ -787,11 +795,11 @@ async function keptVersions() {
 async function runSearch(text) {
   const qy = text.trim();
   if (!qy) { st.search = null; renderFiles(); return; }
-  st.search = { q: qy, busy: true };
+  const mine = st.search = { q: qy, busy: true };
   renderFiles();
-  try { st.search.res = await api(`${base()}/search?q=${q(qy)}`); } catch (e) { st.search.error = e.message; }
-  st.search.busy = false;
-  if (st.side === 'files') renderFiles();
+  try { mine.res = await api(`${base()}/search?q=${q(qy)}`); } catch (e) { mine.error = e.message; }
+  mine.busy = false;
+  if (st.search === mine && st.side === 'files') renderFiles();      // not when the person went back or searched for something else
 }
 
 function searchResults() {
@@ -874,12 +882,21 @@ function renderTabs() {
   if (!els.tabs) return;
   renderTools();
   swap(els.tabs, st.tabs.map(t => h('button', { type: 'button', role: 'tab', class: `ws-tab${t.key === st.cur ? ' on' : ''}`, 'aria-selected': t.key === st.cur ? 'true' : 'false', 'data-key': 'tab:' + t.key,
-    onclick: () => { st.cur = t.key; renderTabs(); renderViewer(); if (st.side === 'files' && !st.search) renderFiles(); } },
+    onclick: () => { st.cur = t.key; renderTabs(); renderViewer(); if (st.side === 'files' && !st.search) renderFiles(); },
+    // The middle button closes a tab, and so does Delete on it. The first would otherwise begin to scroll.
+    onmousedown: e => { if (e.button === 1) e.preventDefault(); }, onauxclick: e => { if (e.button === 1) { e.preventDefault(); closeTab(t); } },
+    onkeydown: e => { if (e.key === 'Delete' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) { e.preventDefault(); closeTab(t).then(() => { if (document.activeElement === document.body) els.tabs.querySelector('.on')?.focus(); }); } } },
     icon(t.type === 'file' ? (t.info.kind === 'image' ? 'picture' : 'file') : t.type === 'tests' ? 'check' : 'history', 15),
     h('span', { text: t.title }),
     t.dirty ? [h('span', { class: 'ws-dot', 'aria-hidden': 'true' }), h('span', { class: 'sr-only', text: ' (not saved)' })] : null)));
   els.tabs.hidden = !st.tabs.length;
+  // With many tabs, the one that was just opened may stand outside the strip.
+  if (tabSeen === st.cur) return;
+  tabSeen = st.cur;
+  const on = els.tabs.querySelector('.on')?.getBoundingClientRect(), strip = els.tabs.getBoundingClientRect();
+  if (on && on.left < strip.left) els.tabs.scrollLeft -= strip.left - on.left; else if (on && on.right > strip.right) els.tabs.scrollLeft += on.right - strip.right;
 }
+let tabSeen = '';
 
 function markDirty(tab) {
   const dirty = tab.editor ? tab.editor.value() !== tab.saved : false;
@@ -891,7 +908,15 @@ function markDirty(tab) {
 }
 
 /** The middle pane, and the note under "Ask Atlas" that follows the open file. */
-function renderViewer() { drawViewer(); renderAskForm(); }
+function renderViewer() {
+  // A preview or a comparison is made anew each time: the place in it stays, also when another tab was looked at.
+  const page = () => els.view?.querySelector('.ws-preview, .df-wrap, .wi-tests'), was = page();
+  if (was && shown) shown.scrolled = was.scrollTop;
+  drawViewer(); shown = curTab();
+  const now = page(); if (now && shown?.scrolled) now.scrollTop = shown.scrolled;
+  renderAskForm();
+}
+let shown = null;
 
 function drawViewer() {
   if (!els.view) return;
@@ -948,7 +973,7 @@ function drawViewer() {
     info.sensitive ? h('span', { class: 'ws-private', text: 'private' }) : null,
     unsaved, h('span', { class: 'grow' }), modes,
     editing ? h('button', { type: 'button', class: 'btn small', 'data-key': 'ws-outline', title: 'The functions and other names in this file (Ctrl+Shift+O)', onclick: () => showOutline() }, label('trend', 'Outline', 15)) : null,
-    editing ? h('button', { type: 'button', class: 'btn small', 'data-key': 'ws-find', 'aria-pressed': tab.finding ? 'true' : 'false', onclick: () => { tab.finding = !tab.finding; renderViewer(); } }, label('search', 'Find', 15)) : null,
+    editing ? h('button', { type: 'button', class: 'btn small', 'data-key': 'ws-find', 'aria-pressed': tab.finding ? 'true' : 'false', onclick: () => { if (tab.finding) { tab.finding = false; renderViewer(); } else openFind(tab); } }, label('search', 'Find', 15)) : null,
     write ? h('button', { type: 'button', class: 'btn small primary', 'data-key': 'ws-save', title: 'Save (Ctrl+S)', disabled: !tab.dirty, onclick: e => saveTab(tab, e.currentTarget) }, label('save', 'Save', 15)) : null,
     close);
 
@@ -968,7 +993,7 @@ function drawViewer() {
 
   if (!tab.editor) {
     tab.editor = makeEditor({ text: tab.draft ?? tab.saved, language: info.language, readOnly: !write, label: `The text of ${info.name}`,
-      onChange: () => { markDirty(tab); sayNotes(); }, onSave: () => saveTab(tab), onFind: () => { tab.finding = true; renderViewer(); },
+      onChange: () => { markDirty(tab); sayNotes(); }, onSave: () => saveTab(tab), onFind: () => openFind(tab),
       onName: (name, line) => goToName(name, tab.path, line), choices: c => choices(tab, c),
       onCursor: (line, col) => { const p = els.view.querySelector('.ws-linecol'); if (p) p.textContent = `Line ${line}, column ${col}`; } });
   }
@@ -979,14 +1004,21 @@ function drawViewer() {
       h('span', { class: 'ws-pos detail-only', text: languageWord(info.language) }),
       h('span', { class: 'ws-pos ws-linecol detail-only', text: '' })));
   tab.editor.place();
-  if (tab.finding) els.view.querySelector('#ws-find-q')?.focus();
 }
 
 function keepDraft(tab) { if (tab.editor) tab.draft = tab.editor.value(); }
 
+/** Opens the line to find something in, with the words that are chosen in the text already in it. */
+function openFind(tab) {
+  const words = tab.editor.chosen().text;
+  if (words.trim() && !words.includes('\n')) tab.findText = words;
+  tab.finding = true; renderViewer();
+  els.view.querySelector('#ws-find-q')?.select();
+}
+
 function findBar(tab) {
   const count = h('span', { class: 'ws-find-count', role: 'status' });
-  const input = h('input', { id: 'ws-find-q', type: 'text', placeholder: 'Find in this file', value: tab.findText || '', autocomplete: 'off', spellcheck: 'false' });
+  const input = h('input', { id: 'ws-find-q', type: 'text', 'data-key': 'ws-find-q', placeholder: 'Find in this file', value: tab.findText || '', autocomplete: 'off', spellcheck: 'false' });
   const go = step => {
     tab.findText = input.value;
     const r = tab.editor.find(input.value, step);
@@ -998,16 +1030,25 @@ function findBar(tab) {
     h('button', { type: 'button', class: 'btn small', onclick: () => go(-1) }, label('up', 'Before', 15)),
     count,
     h('button', { type: 'button', class: 'btn small ghost', onclick: () => { tab.finding = false; renderViewer(); tab.editor.focus(); } }, 'Done'));
+  input.addEventListener('input', () => go(0));
+  input.addEventListener('keydown', e => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); go(-1); } });
   input.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); tab.finding = false; renderViewer(); tab.editor.focus(); } });
   return form;
 }
 
+/** Ctrl+S pressed twice saves once: the second waits for the first, and has nothing to do unless more was typed. */
 async function saveTab(tab, btn) {
+  if (tab.saving) { await tab.saving; if (tab.saveFailed) return; }
+  tab.saving = saveNow(tab, btn);
+  try { await tab.saving; } finally { tab.saving = null; }
+}
+async function saveNow(tab, btn) {
   if (!tab.editor || !canWrite()) return;
   const text = tab.editor.value();
   if (text === tab.saved) return;
   const out = h => (tab.info.lineEnding === 'crlf' ? h.replace(/\n/g, '\r\n') : h);
   if (btn) btn.disabled = true;
+  tab.saveFailed = false;
   try {
     const r = await api(`${base()}/file`, { method: 'POST', body: { path: tab.path, text: out(text), expectChangedAt: tab.changedAt }, pinFor: `save the file ${tab.title}` });
     tab.saved = text; tab.changedAt = r.changedAt; tab.draft = undefined;
@@ -1015,6 +1056,7 @@ async function saveTab(tab, btn) {
     toast(`Saved ${tab.title}.${r.kept ? ' The earlier version is kept.' : ''}`);
     loadGit().then(() => renderSide());
   } catch (e) {
+    tab.saveFailed = true;
     if (e.status === 409) await changedOnDisk(tab, text, out);
     else toast(e.cancelled ? `${tab.title} was not saved, because the PIN was not entered. Your changes are still here.` : e.message, true);
   }
@@ -1074,6 +1116,8 @@ async function gitDo(btn, body, done) {
       return false;
     }
     if (st.status.repo) [st.log, st.branches] = await Promise.all([api(`${base()}/git/log`).catch(() => []), api(`${base()}/git/branches`).catch(() => [])]);
+    if (body.action === 'save') st.note = '';
+    if (body.action === 'connect') st.connect = '';
     if (done) toast(done);
     st.tree = new Map([['', st.tree.get('')]]); await loadFolder(''); for (const p of st.open) if (p) await loadFolder(p);
     for (const t of [...st.tabs]) { if (t.type === 'diff') { st.tabs.splice(st.tabs.indexOf(t), 1); if (st.cur === t.key) st.cur = st.tabs[0]?.key || ''; } else if (t.type === 'file' && !t.dirty && t.info.kind === 'text') await reloadTab(t); }
@@ -1104,7 +1148,10 @@ function renderChanges() {
       icon('file', 15), h('span', { class: 'ws-name', text: f.path }), h('span', { class: `ws-state ${fileState(f).split(' ')[0].toLowerCase()}`, text: fileState(f) })));
 
   // ---- Simple: plain words ----
-  const noteS = h('textarea', { rows: 2, id: 'ws-note-s', placeholder: 'A short note, for example: added the summer picnic' });
+  // What is typed stays when the list is drawn again, and Ctrl+Enter presses the button under it.
+  const typing = key => ({ value: st.note, 'data-key': key, oninput: e => { st.note = e.target.value; for (const n of els.side.querySelectorAll('#ws-note-s, #ws-note-d')) if (n !== e.target) n.value = st.note; },
+    onkeydown: e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); els.side.querySelector(`[data-key="${key.replace('note', 'save')}"]`)?.click(); } } });
+  const noteS = h('textarea', { ...typing('git-note-s'), rows: 2, id: 'ws-note-s', placeholder: 'A short note, for example: added the summer picnic' });
   const simple = h('div', { class: 'simple-only ws-ch' },
     h('h3', { class: 'ws-h', text: files.length ? `Your changes (${files.length})` : 'Your changes' }),
     files.length ? h('ul', { class: 'ws-ch-list' }, files.map(f => fileRow(f, f.unstaged === '.' ))) : h('p', { class: 'empty', text: 'Nothing has changed since the last saved version.' }),
@@ -1117,15 +1164,15 @@ function renderChanges() {
 
   // ---- Detailed: git's own words ----
   const stagedFiles = files.filter(f => f.staged !== '.' && f.unstaged !== '?'), unstaged = files.filter(f => f.unstaged !== '.');
-  const noteD = h('textarea', { rows: 2, id: 'ws-note-d', placeholder: 'Commit message' });
-  const branchSel = h('select', { 'aria-label': 'Branch', 'data-key': 'git-branch', disabled: !write, onchange: e => gitDo(null, { action: 'switch', name: e.target.value }, `Switched to ${e.target.value}.`) },
+  const noteD = h('textarea', { ...typing('git-note-d'), rows: 2, id: 'ws-note-d', placeholder: 'Commit message' });
+  const branchSel = h('select', { 'aria-label': 'Branch', 'data-key': 'git-branch', disabled: !write, onchange: async e => { const sel = e.target; if (!(await gitDo(null, { action: 'switch', name: sel.value }, `Switched to ${sel.value}.`)) && sel.isConnected) renderChanges(); } },
     (st.branches.length ? st.branches : [{ name: s2.branch, current: true }]).map(b => h('option', { value: b.name, selected: b.current, text: b.name })));
-  const stageBtn = (f, staged) => (write ? h('button', { type: 'button', class: 'btn small ws-stage', onclick: e => gitDo(e.currentTarget, { action: staged ? 'unstage' : 'stage', files: [f.path] }) }, staged ? 'Unstage' : 'Stage') : null);
+  const stageBtn = (f, staged) => (write ? h('button', { type: 'button', class: 'btn small ws-stage', 'data-key': `stage:${staged ? 's' : 'u'}:${f.path}`, onclick: e => gitDo(e.currentTarget, { action: staged ? 'unstage' : 'stage', files: [f.path] }) }, staged ? 'Unstage' : 'Stage') : null);
   const group = (title, list, staged) => [h('h3', { class: 'ws-h', text: `${title} (${list.length})` }),
     list.length ? h('ul', { class: 'ws-ch-list' }, list.map(f => { const li = fileRow(f, staged); li.classList.add('with-btn'); li.append(stageBtn(f, staged) || ''); return li; })) : h('p', { class: 'empty', text: 'None.' })];
   const detailed = h('div', { class: 'detail-only ws-ch' },
     h('div', { class: 'ws-branch' }, icon('branch', 17), h('span', { class: 'ws-label', text: 'Branch' }), branchSel,
-      write ? h('button', { type: 'button', class: 'btn small', 'data-key': 'git-newbranch', onclick: async e => { const btn = e.currentTarget; const n = await askName('New branch', 'A branch is a separate line of versions. Letters, numbers, dashes, dots and slashes.', '', 'Make the branch'); if (n) gitDo(btn, { action: 'branch', name: n }, `Now on the new branch ${n}.`); } }, label('plus', 'New branch', 15)) : null),
+      write ? h('button', { type: 'button', class: 'btn small', 'data-key': 'git-newbranch', onclick: async e => { const btn = e.currentTarget; const n = await askName('New branch', 'A branch is a separate line of versions. Letters, numbers, dashes, dots and slashes.', '', 'Make the branch', true); if (n) gitDo(btn, { action: 'branch', name: n }, `Now on the new branch ${n}.`); } }, label('plus', 'New branch', 15)) : null),
     group('Staged', stagedFiles, true),
     group('Not staged', unstaged, false),
     write ? [unstaged.length ? h('button', { type: 'button', class: 'btn small', 'data-key': 'git-stage-all', onclick: e => gitDo(e.currentTarget, { action: 'stage-all' }) }, 'Stage all') : null,
@@ -1149,9 +1196,10 @@ function githubPart(s2, off, write, simple) {
   // Where reduced-rights commands have run, Send uses only the address Atlas remembered. None yet: say so, and offer to set it.
   if (known && !s2.sendsTo && s2.sendsToNote) return [addressPart(s2, write, simple), sendsNote, failed, signIn];
   if (!s2.remote && !(known && s2.sendsTo)) {
-    const url = h('input', { type: 'url', placeholder: 'https://github.com/name/project', 'aria-label': 'The address of the project on GitHub', autocomplete: 'off', spellcheck: 'false' });
+    const key = `git-connect-${simple ? 's' : 'd'}`;
+    const url = h('input', { type: 'url', 'data-key': `${key}-url`, value: st.connect, oninput: e => { st.connect = e.target.value; }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); els.side.querySelector(`[data-key="${key}"]`)?.click(); } }, placeholder: 'https://github.com/name/project', 'aria-label': 'The address of the project on GitHub', autocomplete: 'off', spellcheck: 'false' });
     return [h('p', { class: 'ws-ch-lead', text: simple ? 'This project is not connected to GitHub yet.' : 'No remote named origin.' }), extra,
-      write ? [h('p', { class: 'hint', text: simple ? 'Or paste the address of an empty project you made on GitHub.' : 'Or paste an https address to add one.' }), h('div', { class: 'field' }, url), h('button', { type: 'button', class: 'btn small', disabled: off, onclick: e => gitDo(e.currentTarget, { action: 'connect', url: url.value }, 'Connected.') }, label('plug', simple ? 'Connect to GitHub' : 'Add remote', 15))] : null,
+      write ? [h('p', { class: 'hint', text: simple ? 'Or paste the address of an empty project you made on GitHub.' : 'Or paste an https address to add one.' }), h('div', { class: 'field' }, url), h('button', { type: 'button', class: 'btn small', 'data-key': key, disabled: off, onclick: e => gitDo(e.currentTarget, { action: 'connect', url: url.value }, 'Connected.') }, label('plug', simple ? 'Connect to GitHub' : 'Add remote', 15))] : null,
       signIn];
   }
   const state = s2.ahead || s2.behind
@@ -1362,9 +1410,9 @@ function showCommands(query = '') {
     cmd(text && c.name, `Go to where "${c?.name}" is made`, 'right', () => goToName(c.name, text.path, c.line), 'F12'),
     cmd(text && c.name, `Find where "${c?.name}" is used`, 'search', () => showUses(c.name, text.path, c.line), 'Shift+F12'),
     cmd(text, 'Show the outline of this file', 'trend', () => showOutline(), 'Ctrl+Shift+O'),
-    cmd(text, 'Find in this file', 'search', () => { text.finding = true; renderViewer(); }, 'Ctrl+F'),
+    cmd(text, 'Find in this file', 'search', () => openFind(text), 'Ctrl+F'),
     cmd(text?.dirty && write, 'Save this file', 'save', () => saveTab(text), 'Ctrl+S'),
-    cmd(tab, 'Close this tab', 'cross', () => closeTab(tab)),
+    cmd(tab, 'Close this tab', 'cross', () => closeTab(tab), 'Ctrl+W'),
     cmd(true, 'Search in all files', 'search', () => { if (cols.sideShut) setCols({ sideShut: false }); st.side = 'files'; st.search = null; renderSide(); els.side.querySelector('#ws-q')?.focus(); }),
     cmd(true, 'Show what changed since the last saved version', 'history', () => { if (cols.sideShut) setCols({ sideShut: false }); st.side = 'changes'; renderSide(); loadGit().then(renderSide); }),
     cmd(write, 'New file', 'plus', () => newItem(null, newPlace(), false)),
@@ -1424,6 +1472,16 @@ function choices(tab, c) {
   ].filter(Boolean);
 }
 
+/** In a box that does not belong to the open file, for example the question to Atlas. */
+const typingElsewhere = at => !!at?.closest?.('input, textarea, select, [contenteditable]') && !els.view?.contains(at);
+/** Save, find and close, also when the keyboard is not in the text of the open file. */
+function fileKey(k) {
+  const tab = curTab(), text = openText();
+  if (k === 's' && tab?.editor && canWrite()) return () => saveTab(tab);
+  if (k === 'f' && text) return () => openFind(text);
+  if (k === 'w' && tab) return () => closeTab(tab).then(() => { if (document.activeElement === document.body) openText()?.editor.focus(); });
+  return null;
+}
 /** The keys of the Workspace. They count only while it is on screen and no box is open. */
 function shortcut(e) {
   if (e.defaultPrevented || e.altKey || e.isComposing) return;
@@ -1431,7 +1489,7 @@ function shortcut(e) {
   const does = ctrl && k === 'p' ? (e.shiftKey ? () => showCommands() : () => showFiles()) : ctrl && e.shiftKey && k === 'o' ? showOutline : e.key === 'F12' && !ctrl ? () => {
     const tab = openText(), c = tab?.editor.chosen(); if (!c?.name) return;
     if (e.shiftKey) showUses(c.name, tab.path, c.line); else goToName(c.name, tab.path, c.line);
-  } : null;
+  } : ctrl && !e.shiftKey && !typingElsewhere(e.target) ? fileKey(k) : null;
   if (!does || !inView() || (e.key === 'F12' && !openText())) return;
   if (document.querySelector('dialog[open]') && !listOpen()) return;
   e.preventDefault(); does();
@@ -1646,7 +1704,8 @@ function renderAskForm() {
   else if (inside && !els.askForm.contains(document.activeElement)) input.focus({ preventScroll: true });      // the button that was pressed is not there any more
   els.askForm.onsubmit = e => { e.preventDefault(); sendAsk(input); };
   askPics.bind(els.askForm, input);
-  input.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendAsk(input); } });
+  // Enter sends and Shift+Enter begins a new line, as in the other conversations. An empty box is only sent on purpose.
+  input.addEventListener('keydown', e => { if (e.key !== 'Enter' || e.shiftKey || e.altKey || e.isComposing) return; e.preventDefault(); if (e.ctrlKey || e.metaKey || input.value.trim()) sendAsk(input); });
 }
 /** Words a microphone wrote down are a request like any other, but never the yes to a plan: they may have been misheard. */
 async function sendAsk(input) {
@@ -1817,7 +1876,10 @@ async function ask(text, plain = false, aloud = false) {
     turn.jobId = job.id; turn.aloud = aloud; if (aloud) turn.spoken = true; waitFor(here, job.id);
     if (st.id === here) els.pace.follow(job.id);
     renderAskForm(); return job.turn;
-  } catch (e) { turn.done = true; turn.error = e.message; seen.back(); if (st.id === here) st.ask.part = part; waitFor(here, null); if (st.id === here) els.pace.clear(); renderAskLog(); renderAskForm(); if (aloud) throw e; }
+  } catch (e) { turn.done = true; turn.error = e.message; seen.back(); if (st.id === here) st.ask.part = part; waitFor(here, null); if (st.id === here) els.pace.clear();
+    // It was not sent: the words and pictures go back where they were typed.
+    if (st.id === here && !aloud && !plain) { typeInto4(words); askPics.put(shots); }
+    renderAskLog(); renderAskForm(); if (aloud) throw e; }
 }
 
 function onAnswer(j) {

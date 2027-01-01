@@ -116,6 +116,7 @@ export function makeEditor(o) {
   const bar = h('div', { class: 'wi-bar', role: 'toolbar', 'aria-label': 'What to do with the chosen text', hidden: true });
   const hideBar = () => { bar.hidden = true; };
   const showBar = () => {
+    if (document.activeElement !== area) return;
     const c = chosen(), list = c.text.trim() ? o.choices?.(c) : null;
     if (!list?.length) { hideBar(); return; }
     bar.replaceChildren(...list);
@@ -181,14 +182,32 @@ export function makeEditor(o) {
   repaint();
 
   const lineHeight = () => parseFloat(getComputedStyle(area).lineHeight) || 22;
-  const showOffset = (start, end) => {
-    area.focus({ preventScroll: true });
+  const showOffset = (start, end, take = true) => {
+    if (take) area.focus({ preventScroll: true });
     area.setSelectionRange(start, end);
     const line = area.value.slice(0, start).split('\n').length;
     const top = (line - 1) * lineHeight();
     if (top < scroll.scrollTop || top > scroll.scrollTop + scroll.clientHeight - lineHeight() * 2) scroll.scrollTop = Math.max(0, top - scroll.clientHeight / 3);
     cursor();
   };
+
+  // A choice in a box without the keyboard is not drawn by the browser. While the keyboard is in the line to find with, what was found is marked in the coloured copy.
+  const mark = (start, end) => {
+    if (!window.Highlight || !CSS.highlights) return;
+    CSS.highlights.delete('ws-found');
+    if (start === undefined) return;
+    if (raf) { cancelAnimationFrame(raf); repaint(); }
+    const range = new Range(), walk = document.createTreeWalker(paint, NodeFilter.SHOW_TEXT);
+    for (let at = 0, n = walk.nextNode(); n; at += n.length, n = walk.nextNode()) {
+      if (start >= at && start < at + n.length) range.setStart(n, start - at);
+      if (end <= at + n.length) { range.setEnd(n, end - at); break; }
+    }
+    CSS.highlights.set('ws-found', new Highlight(range));
+    // On a long line it may stand beside what can be seen.
+    const there = range.getBoundingClientRect(), view = scroll.getBoundingClientRect(), from = view.left + gutter.offsetWidth;
+    if (there.left < from || there.right > view.right) scroll.scrollLeft += there.left - from - scroll.clientWidth / 3;
+  };
+  area.addEventListener('focus', () => mark());
 
   return {
     el,
@@ -208,17 +227,19 @@ export function makeEditor(o) {
       for (let i = 0; i < n - 1; i++) start += parts[i].length + 1;
       showOffset(start, start + parts[n - 1].length);
     },
-    /** Finds the next (step 1) or the one before (step -1). Returns { at, total } or null. */
+    /** Finds the next (step 1), the one before (step -1), or the one where the cursor stands or after it (step 0). The keyboard stays where it is, or the next Enter would write over what was found.
+     * Returns { at, total } or null. */
     find(query, step = 1) {
-      if (!query) return null;
+      if (!query) { mark(); return null; }
       const hay = area.value.toLowerCase(), needle = query.toLowerCase();
       const all = [];
       for (let i = hay.indexOf(needle); i !== -1 && all.length < 5000; i = hay.indexOf(needle, i + needle.length)) all.push(i);
-      if (!all.length) return { at: 0, total: 0 };
+      if (!all.length) { mark(); return { at: 0, total: 0 }; }
       const here = step > 0 ? area.selectionEnd : area.selectionStart;
-      let k = step > 0 ? all.findIndex(i => i >= here) : all.length - 1 - [...all].reverse().findIndex(i => i < here);
-      if (k < 0 || k >= all.length) k = step > 0 ? 0 : all.length - 1;
-      showOffset(all[k], all[k] + needle.length);
+      let k = step >= 0 ? all.findIndex(i => i >= here) : all.length - 1 - [...all].reverse().findIndex(i => i < here);
+      if (k < 0 || k >= all.length) k = step >= 0 ? 0 : all.length - 1;
+      showOffset(all[k], all[k] + needle.length, false);
+      if (document.activeElement !== area) mark(all[k], all[k] + needle.length);
       return { at: k + 1, total: all.length };
     },
   };
