@@ -1,7 +1,7 @@
 // People: who may use this rig besides the owner, what they may do, and how they reach it.
 // Everything here asks the core and shows its answers. Changes go through api(), so the PIN
 // prompt appears by itself when one is set.
-import { h, swap, api, act, toast, confirmBox, modal, ago, when, plural } from './util.js';
+import { h, swap, api, act, toast, confirmBox, modal, ago, when, plural, loadFailed } from './util.js';
 import { icon } from './icons.js';
 import { option } from './safety.js';
 import * as phone from './phone.js';
@@ -81,7 +81,7 @@ export function init(el, l) {
   live.on('look', () => { if (view) render(); });
 }
 
-export function show() { load(); }
+export function show() { if (!view) render(); load(); }
 function later() { if (root.hidden) return; clearTimeout(timer); timer = setTimeout(load, 300); }
 
 async function load() {
@@ -96,7 +96,7 @@ async function load() {
 function render() {
   const parts = [els.list, els.reach, els.phone, els.groups];
   const ready = !!view && !!door;
-  swap(els.note, error ? h('p', { class: 'note bad', text: error }) : ready ? null : h('p', { class: 'working', text: 'Reading who may use Atlas...' }));
+  swap(els.note, error ? loadFailed(error, load) : ready ? null : h('p', { class: 'working', text: 'Reading who may use Atlas...' }));
   els.open.hidden = !ready; els.invite.hidden = !ready || !inviting;
   for (const p of parts) p.hidden = !ready;
   if (!ready) return;
@@ -137,12 +137,20 @@ function renderTake() {
 
 
 async function setDoor(body, btn, words) {
+  const closed = !door.open;
   await act(btn, async () => {
     door = { ...door, ...(await api('/api/door', { method: 'POST', body })) };
     pickAddress = false; doorDraft.port = null; doorDraft.address = '';
     toast(words);
     await load();
+    // An invitation was waiting for the link: show it, now that there is one.
+    if (closed && door.open && fresh) { els.invite.scrollIntoView({ block: 'nearest' }); els.invite.querySelector('[data-key="inv-copy-link"]')?.focus({ preventScroll: true }); }
   });
+}
+/** From an invitation without a link to the question that opens the door. */
+function toDoor() {
+  els.door.scrollIntoView({ block: 'start' });
+  els.door.querySelector('[data-key="door-tailscale"]')?.focus({ preventScroll: true });
 }
 
 function doorSentence() {
@@ -280,6 +288,27 @@ function chooseGroup(p) {
   }, { calm: true });
 }
 
+function rename(p) {
+  return modal(done => {
+    const input = h('input', { type: 'text', id: 'pn-name', 'data-key': 'pn-name', value: p.name, maxlength: 60, autocomplete: 'off', spellcheck: 'false' });
+    const err = h('p', { class: 'pin-error', role: 'alert', hidden: true }), go = h('button', { type: 'submit', class: 'btn primary', text: 'Save the name' });
+    const form = h('form', {}, h('h2', { id: 'dialog-title', text: `Rename ${p.name}` }), h('div', { class: 'field' }, h('label', { for: 'pn-name', text: 'Name' }), input), err,
+      h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(false), text: 'Cancel' }), go));
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const name = input.value.trim();
+      if (!name) { err.textContent = 'Type a name first.'; err.hidden = false; input.focus(); return; }
+      if (name === p.name) { done(false); return; }
+      go.disabled = true; done.busy(true);
+      try { await api(`/api/people/${p.id}`, { method: 'PATCH', body: { name } }); done(true); return; }
+      catch (x) { err.textContent = x.message; err.hidden = false; done.busy(false, x.cancelled ? '' : x.message); }
+      go.disabled = false;
+    });
+    queueMicrotask(() => input.select());
+    return form;
+  }, { calm: true });
+}
+
 function linkChat(p) {
   return modal(done => {
     const input = h('input', { type: 'text', id: 'pl-handle', 'data-key': 'pl-handle', placeholder: window.atlasLook?.view() === 'detailed' ? '@name:example.org' : '', autocomplete: 'off', spellcheck: 'false' });
@@ -317,7 +346,7 @@ function personRow(p) {
   const pause = owner ? null : p.paused
     ? b('p-resume', 'open', 'Resume', btn => act(btn, async () => { await api(`/api/people/${p.id}`, { method: 'PATCH', body: { paused: false } }); toast(`${p.name} can use Atlas again.`); await load(); }), 'ghost')
     : b('p-pause', 'paused', 'Pause', btn => act(btn, async () => { await api(`/api/people/${p.id}`, { method: 'PATCH', body: { paused: true } }); toast(`${p.name} is paused. They are told the owner has paused their use.`); await load(); }), 'ghost');
-  const acts = [];
+  const acts = [b('p-rename', 'pencil', 'Rename', async () => done(await rename(p), 'Saved.'))];
   if (!owner) acts.push(b('p-group', 'people', 'Change group', async () => done(await chooseGroup(p), `${p.name} was moved.`)));
   if (!owner && detailed()) acts.push(b('p-pc', 'server', p.pc ? 'This is a person, not a PC' : 'This is a PC in a pool', btn => act(btn, async () => {
     await api(`/api/people/${p.id}`, { method: 'PATCH', body: { pc: !p.pc }, pinFor: p.pc ? `mark ${p.name} as a person` : `mark ${p.name} as a PC` });
@@ -371,7 +400,7 @@ function renderList() {
 function inviteRow(i) {
   const cancel = h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'inv-cancel-' + i.id, 'aria-label': `Cancel the invitation for ${i.name}` }, h('span', { text: 'Cancel' }));
   cancel.addEventListener('click', async () => {
-    if (!(await confirmBox(`Cancel the invitation for ${i.name}?`, 'Its code stops working at once.', 'Cancel the invitation'))) return;
+    if (!(await confirmBox(`Cancel the invitation for ${i.name}?`, 'Its code stops working at once.', 'Cancel the invitation', true, 'Keep it'))) return;
     act(cancel, async () => { await api(`/api/people/invites/${i.id}`, { method: 'DELETE' }); toast('The invitation is cancelled.'); if (fresh && fresh.name === i.name) fresh = null; await load(); });
   });
   return h('li', { class: 'who' }, h('div', { class: 'who-head' }, h('span', { class: 'person-ico', 'aria-hidden': 'true' }, icon('clock', 17)),
@@ -430,7 +459,8 @@ function renderInvite() {
       h('div', { class: 'people-code-row' }, h('span', { class: 'people-code mono', tabindex: '-1', id: 'inv-code', text: fresh.code }), copyBtn(fresh.code, 'The code', 'inv-copy-code')),
       door.open
         ? h('div', { class: 'people-link' }, h('span', { class: 'mono', text: link }), copyBtn(link, 'The link', 'inv-copy-link'))
-        : h('p', { class: 'note warn' }, icon('warn', 18), h('span', { text: 'There is no link yet, because the door is closed. Open it below, under "How do people reach this computer?", then send them the link shown there.' })),
+        : h('p', { class: 'note warn' }, icon('warn', 18), h('div', {}, h('span', { text: 'There is no link yet, because nobody outside this PC can reach Atlas. Choose how people reach it, and the link appears here.' }),
+          h('div', {}, h('button', { type: 'button', class: 'btn small', 'data-key': 'inv-door', onclick: toDoor, text: 'Choose how people reach it' })))),
       fresh.pc || !door.open ? null : !door.encrypted ? plainWarning('inv') : door.plainNetwork ? h('p', { class: 'row-sub', text: 'Tell them: ' + FIRST_TIME }) : null,
       h('p', { class: 'row-sub', text: `Atlas does not keep the code, so it cannot be shown again. It works until ${when(fresh.expiresAt)}. If it gets lost, cancel the invitation and make a new one.` }),
       h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', 'data-key': 'inv-done', onclick: () => { fresh = null; showInvite(false); } }, h('span', { text: 'I have sent it' }))));

@@ -322,10 +322,27 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       return undefined;
     },
     'GET /api/activity': (_req, _res, url) => {
-      const limit = Math.min(500, Math.max(1, Math.floor(Number(url.searchParams.get('limit') ?? 100)) || 100));
-      return store.all(`SELECT u.job_id AS jobId, u.at, COALESCE(p.name, u.user_id) AS who, u.space, u.kind, u.brain_name AS brain, u.rig, u.place,
+      const ask = url.searchParams, limit = Math.min(500, Math.max(1, Math.floor(Number(ask.get('limit') ?? 100)) || 100));
+      const from = 'FROM usage u LEFT JOIN users p ON p.id = u.user_id', where: string[] = [], given: (string | number)[] = [];
+      if (['ok', 'failed', 'stopped'].includes(ask.get('result') ?? '')) { where.push('u.result = ?'); given.push(ask.get('result')!); }
+      if (ask.get('user')) { where.push('u.user_id = ?'); given.push(ask.get('user')!.slice(0, 200)); }
+      // Every word has to stand somewhere in the row, as the screen shows it.
+      for (const w of (ask.get('find') ?? '').split(/\s+/).filter(Boolean).slice(0, 8)) {
+        where.push(`(u.brain_name || ' ' || COALESCE(p.name, u.user_id) || ' ' || u.detail || ' ' || u.rig || ' ' || u.space || ' ' || CASE u.kind WHEN 'image' THEN 'picture' WHEN 'video' THEN 'video' ELSE 'answer' END
+          || ' ' || CASE u.result WHEN 'ok' THEN 'done' ELSE u.result END) LIKE ? ESCAPE '\\'`); given.push(`%${w.slice(0, 100).replace(/[\\%_]/g, String.raw`\$&`)}%`);
+      }
+      const all = where.length ? `WHERE ${where.join(' AND ')}` : '';
+      // before: the last row the screen has, as its time and its name, so that rows that came in meanwhile move nothing.
+      const last = /^(\d{1,16}):(.{1,200})$/.exec(ask.get('before') ?? '');
+      const older = last ? `${all ? `${all} AND` : 'WHERE'} (u.at < ? OR (u.at = ? AND u.job_id < ?))` : all;
+      const rows = store.all(`SELECT u.job_id AS jobId, u.at, COALESCE(p.name, u.user_id) AS who, u.space, u.kind, u.brain_name AS brain, u.rig, u.place,
         u.tokens_in AS tokensIn, u.tokens_out AS tokensOut, u.pictures, u.wait_ms AS waitMs, u.run_ms AS runMs, u.result, u.detail, u.pauses, u.cost
-        FROM usage u LEFT JOIN users p ON p.id = u.user_id ORDER BY u.at DESC LIMIT ?`, limit);
+        ${from} ${older} ORDER BY u.at DESC, u.job_id DESC LIMIT ?`, ...given, ...(last ? [Number(last[1]), Number(last[1]), last[2]] : []), limit);
+      if (ask.get('counts') !== '1') return rows;
+      // How many there are of each day, also of those that are not in this answer, and whose work there is at all.
+      const days = store.all<{ day: string; jobs: number }>(`SELECT strftime('%Y-%m-%d', u.at / 1000, 'unixepoch', 'localtime') AS day, COUNT(*) AS jobs ${from} ${all} GROUP BY day`, ...given);
+      return { rows, total: days.reduce((n, d) => n + d.jobs, 0), days: Object.fromEntries(days.map(d => [d.day, d.jobs])),
+        people: store.all(`SELECT DISTINCT u.user_id AS id, COALESCE(p.name, u.user_id) AS name ${from} ORDER BY name`) };
     },
     'GET /api/usage': (_req, _res, url) => {
       const by = ({ user: 'COALESCE(p.name, u.user_id)', brain: 'u.brain_name', rig: 'u.rig' } as Record<string, string>)[url.searchParams.get('by') ?? 'user'];

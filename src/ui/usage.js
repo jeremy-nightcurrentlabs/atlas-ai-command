@@ -1,5 +1,5 @@
 // Usage: who and what used the machine, over time, with totals.
-import { h, s, swap, api, num, dur, nameNode, TOKENS_HINT } from './util.js';
+import { h, s, swap, api, num, dur, nameNode, TOKENS_HINT, loadFailed } from './util.js';
 import { locale } from './words.js';
 
 let root, chartEl, tableEl, tabsEl, rangeEl, rigNote;
@@ -26,7 +26,7 @@ export function init(el) {
   window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (!root.hidden && data && chartEl.clientWidth !== drawnAt) render(); }, 150); });
 }
 
-export function show() { load(); }
+export function show() { if (!data) render(); load(); }
 
 function renderControls() {
   if (rigNote) rigNote.hidden = by !== 'rig';
@@ -88,7 +88,7 @@ function labelFor(key, unit, nDays) {
 }
 
 function render() {
-  if (error) { swap(chartEl, h('p', { class: 'note bad', text: error })); swap(tableEl); return; }
+  if (error) { swap(chartEl, loadFailed(error, load)); swap(tableEl); return; }
   if (!data) { swap(chartEl, h('p', { class: 'muted', text: 'Loading...' })); return; }
   const keys = data.totals.map(t => t.key);
   const color = k => COLORS[keys.indexOf(k) % COLORS.length];

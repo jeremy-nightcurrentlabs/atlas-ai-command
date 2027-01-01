@@ -204,6 +204,8 @@ h1 { font: 650 24px/1.25 var(--font-body); letter-spacing: -.018em; }
 .note.warn { color: var(--pause); background: var(--pause-wash); }
 .note.bad { color: var(--stop); background: var(--stop-wash); }
 .note .btn { margin-top: 8px; }
+.load-failed { align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.load-failed .btn { margin-top: 0; }
 .pad { padding: 16px 18px; margin: 0; }
 .panel.flush > .note.pad { margin: 12px; }
 .hint { display: block; font-size: 13.5px; color: var(--text-2); margin-top: 4px; }
@@ -417,6 +419,10 @@ details.start-advanced:not([open]) .opened, details.start-advanced[open] .closed
 .table.activity td.detail { min-width: 140px; max-width: 280px; color: var(--text-2); }
 .table.activity td.result-cell { min-width: 96px; }
 .table.activity .narrow-only { display: none; }
+.table.activity .why-failed { max-width: 300px; font-weight: 400; overflow-wrap: anywhere; }
+:root[data-view="detailed"]:not(.le1180) .table.activity .why-failed { display: none; }
+.act-filters { margin-bottom: 14px; }
+.act-filters input { flex: 1 1 220px; max-width: 420px; }
 .pad-tight { padding: 11px 18px; margin: 0; border-bottom: 1px solid var(--line); }
 .table .day-row th { position: static; text-align: start; background: transparent; color: var(--text); font: 600 14px/1.3 var(--font-body); padding: 20px 18px 8px; border-bottom: 1px solid var(--line); }
 .table .day-row .day-count { font: 450 13px/1 var(--font-body); font-variant-numeric: tabular-nums; color: var(--text-3); margin-inline-start: 10px; }
@@ -465,10 +471,15 @@ dialog.confirm .field { margin: 14px 0 0; }
 .toast {
   position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 16px); opacity: 0; pointer-events: none;
   background: var(--surface-3); color: var(--text); border: 1px solid var(--line-2); border-radius: 12px; padding: 11px 16px;
-  box-shadow: var(--shadow); transition: opacity .16s, transform .16s var(--ease); max-width: min(80vw, 600px); z-index: 50; font-size: 14.5px;
+  box-shadow: var(--shadow); transition: opacity .16s, transform .16s var(--ease), visibility .16s; max-width: min(80vw, 600px); z-index: 50; font-size: 14.5px;
+  display: flex; align-items: center; gap: 12px; visibility: hidden;
 }
-.toast.show { opacity: 1; transform: translate(-50%, 0); }
-.toast.bad { border-color: color-mix(in srgb, var(--stop) 50%, var(--line-2)); color: var(--stop); }
+.toast button { pointer-events: auto; }
+.toast.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+.toast > span { min-width: 0; overflow-wrap: anywhere; }
+.toast-x { flex: none; width: 30px; height: 30px; margin: -5px; margin-inline-end: -9px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text-2); cursor: pointer; }
+.toast-x:hover { background: var(--surface-2); color: var(--text); }
+.toast.bad { pointer-events: auto; border-color: color-mix(in srgb, var(--stop) 50%, var(--line-2)); color: var(--stop); }
 
 .offline-banner {
   position: sticky; top: calc(var(--bar-h) + 8px); z-index: 15; margin: 0 0 14px; padding: 12px 16px;

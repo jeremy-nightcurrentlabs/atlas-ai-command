@@ -1,5 +1,5 @@
 // Your own tools: tools the owner makes, and drafts a brain suggested (which do nothing until approved).
-import { h, swap, api, act, toast, modal, confirmBox } from './util.js';
+import { h, swap, api, act, toast, modal, confirmBox, loadFailed } from './util.js';
 import { icon } from './icons.js';
 import { option } from './safety.js';
 import { riskTag, spaceWords } from './approvals.js';
@@ -34,8 +34,8 @@ export function init(el, l) {
   els.drafts = h('div', { id: 'own-drafts' });
   els.list = h('div', { class: 'panel flush', id: 'own-list' });
   els.form = h('div', { class: 'panel', id: 'own-form', hidden: true });
-  // Escape puts the form away like Cancel, but never throws away changes that were typed.
-  els.form.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.isComposing) return; keep(); if (!form?.id || JSON.stringify(body()) === editFrom) showForm(false); });
+  // Escape puts the form away like Cancel, but asks before changes that were typed are lost.
+  els.form.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.isComposing) return; e.preventDefault(); mayLeave().then(ok => { if (ok && making) showForm(false); }); });
   els.open = h('button', { type: 'button', class: 'btn primary own-make', 'data-key': 'own-make', 'aria-expanded': 'false', 'aria-controls': 'own-form', hidden: true, onclick: () => showForm(!making) }, icon('plus', 16), h('span', { text: 'Make a tool' }));
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Your own tools' }), els.open,
@@ -48,7 +48,7 @@ export function init(el, l) {
   live.on('look', () => { if (view) render(); });
 }
 
-export function show() { load(); }
+export function show() { if (!view) render(); load(); }
 
 async function load() {
   try {
@@ -61,7 +61,7 @@ async function load() {
 function render() {
   if (!view) {
     swap(els.drafts);
-    swap(els.list, error ? h('p', { class: 'note bad pad', text: error }) : h('p', { class: 'working pad', text: 'Reading your tools...' }));
+    swap(els.list, error ? loadFailed(error, load, 'pad') : h('p', { class: 'working pad', text: 'Reading your tools...' }));
     els.form.hidden = els.open.hidden = true;
     return;
   }
@@ -225,12 +225,20 @@ function tryTool(t) {
       go.disabled = false;
     });
     return f;
-  }, { calm: true });
+  }, { calm: true, keeps: true });
 }
 
 // ---------------- the form: make one, or change one ----------------
 
-function startEdit(t) {
+/** Changes to a tool that were typed and not saved are not put away without a question. What is typed for a new tool is kept anyway. */
+async function mayLeave() {
+  if (!form?.id) return true;
+  if (els.form.firstChild) keep();
+  return JSON.stringify(body()) === editFrom || confirmBox('Leave unsaved changes?', `What you changed in "${form.title}" is not saved.`, 'Leave without saving', true, 'Keep typing');
+}
+async function startEdit(t) {
+  if (making && form?.id === t.id) { els.form.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); els.form.querySelector('#own-title')?.focus({ preventScroll: true }); return; }
+  if (!(await mayLeave())) return;
   if (form && !form.id) { if (els.form.firstChild) keep(); aside = form; }
   form = { ...blank(), ...t, args: (t.args || []).join('\n'), params: (t.params || []).map(p => ({ ...p })), secret: '', dropSecret: false, nameTouched: true };
   formError = ''; making = true;

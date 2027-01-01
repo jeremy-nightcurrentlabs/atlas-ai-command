@@ -75,7 +75,7 @@ function row(r) {
 // ---------------- boxes ----------------
 
 /** A box with fields and one button that does something. work() may throw: what went wrong is shown in the box, and what was typed stays. */
-function box(title, okWord, fields, work, { side = [], calm = true } = {}) {
+function box(title, okWord, fields, work, { side = [], calm = true, keeps = false } = {}) {
   return modal(done => {
     const err = h('p', { class: 'pin-error', role: 'alert', hidden: true }), go = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'rt-go' }, h('span', { text: okWord }));
     return h('form', { class: 'home-box rt-box', novalidate: '', onsubmit: async e => {
@@ -84,7 +84,7 @@ function box(title, okWord, fields, work, { side = [], calm = true } = {}) {
       go.disabled = false;
     } }, h('h2', { id: 'dialog-title', text: title }), typeof fields === 'function' ? fields(done) : fields, err,
       h('div', { class: 'row end' }, side.map(x => x(done)), h('button', { type: 'button', class: 'btn', onclick: () => done(false), text: 'Cancel' }), go));
-  }, { calm });
+  }, { calm, keeps });
 }
 
 function edit(r) {
@@ -104,7 +104,7 @@ function edit(r) {
       h('li', { text: 'A line like .weather Austin or .calendar is looked up first, and its result is used in the steps.' }),
       h('li', { text: 'Atlas still asks you before it sends, buys or deletes anything.' })))],
   () => { const b = { name: name.value, about: about.value, steps: text.value }; return r ? patch(r, b) : api('/api/home-routines', { method: 'POST', body: b }); },
-  { side: r ? [tool('rt-file', 'download', 'Save as a file', async () => { const f = await api(`/api/home-routines/${r.id}/file`); downloadText(f.name, f.text); }), ...(r.on ? [tool('rt-off', 'off', 'Switch off', async () => { await patch(r, { on: false }); toast('Switched off.'); await load(); })] : [])] : [] })
+  { side: r ? [tool('rt-file', 'download', 'Save as a file', async () => { const f = await api(`/api/home-routines/${r.id}/file`); downloadText(f.name, f.text); }), ...(r.on ? [tool('rt-off', 'off', 'Switch off', async () => { await patch(r, { on: false }); toast('Switched off.'); await load(); })] : [])] : [], keeps: !r })
     .then(async out => {
       if (!r) unsaved = out === null && (name.value + about.value + text.value).trim() ? { name: name.value, about: about.value, steps: text.value } : null;
       if (!out) return;

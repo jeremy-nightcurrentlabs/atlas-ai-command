@@ -101,7 +101,8 @@ const SCREENS = {
 const MOVED = { models: 'brains/models', connectors: 'tools/connectors', usage: 'activity/usage', reminders: 'home/reminders', 'tools/reminders': 'home/reminders', academy: 'brains', 'tools/codeforge': 'brains',
   safety: 'settings/safety', 'safety/choices': 'settings', 'safety/safeguards': 'settings/safeguards', 'safety/others': 'people/limits', 'safety/cleanup': 'settings/cleanup' };
 
-let current = null;
+let current = null, gone = 0;          // gone: counts the changes of screen, so an old wish to scroll is dropped
+const places = new Map();              // how far down each screen was when it was left
 let showing = new Set();
 
 function where() {
@@ -115,8 +116,24 @@ function where() {
   return { key, sc, tab };
 }
 
+/** Puts a screen back where it was left. What is read again may come a moment later, so a page that is still too short is tried again. */
+function returnTo(top) {
+  const mine = ++gone, page = document.documentElement, until = Date.now() + 2000;
+  let put = -1;
+  const touched = () => { if (mine === gone) gone++; };
+  for (const ev of ['wheel', 'pointerdown', 'keydown']) window.addEventListener(ev, touched, { once: true, passive: true });
+  const go = () => {
+    // Somebody scrolled, went on, or was led to one place on the screen.
+    if (mine !== gone || (put >= 0 && Math.abs(page.scrollTop - put) > 1)) return;
+    page.scrollTop = top; put = page.scrollTop;
+    if (Math.abs(put - top) > 1 && Date.now() < until) requestAnimationFrame(go);
+  };
+  go();
+}
+
 function route() {
   const { key, sc, tab } = where();
+  const left = document.documentElement.scrollTop;
   for (const a of document.querySelectorAll('.nav a[data-screen]')) {
     if (a.dataset.screen === key) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
@@ -133,13 +150,13 @@ function route() {
   document.title = `${tab ? tab.title : sc.title} - Atlas AI Command`;
   const now = key + '/' + (tab ? tab.id : '');
   const changed = current !== now;
+  if (changed && current) places.set(current, left);
   current = now;
   showing = new Set([key, tab ? tab.key : key]);
   if (changed) {
-    window.scrollTo(0, 0);
-    document.getElementById('main').scrollTop = 0;
     (tab ? tab.mod : sc.mod).show?.(live.state);
     applyOffline();
+    returnTo(places.get(now) ?? 0);
   }
 }
 
@@ -167,9 +184,16 @@ setupAgain.addEventListener('click', () => setup.runAgain(setupAgain));
 
 const lookForUpdate = updates.footButton();
 
+let footDrawn = '';
 function renderFooter(st) {
   const el = document.getElementById('footer');
   if (!st) return;
+  renderLamp();
+  renderPadlock();
+  // The state comes in every second. Drawing again each time would lose a press, and what was marked to be copied.
+  const now = JSON.stringify([st.app.name, st.app.version, st.app.build, st.app.rig, !!st.door?.open, !!st.door?.pcs?.length, !!st.door?.asking]);
+  if (now === footDrawn) return;
+  footDrawn = now;
   swap(el,
     h('span', { class: 'app-name', text: `${st.app.name}` }),
     h('span', { class: 'foot-item', text: `Version ${st.app.version}${st.app.build ? ` (${st.app.build})` : ''}` }),
@@ -181,8 +205,6 @@ function renderFooter(st) {
       : st.door?.pcs?.length || st.door?.asking
         ? h('span', { class: 'foot-item foot-lock' }, icon('server', 15), st.door.pcs?.length ? 'Your screens stay on this PC. Linked PCs can reach Atlas.' : 'Other PCs can ask to be linked for a few minutes.')
         : h('span', { class: 'foot-item foot-lock' }, icon('lock', 15), 'Only this PC can reach Atlas'));
-  renderLamp();
-  renderPadlock();
 }
 
 // ---- the parts of the window that are always there: the brand, the menu, the lamp, the look ----
@@ -205,8 +227,10 @@ function renderPadlock() {
   const el = document.getElementById('padlock');
   const pinSet = !!live.state?.safety?.pinSet;
   el.hidden = !pinSet;
+  const open = isUnlocked(), now = pinSet ? (open ? 'open' : 'locked') : '';
+  if (el.dataset.now === now) return;
+  el.dataset.now = now;
   if (!pinSet) return;
-  const open = isUnlocked();
   el.classList.toggle('open', open);
   swap(el, icon(open ? 'unlock' : 'lock', 17), h('span', { class: 'word', text: open ? 'Lock now' : 'Locked' }));
   el.setAttribute('aria-label', open ? 'Changes are unlocked on this screen. Press to lock now.' : 'Changes are locked. Press to enter your PIN.');
@@ -231,7 +255,10 @@ const SIZES = [['smaller', 'Smaller', 10], ['small', 'Small', 12], ['normal', 'N
 const VIEWS = [['simple', 'Simple', 'Shows what you need'], ['detailed', 'Detailed', 'Adds the figures and logs']];
 
 function seg(id, items, now, pick, inside) {
-  swap(document.getElementById(id), items.map(([key, label, extra]) => h('button', {
+  const el = document.getElementById(id);
+  if (!el || el.dataset.now === now) return;
+  el.dataset.now = now;
+  swap(el, items.map(([key, label, extra]) => h('button', {
     type: 'button', class: `seg-btn${now === key ? ' on' : ''}`, 'aria-pressed': now === key ? 'true' : 'false', 'data-key': `${id}-${key}`,
     'aria-label': typeof extra === 'string' ? `${label}. ${extra}` : label,
     onclick: () => pick(key),
@@ -240,9 +267,10 @@ function seg(id, items, now, pick, inside) {
 
 function renderLook() {
   const look = window.atlasLook;
-  seg('look-view', VIEWS, look.view(), v => { look.setView(v); toast(v === 'simple' ? 'Simple view: only what you need.' : 'Detailed view: figures and logs are shown too.'); });
-  seg('look-size', SIZES, look.size(), v => look.setSize(v), (key, px) => h('span', { class: 'size-a', 'aria-hidden': 'true', style: { fontSize: px + 'px' }, text: 'A' }));
-  seg('theme', THEMES, window.atlasTheme.get(), v => window.atlasTheme.set(v), key => icon(key, 17));
+  // The same three stand in the Display box and on the Settings screen.
+  for (const id of ['look-view', 'set-view']) seg(id, VIEWS, look.view(), v => { look.setView(v); toast(v === 'simple' ? 'Simple view: only what you need.' : 'Detailed view: figures and logs are shown too.'); });
+  for (const id of ['look-size', 'set-size']) seg(id, SIZES, look.size(), v => { look.setSize(v); if (id === 'set-size') document.getElementById(id).scrollIntoView({ block: 'center' }); }, (key, px) => h('span', { class: 'size-a', 'aria-hidden': 'true', style: { fontSize: px + 'px' }, text: 'A' }));
+  for (const id of ['theme', 'set-theme']) seg(id, THEMES, window.atlasTheme.get(), v => window.atlasTheme.set(v), key => icon(key, 17));
   const root = document.documentElement, rail = root.classList.contains('rail'), fold = document.getElementById('side-fold');
   // A window too narrow for the whole menu keeps it folded, so there is nothing to choose.
   fold.hidden = root.classList.contains('rail-only');
@@ -348,6 +376,15 @@ function connect() {
   for (const ev of ['delta', 'reset', 'pace', 'finished', 'tool', 'plan', 'heard', 'reminder', 'terminal', 'codemap', 'mesh', 'chromium', 'speech', 'talker', 'preview', 'proof', 'home', 'home-live', 'home-news', 'self-check', 'checkins', 'tuning', 'tests', 'flow', 'tasks', 'second-look']) es.addEventListener(ev, e => { lastHeard = Date.now(); live.emit(ev, JSON.parse(e.data)); });
 }
 
+/** Ctrl+F goes to the box to search in, on a screen that has one. Anything nearer to the keyboard that answers it first keeps it. */
+function findOnScreen(e) {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'f' || e.defaultPrevented || document.body.classList.contains('in-setup')) return;
+  const open = [...document.querySelectorAll('dialog[open]')].at(-1);
+  const box = [...(open ?? document.getElementById('main')).querySelectorAll('input[type="search"]')].find(x => !x.disabled && x.offsetParent);
+  if (!box) return;
+  e.preventDefault(); box.focus(); box.select(); box.scrollIntoView({ block: 'nearest' });
+}
+
 async function start() {
   await startWords({ choice: window.atlasKeep.get('atlas-lang') || 'auto' });
   drawChrome();
@@ -357,6 +394,7 @@ async function start() {
     for (const t of sc.tabs) t.mod.init(document.getElementById('part-' + t.key), live);
   }
   addSettingsButtons(SCREENS, live);
+  renderLook();
   setup.init(document.getElementById('setup'), live);
   approvals.init(live, document.getElementById('approval-banner'));
   guards.init(live, document.getElementById('approval-banner'));
@@ -365,6 +403,8 @@ async function start() {
   asks.init(live);
   updates.init(live);
   live.on('reminder', onReminder);
+  window.addEventListener('keydown', findOnScreen);
+  history.scrollRestoration = 'manual';
   window.addEventListener('hashchange', route);
   try {
     live.state = await api('/api/state');
@@ -373,7 +413,7 @@ async function start() {
     live.emit('state', live.state);
   } catch (e) {
     live.connected = false;
-    document.getElementById('footer').textContent = e.message;
+    footDrawn = ''; document.getElementById('footer').textContent = e.message;
   }
   renderLamp();
   route();

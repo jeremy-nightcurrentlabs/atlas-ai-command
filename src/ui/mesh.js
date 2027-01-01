@@ -1,6 +1,6 @@
 // Mesh: every PC that shares its models and its queue, as a live map. Also shown in a window of its own
 // (mesh.html), so nothing here may import app.js: everything comes in through init().
-import { h, swap, api, act, toast, dur, mem, ago, plural, num, friendlyName, cap } from './util.js';
+import { h, swap, api, act, toast, dur, mem, ago, plural, num, friendlyName, cap, loadFailed } from './util.js';
 import { startLink } from './link.js';
 import { icon } from './icons.js';
 import { acrossLink } from './brains-across.js';
@@ -97,7 +97,7 @@ const nodeOf = key => (key === 'me' ? view.me : view.nodes.find(n => n.key === k
 function part(name, data, draw) { const k = JSON.stringify(data); if (drawn[name] === k) return; drawn[name] = k; draw(); }
 
 function render() {
-  part('note', [error, !!view], () => swap(els.note, error ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: view ? `The mesh could not be read just now, so this may be out of date. ${error}` : error })) : view ? null : h('p', { class: 'working', text: 'Looking at the mesh...' })));
+  part('note', [error, !!view], () => swap(els.note, error ? loadFailed(view ? `The mesh could not be read just now, so this may be out of date. ${error}` : error, load) : view ? null : h('p', { class: 'working', text: 'Looking at the mesh...' })));
   els.body.hidden = !view;
   if (!view) return;
   if (picked && !nodeOf(picked)) picked = '';

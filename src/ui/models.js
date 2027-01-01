@@ -1,7 +1,7 @@
 // The Models screen: what this computer can run, good choices by task, every model in the
 // list, and downloads with their progress. Nothing is fetched from the internet by this file:
 // it only asks the core, and the core only goes out when the owner presses Download or Refresh.
-import { h, swap, api, act, toast, bytes, gb, plural, confirmBox } from './util.js';
+import { h, swap, api, act, toast, bytes, gb, plural, confirmBox, loadFailed } from './util.js';
 import { need, refusal } from './page-settings.js';
 import { locale } from './words.js';
 import { icon } from './icons.js';
@@ -251,7 +251,7 @@ const sizeOf = v => bytes(v.downloadBytes || v.sizeBytes);
 function render() {
   const ready = !!cat;
   els.wait.hidden = ready && !error;
-  if (!ready) swap(els.wait, error ? h('p', { class: 'note bad', role: 'alert', text: error }) : h('p', { class: 'working', text: 'Reading the list of models...' }));
+  if (!ready) swap(els.wait, error ? loadFailed(error, load) : h('p', { class: 'working', text: 'Reading the list of models...' }));
   for (const k of ['pc', 'good', 'all', 'fresh']) els[k].hidden = !ready;
   if (!ready) { els.downloads.hidden = true; return; }
   els.wait.hidden = true;

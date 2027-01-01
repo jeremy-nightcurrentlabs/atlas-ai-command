@@ -35,19 +35,37 @@ export function s(tag, attrs = {}, ...children) {
   return el;
 }
 
+/** Where the cursor stands in a box to type in, what is marked there, and how far it is scrolled. Null for anything else. */
+function caretOf(el) {
+  if (!el?.matches('input, textarea')) return null;
+  try { return el.selectionStart === null ? null : { from: el.selectionStart, to: el.selectionEnd, way: el.selectionDirection, top: el.scrollTop, left: el.scrollLeft }; } catch { return null; }
+}
+function putCaret(el, c) {
+  if (!c || !el.matches('input, textarea')) return;
+  try { el.setSelectionRange(c.from, c.to, c.way); el.scrollTop = c.top; el.scrollLeft = c.left; } catch { /* a box without a cursor of its own, such as one for a number */ }
+}
 /**
- * Replace the children of a container, keeping keyboard focus on the element with the same
- * data-key if there was one (screens re-draw often from live updates).
+ * Replace the children of a container (screens re-draw often from live updates). The keyboard stays on the element it was on: on the
+ * same one if it is used again, otherwise on the one with the same data-key, or the same id for a box to type in. The cursor and
+ * what was marked in a box stay too.
  */
 export function swap(container, ...children) {
-  const active = document.activeElement;
-  const key = active && container.contains(active) ? active.dataset.key : null;
+  const active = document.activeElement, had = active && active !== container && container.contains(active) ? active : null, caret = caretOf(had);
   container.replaceChildren();
   append(container, children);
-  if (key) {
-    const again = container.querySelector(`[data-key="${CSS.escape(key)}"]`);
-    if (again) again.focus({ preventScroll: true });
-  }
+  if (!had) return;
+  const find = had.dataset.key ? `[data-key="${CSS.escape(had.dataset.key)}"]` : had.id && caret ? '#' + CSS.escape(had.id) : '';
+  const again = container.contains(had) ? had : find ? container.querySelector(find) : null;
+  if (!again) return;
+  if (document.activeElement !== again) again.focus({ preventScroll: true });
+  if (document.activeElement === again) putCaret(again, caret);
+}
+
+/** What stands where a list should be when it could not be read: the reason, and a button that reads it again. */
+export function loadFailed(text, again, cls = '') {
+  const btn = h('button', { type: 'button', class: 'btn small', 'data-key': 'load-again', text: 'Try again' });
+  btn.addEventListener('click', () => act(btn, again));
+  return h('div', { class: `note bad load-failed ${cls}`.trim(), role: 'alert' }, h('span', { text }), btn);
 }
 
 // ---- the PIN: a ticket for this screen only, kept in memory only (never in storage) ----
@@ -241,6 +259,8 @@ export const BRAIN_KIND = {
 
 export const VARIANT = { cuda: 'NVIDIA cards', vulkan: 'AMD, Intel and other cards', metal: 'Apple chips', cpu: 'processor only' };
 
+const crossSign = size => s('svg', { viewBox: '0 0 20 20', width: size, height: size, 'aria-hidden': 'true' }, s('path', { d: 'M5.2 5.2l9.6 9.6M14.8 5.2l-9.6 9.6', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round' }));
+
 // ---- dialogs ----
 // One helper for every box that asks something. The browser's own dialog keeps the keyboard
 // inside the box, closes on Escape, and puts focus back on the button that opened it.
@@ -254,8 +274,10 @@ export const VARIANT = { cuda: 'NVIDIA cards', vulkan: 'AMD, Intel and other car
  * made is never reported as cancelled, and a failure is said at the bottom of the window.
  * `firm` is for a question that must be answered or put aside on purpose: a press beside it does
  * nothing, and it stays when the screen behind it changes.
+ * Leaving by the cross, Escape or another screen asks first when something was typed that would be lost. `keeps` is for a box
+ * that has nothing to lose, or that keeps what was typed by itself.
  */
-export function modal(build, { calm = false, label = 'dialog-title', firm = false } = {}) {
+export function modal(build, { calm = false, label = 'dialog-title', firm = false, keeps = false } = {}) {
   return new Promise(resolve => {
     const box = h('dialog', { class: 'confirm', 'aria-labelledby': label });
     const opener = document.activeElement;
@@ -273,7 +295,29 @@ export function modal(build, { calm = false, label = 'dialog-title', firm = fals
       finished = true;
       away(); resolve(v);
     };
-    const leave = () => { if (busy) away(); else done(null); };
+    // The words that stood in each box when the person first came to it. Redrawn boxes are known by their id.
+    const before = new Map(), typing = 'textarea, input:not([type]), input:is([type="text"], [type="email"], [type="url"], [type="password"], [type="number"], [type="tel"])';
+    const nameOf = el => el.id || el.dataset.key || el;
+    box.addEventListener('focusin', e => { if (e.target.matches(typing) && !before.has(nameOf(e.target))) before.set(nameOf(e.target), e.target.value); });
+    const typed = () => !keeps && [...box.querySelectorAll(typing)].some(el => before.has(nameOf(el)) && before.get(nameOf(el)) !== el.value);
+    let wondering = false;
+    const leave = async () => {
+      if (finished || gone || wondering) return;
+      if (busy) { away(); return; }
+      if (typed()) {
+        wondering = true;
+        // At a second Escape the browser closes a box without asking. It is opened again, with the keyboard where it was.
+        const at = box.contains(document.activeElement) ? document.activeElement : null;
+        await new Promise(r => { setTimeout(r); });
+        if (gone) return;
+        if (!box.open) { box.showModal(); at?.focus(); }
+        const go = await confirmBox('Leave unsaved changes?', 'What you typed here is not saved.', 'Leave without saving', true, 'Keep typing');
+        wondering = false;
+        if (!go) return;
+        if (busy) { away(); return; }
+      }
+      done(null);
+    };
     done.busy = (on, words = '') => {
       busy = on;
       if (on || !gone || finished) return;
@@ -284,7 +328,7 @@ export function modal(build, { calm = false, label = 'dialog-title', firm = fals
     const from = location.hash;
     const moved = () => { if (!firm && location.hash !== from) leave(); };
     const cross = h('div', { class: 'box-x' }, h('button', { type: 'button', 'data-key': 'box-close', 'aria-label': 'Close', title: 'Close', onclick: leave },
-      s('svg', { viewBox: '0 0 20 20', width: 18, height: 18, 'aria-hidden': 'true' }, s('path', { d: 'M5.2 5.2l9.6 9.6M14.8 5.2l-9.6 9.6', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round' }))));
+      crossSign(18)));
     append(box, [cross, h('div', { class: `confirm-mark${calm ? ' calm' : ''}`, 'aria-hidden': 'true' }), build(done)]);
     // An Escape pressed inside a file chooser in the box belongs to the chooser, not to the box.
     box.addEventListener('cancel', e => { if (e.target !== box) return; e.preventDefault(); leave(); });
@@ -306,22 +350,26 @@ export function modal(build, { calm = false, label = 'dialog-title', firm = fals
 }
 
 /** A gentle question with Cancel and one plainly named answer. Resolves true or false. */
-export function confirmBox(title, text, okLabel = 'Yes', danger = true) {
+export function confirmBox(title, text, okLabel = 'Yes', danger = true, noLabel = 'Cancel') {
   return modal(done => [
     h('h2', { id: 'dialog-title', text: title }),
     [].concat(text).map(t => (t instanceof Node ? t : h('p', { text: t }))),
     h('div', { class: 'row end' },
-      h('button', { type: 'button', class: 'btn', onclick: () => done(false), text: 'Cancel' }),
+      h('button', { type: 'button', class: 'btn', onclick: () => done(false), text: noLabel }),
       h('button', { type: 'button', class: danger ? 'btn danger' : 'btn primary', onclick: () => done(true), text: okLabel })),
   ], { calm: !danger }).then(v => v === true);
 }
 
+/** The button beside a hidden box to type in, with Show and Hide in words. */
+export function showButton(input) {
+  const eye = h('button', { type: 'button', class: 'btn', 'aria-controls': input.id, text: 'Show' });
+  eye.addEventListener('click', () => { const hide = input.type === 'text'; input.type = hide ? 'password' : 'text'; eye.textContent = hide ? 'Show' : 'Hide'; input.focus(); });
+  return eye;
+}
 /** A box to type a PIN in, with Show and Hide in words. */
 export function pinField(id, label, hint) {
   const input = h('input', { id, type: 'password', autocomplete: 'off', inputmode: 'text', spellcheck: 'false', maxlength: 64 });
-  const eye = h('button', { type: 'button', class: 'btn', 'aria-controls': id, text: 'Show' });
-  eye.addEventListener('click', () => { const hide = input.type === 'text'; input.type = hide ? 'password' : 'text'; eye.textContent = hide ? 'Show' : 'Hide'; input.focus(); });
-  return { input, el: h('div', { class: 'field' }, h('label', { for: id, text: label }), h('div', { class: 'pin-row' }, input, eye), hint ? h('span', { class: 'hint', text: hint }) : null) };
+  return { input, el: h('div', { class: 'field' }, h('label', { for: id, text: label }), h('div', { class: 'pin-row' }, input, showButton(input)), hint ? h('span', { class: 'hint', text: hint }) : null) };
 }
 
 let asking = null;
@@ -354,37 +402,72 @@ export function askPin(then = '') {
       error.hidden = false; go.disabled = false; f.input.select(); f.input.focus();
     });
     return form;
-  }, { calm: true }).then(v => { asking = null; return v === true; });
+  }, { calm: true, keeps: true }).then(v => { asking = null; return v === true; });
   return asking;
 }
 
 // ---- a quiet message at the bottom of the window ----
-let toastEl = null, toastTimer = 0;
+let toastEl = null, toastTimer = 0, toastUntil = 0, toastOver = false, toastFrom = null;
 /** page-settings.js puts a finder here: which setting is behind a refusal, and how to change it. */
 export const repairs = { find: () => null };
-export function toast(text, bad = false) {
-  if (!toastEl) {
-    toastEl = h('div', { class: 'toast', role: 'status', 'aria-live': 'polite' });
-    document.body.append(toastEl);
-  }
+function makeToast() {
+  toastEl = h('div', { class: 'toast', role: 'status', 'aria-live': 'polite' });
+  document.body.append(toastEl);
+  // It stays while the mouse is over it. An ordinary message lets a press through to what is under it, so its place is measured.
+  window.addEventListener('pointermove', e => {
+    if (!toastEl.classList.contains('show')) return;
+    const r = toastEl.getBoundingClientRect(), over = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    if (over !== toastOver) { toastOver = over; waitToast(); }
+  }, { passive: true });
+  document.documentElement.addEventListener('pointerleave', () => { toastOver = false; waitToast(); });
+  toastEl.addEventListener('focusin', e => { if (e.relatedTarget && !toastEl.contains(e.relatedTarget)) toastFrom = e.relatedTarget; waitToast(); });
+  toastEl.addEventListener('focusout', () => setTimeout(waitToast));
+  toastEl.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); clearToast(); } });
+}
+/** Takes the message away when its time is over, and not while somebody is at it. */
+function waitToast() {
+  clearTimeout(toastTimer);
+  if (!toastEl?.classList.contains('show') || toastOver || toastEl.contains(document.activeElement)) return;
+  toastTimer = setTimeout(clearToast, Math.max(1500, toastUntil - Date.now()));
+}
+/**
+ * A short message. The second argument is true for something that went wrong, or { bad, undo }: undo is what the "Undo" button does.
+ * A message with a button stays longer.
+ */
+export function toast(text, opts = false) {
+  const { bad = false, undo = null } = typeof opts === 'object' && opts ? opts : { bad: !!opts };
+  if (!toastEl) makeToast();
   const fix = bad ? repairs.find(String(text)) : null;
-  swap(toastEl, h('span', { text }), fix ? h('button', { type: 'button', class: 'btn small', 'data-key': 'toast-fix', onclick: () => { clearToast(); fix.run(); } }, fix.label) : null);
-  toastEl.classList.toggle('has-fix', !!fix);
+  const back = undo ? h('button', { type: 'button', class: 'btn small', 'data-key': 'toast-undo', text: 'Undo' }) : null;
+  back?.addEventListener('click', () => { clearToast(); act(null, undo); });
+  swap(toastEl, h('span', { text }), back,
+    fix ? h('button', { type: 'button', class: 'btn small', 'data-key': 'toast-fix', onclick: () => { clearToast(); fix.run(); } }, fix.label) : null,
+    h('button', { type: 'button', class: 'toast-x', 'data-key': 'toast-close', 'aria-label': 'Close', title: 'Close', onclick: clearToast }, crossSign(15)));
+  toastEl.classList.toggle('has-fix', !!fix || !!back);
   toastEl.classList.toggle('bad', bad);
   toastEl.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('show'), fix ? 20_000 : bad ? 7000 : 3500);
+  toastUntil = Date.now() + (fix ? 20_000 : back ? 10_000 : bad ? 7000 : 3500);
+  waitToast();
 }
 /** Take the quiet message away at once, so it does not sit over a question that has just opened. */
-export function clearToast() { clearTimeout(toastTimer); if (toastEl) toastEl.classList.remove('show'); }
+export function clearToast() {
+  clearTimeout(toastTimer); toastOver = false;
+  if (!toastEl) return;
+  const inside = toastEl.contains(document.activeElement);
+  toastEl.classList.remove('show');
+  if (inside) { if (toastFrom?.isConnected) toastFrom.focus({ preventScroll: true }); else document.activeElement.blur(); }
+  toastFrom = null;
+}
 
 // ---- a message that stays until it is dismissed (a reminder that has come due) ----
 let noticesEl = null;
-/** Shows a card at the bottom corner of the window. It stays until the person presses the button. */
+/** Shows a card at the top of the screen, in the flow of the page, so it lies over nothing. It stays until the person presses the button. */
 export function notice(title, lines, { ico = null, okLabel = 'Dismiss', key = '' } = {}) {
   if (!noticesEl) {
     noticesEl = h('div', { class: 'notices', role: 'region', 'aria-label': 'Messages that are waiting for you' });
-    document.body.append(noticesEl);
+    (document.getElementById('top-lines') ?? document.body).append(noticesEl);
+    // The Workspace fits its columns into the window, so it is told how much room is taken (approvals.css).
+    new ResizeObserver(() => document.documentElement.style.setProperty('--notice-h', `${noticesEl.offsetHeight ? noticesEl.offsetHeight + 14 : 0}px`)).observe(noticesEl);
   }
   if (key) noticesEl.querySelector(`[data-notice="${CSS.escape(key)}"]`)?.remove();
   const card = h('div', { class: 'notice-card', role: 'alert', 'data-notice': key || '' },

@@ -1,7 +1,7 @@
 // Connectors: links from Atlas to other services and tools. Nothing is connected until the owner
 // adds it, and adding always shows what will leave this computer first.
-import { h, swap, api, act, toast, confirmBox, modal, pinField, plural } from './util.js';
-import { need, refusal, findKey } from './page-settings.js';
+import { h, swap, api, act, toast, confirmBox, modal, pinField, plural, loadFailed } from './util.js';
+import { need, refusal } from './page-settings.js';
 import { icon } from './icons.js';
 import { signInPart, signInFlow } from './connector-signin.js';
 import * as apps from './apps.js';
@@ -37,7 +37,6 @@ export function init(el, l) {
         h('p', { class: 'tools-honest' }, icon('info', 16), h('span', { text: HONEST })),
         h('p', { class: 'tools-honest', 'data-key': 'cn-memory-line' }, icon('chip', 16), h('span', { text: MEMORY_LINE })))));
   apps.init(els.apps);
-  findKey(root, els.search);
   live.on('state', st => {
     apps.hear(st, root.hidden);
     if (root.hidden || !st) return;
@@ -47,7 +46,7 @@ export function init(el, l) {
   live.on('safety', () => { if (view && !root.hidden && live.safety?.settings && live.safety.settings.connectors !== view.allowed) load(); });
 }
 
-export function show() { load(); apps.load(); }
+export function show() { if (!view) render(); load(); apps.load(); }
 
 async function load() {
   try { view = await api('/api/connectors'); error = ''; lastCount = live.state?.connectors ?? lastCount; }
@@ -60,7 +59,7 @@ const fresh = id => (view?.connectors || []).find(c => c.id === id);
 
 function render() {
   if (!view) {
-    swap(els.list, error ? h('p', { class: 'note bad', text: error }) : h('p', { class: 'working', text: 'Reading the list of connectors...' }));
+    swap(els.list, error ? loadFailed(error, load) : h('p', { class: 'working', text: 'Reading the list of connectors...' }));
     els.own.hidden = els.off.hidden = els.mine.hidden = true;
     return;
   }
@@ -87,7 +86,10 @@ function renderCan() {
   const list = view.connectors.filter(c => !c.added && (!kind || c.category === kind) && (!words || `${c.name} ${c.maker} ${c.what} ${c.category}`.toLowerCase().includes(words)));
   const order = view.categories || [];
   list.sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category));
-  swap(els.can, list.length ? h('ul', { class: 'cn-items' }, list.map(card))
+  // Email is no connector, but many people look for it here.
+  const mail = words.length > 2 && ['gmail', 'email', 'e-mail', 'mailbox', 'inbox', 'imap', 'outlook', 'icloud'].some(w => w.startsWith(words) || words.includes(w));
+  swap(els.can, mail ? h('p', { class: 'note' }, icon('mail', 18), h('span', {}, 'Your email has a place of its own. ', h('a', { href: '#/tools/email', 'data-key': 'cn-to-email', text: 'Go to Email' }))) : null,
+    list.length ? h('ul', { class: 'cn-items' }, list.map(card)) : mail ? null
     : h('p', { class: 'empty', text: query ? `Nothing found for "${query}".` : 'Everything here is added.' }));
   if (words || kind) els.count.textContent = plural(list.length, 'connector');
 }

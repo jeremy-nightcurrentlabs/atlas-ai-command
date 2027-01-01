@@ -110,15 +110,6 @@ repairs.find = text => {
   return key ? { label: ON[key][0], run: async () => { if (await turnOn(key)) toast('Saved. Please try again.'); } } : null;
 };
 
-/** Ctrl+F on a screen that has a box to search in goes to that box. */
-export function findKey(screen, box) {
-  document.addEventListener('keydown', e => {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'f' || e.defaultPrevented || !screen.offsetParent || document.querySelector('dialog[open]')) return;
-    if (e.target !== box && e.target.closest?.('input, textarea, select, [contenteditable]')) return;
-    e.preventDefault(); box.focus(); box.select();
-  });
-}
-
 /** One setting as a row. The panel of a screen and the Settings screen both use it. */
 export function row(id, redraw) {
   const it = ITEMS[id], now = it.now?.(), title = 'setting-' + id, options = typeof it.options === 'function' ? it.options() : it.options;

@@ -1,6 +1,6 @@
 // People, Pool tab: several PCs whose owners trust each other share work.
 // Off until the owner turns it on. Everything here asks the core and shows its words as they are.
-import { h, swap, api, act, toast, confirmBox, modal, ago, plural } from './util.js';
+import { h, swap, api, act, toast, confirmBox, modal, ago, plural, loadFailed } from './util.js';
 import { need } from './page-settings.js';
 import { icon } from './icons.js';
 import { yesNo, rowFold, factsLine, typingIn } from './people.js';
@@ -45,7 +45,7 @@ export function init(el, l) {
   setInterval(() => { if (!root.hidden && view?.on && view.peers.length && !document.querySelector('dialog[open]')) load(); }, 15000);
 }
 
-export function show() { load(); linking.load(); }
+export function show() { if (!view) render(); load(); linking.load(); }
 function later() { if (root.hidden) return; clearTimeout(timer); timer = setTimeout(load, 300); }
 
 async function load() {
@@ -56,7 +56,7 @@ async function load() {
 
 function render() {
   if (!view) {
-    swap(els.card, error ? h('p', { class: 'note bad', text: error }) : h('p', { class: 'working', text: 'Reading the pool settings...' }));
+    swap(els.card, error ? loadFailed(error, load) : h('p', { class: 'working', text: 'Reading the pool settings...' }));
     els.on.hidden = true;
     return;
   }

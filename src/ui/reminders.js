@@ -1,5 +1,5 @@
 // Reminders: what is coming, a form to add one, and the last ones that were delivered.
-import { h, swap, api, act, toast, modal, confirmBox, who, plural } from './util.js';
+import { h, swap, api, act, toast, modal, confirmBox, who, plural, loadFailed } from './util.js';
 import { locale } from './words.js';
 import { icon } from './icons.js';
 
@@ -56,7 +56,7 @@ export function init(el, l) {
   live.on('look', () => { if (view) render(); });
 }
 
-export function show() { load(); loadCalendar(); }
+export function show() { if (!view) render(); load(); loadCalendar(); }
 
 async function load() {
   try {
@@ -68,7 +68,7 @@ async function load() {
 
 function render() {
   if (!view) {
-    swap(els.open, error ? h('p', { class: 'note bad', text: error }) : h('p', { class: 'working', text: 'Reading your reminders...' }));
+    swap(els.open, error ? loadFailed(error, load) : h('p', { class: 'working', text: 'Reading your reminders...' }));
     els.add.hidden = els.delivered.hidden = els.done.hidden = true;
     return;
   }

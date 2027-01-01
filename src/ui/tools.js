@@ -1,5 +1,5 @@
 // Tools: what a brain may do for you while it answers, and your say over each tool.
-import { h, swap, api, act, toast, confirmBox, when, dur, plural } from './util.js';
+import { h, swap, api, act, toast, confirmBox, when, dur, plural, loadFailed } from './util.js';
 import { chromiumBlock } from './chromium.js';
 import { browserControl } from './browser-control.js';
 import { icon } from './icons.js';
@@ -55,7 +55,7 @@ export function init(el, l) {
   live.on('look', () => { if (view) render(); });
 }
 
-export function show() { load(); }
+export function show() { if (!view) render(); load(); }
 function later() { if (root.hidden) return; clearTimeout(timer); timer = setTimeout(load, 400); }
 
 /** Does what a button is for, and gives the keyboard back to the same button once the page is drawn again. */
@@ -73,7 +73,7 @@ async function load() {
 
 function render() {
   if (!view) {
-    swap(els.master, error ? h('p', { class: 'note bad', text: error }) : h('p', { class: 'working', text: 'Reading the tools...' }));
+    swap(els.master, error ? loadFailed(error, load) : h('p', { class: 'working', text: 'Reading the tools...' }));
     els.groups.hidden = els.recent.hidden = els.given.hidden = true;
     return;
   }

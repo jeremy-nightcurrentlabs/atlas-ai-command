@@ -13,7 +13,10 @@
 .em-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 80ch; max-height: 22em; overflow: auto; font-size: 14.5px; }
 .em-notes { display: grid; gap: 6px; color: var(--pause); }
 .em-notes li, .em-locked { display: flex; gap: 8px; align-items: flex-start; margin: 0; }
-.em-locked { color: var(--text-2); }
+.em-locked { color: var(--text-2); flex-wrap: wrap; align-items: center; }
+.em-locked > span { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.em-locked .btn { white-space: nowrap; }
+.em-form .em-pass input { font: inherit; letter-spacing: normal; min-height: var(--ctl-h); }
 .em-notes .ico, .em-locked .ico { flex: none; margin-top: 3px; }
 .em-form { display: grid; gap: 12px; }
 .em-form .field { margin: 0; }
