@@ -1,0 +1,40 @@
+<!--{"title":"Open source credits","head":"Open source projects and models that Atlas is built on","description":"The open source engines, voices, libraries and typefaces that Atlas AI Command uses, who makes them, what each one does, and the license it is under.","words":"credits, acknowledgements, licenses, third party, llama.cpp, stable-diffusion.cpp, sherpa-onnx, ONNX Runtime, Kokoro, Parakeet, Electron, Tauri, Matrix"}-->
+<p>Atlas is built on the work of other people. This page names the open source projects, voices and typefaces it uses, what each one does in Atlas, and the license it is under. Thank you to everyone who made them.</p>
+<p>Atlas is an independent project. None of the makers named here endorses it. Their names only say what Atlas works with.</p>
+
+<h2 id="engines">The engines that run the models</h2>
+<p>These come with Atlas and do the actual work of the models.</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Project</th><th scope="col">What it does in Atlas</th><th scope="col">License</th></tr></thead><tbody>
+<tr><th scope="row"><a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a></th><td>Runs the text models</td><td>MIT</td></tr>
+<tr><th scope="row"><a href="https://github.com/leejet/stable-diffusion.cpp">stable-diffusion.cpp</a></th><td>Runs the picture and video models</td><td>MIT</td></tr>
+<tr><th scope="row"><a href="https://github.com/k2-fsa/sherpa-onnx">sherpa-onnx</a></th><td>Writes down speech, and speaks</td><td>Apache 2.0</td></tr>
+<tr><th scope="row"><a href="https://github.com/microsoft/onnxruntime">ONNX Runtime</a></th><td>Works inside sherpa-onnx</td><td>MIT</td></tr>
+</tbody></table></div>
+<p>The installers also carry two parts that are not open source: NVIDIA's CUDA libraries, and on Windows the Visual C++ libraries of Microsoft. Each is under the terms of its maker.</p>
+
+<h2 id="voices">Listening and speaking</h2>
+<p>Atlas downloads these two models only when you press the button for it.</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Model</th><th scope="col">What it does in Atlas</th><th scope="col">License</th></tr></thead><tbody>
+<tr><th scope="row"><a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3">Parakeet TDT 0.6B v3</a>, by NVIDIA</th><td>Writes down what you say, in 25 languages of Europe</td><td><a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></td></tr>
+<tr><th scope="row"><a href="https://huggingface.co/hexgrad/Kokoro-82M">Kokoro 82M v1.0</a>, by hexgrad</th><td>The 54 voices Atlas can speak with</td><td><a href="https://www.apache.org/licenses/LICENSE-2.0">Apache 2.0</a></td></tr>
+<tr><th scope="row"><a href="https://github.com/hexgrad/misaki">misaki</a>, by hexgrad</th><td>Two lists of English words and how they sound</td><td>Apache 2.0</td></tr>
+</tbody></table></div>
+<p>Both models come in the form that the sherpa-onnx project made of them. That changed the format of the files, and not what the models learned.</p>
+<p>The maker of Kokoro says that it learned only from sound that is free of copyright or under a license that allows it. Two of these collections ask to be named: <a href="https://github.com/koniwa/koniwa">Koniwa</a> (<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>) and the <a href="https://datashare.ed.ac.uk/handle/10283/2353">SIWIS French Speech Synthesis Database</a> (CC BY 4.0).</p>
+
+<h2 id="program">The program and the phone app</h2>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Project</th><th scope="col">What it does in Atlas</th><th scope="col">License</th></tr></thead><tbody>
+<tr><th scope="row"><a href="https://github.com/electron/electron">Electron</a>, with Chromium and Node.js</th><td>The window on your desktop and the icon beside the clock</td><td>MIT. The licenses of the parts lie beside the program</td></tr>
+<tr><th scope="row"><a href="https://github.com/matrix-org/matrix-rust-sdk-crypto-nodejs">matrix-sdk-crypto for Node.js</a></th><td>Encrypts messages in Matrix chat rooms</td><td>Apache 2.0</td></tr>
+<tr><th scope="row"><a href="https://github.com/tauri-apps/tauri">Tauri</a>, with wry and tao</th><td>The window of the phone app</td><td>MIT or Apache 2.0</td></tr>
+<tr><th scope="row"><a href="https://github.com/androidx/androidx">AndroidX</a></th><td>Basic parts of the app for Android</td><td>Apache 2.0</td></tr>
+</tbody></table></div>
+
+<h2 id="type">The typefaces</h2>
+<p>Atlas and this website use three: <a href="https://github.com/google/fonts/tree/main/ofl/michroma">Michroma</a> for names, <a href="https://github.com/rsms/inter">Inter</a> for text, and <a href="https://github.com/JetBrains/JetBrainsMono">JetBrains Mono</a> for code. All three are under the SIL Open Font License 1.1.</p>
+
+<h2 id="models">The models you choose yourself</h2>
+<p>Atlas comes with no AI model. You download the ones you want, and each has a license of its own, set by its maker. Read it before you use a model for business. <a href="/models.html">The list of models</a></p>
+
+<h2 id="full">The full list</h2>
+<p>The <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/THIRD-PARTY-NOTICES.md">notices file</a> in the source code has the details for each version. If somebody is missing or named wrongly, please tell us in an <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/issues">issue on GitHub</a>.</p>

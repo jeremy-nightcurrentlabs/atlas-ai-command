@@ -125,7 +125,7 @@ const GITHUB = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0a8 8 0 
 const FOOT = [
   ['Atlas', [['/download.html', 'Download'], ['/features.html', 'Features'], ['/right-for-me.html', 'Is it right for me?'], ['/changelog.html', 'What changed'], ['/papers.html', 'How it works']]],
   ['Help', [['/guides/index.html', 'All guides'], ['/guides/first-steps.html', 'First steps'], ['/guides/fix-problems.html', 'Fix problems'], ['/answers/index.html', 'Answers'], ['/guides/words.html', 'Words explained'], ['/faq.html', 'Questions']]],
-  ['Trust', [['/about.html', 'Who makes Atlas'], ['/safety.html', 'Safety'], ['/privacy.html', 'Privacy'], ['/privacy-rating.html', 'Privacy rating'], ['/tested.html', 'What is tested'], [REPO + '/blob/main/LICENSE', 'License and terms (MIT)']]],
+  ['Trust', [['/about.html', 'Who makes Atlas'], ['/credits.html', 'Open source credits'], ['/safety.html', 'Safety'], ['/privacy.html', 'Privacy'], ['/privacy-rating.html', 'Privacy rating'], ['/tested.html', 'What is tested'], [REPO + '/blob/main/LICENSE', 'License and terms (MIT)']]],
   ['Project', [[REPO, 'Source code on GitHub'], [REPO + '/issues', 'Report a problem'], [REPO + '/security', 'Report a security problem'], ['/feed.xml', 'Feed of new versions']]],
 ];
 // What is on the sharing pictures.
