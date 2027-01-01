@@ -237,6 +237,7 @@ test('a model added with a size of its own is placed by what its file says, not 
   // Whether it runs at all is not judged more boldly than before, and a figure in the settings counts.
   const split = (c: object) => makeBrain({ id: 'x', name: 'x', kind: 'builtin-text', config: { ...big, ...c } } as any).split!()!;
   assert.equal(split({}).leastMb, split({ kvMb: 45 }).leastMb); assert.equal(split({}).goodMb, split({ kvMb: 12 }).goodMb);
+  const plain = split({ mmprojPath: undefined }).goodMb; assert.equal(split({ mmprojPath: undefined, fastest: true }).goodMb, plain + 1024, 'the fastest way leaves more of the card free, with pictures or without');
   write(0); assert.equal(readGguf(file).kvMb, undefined); assert.equal(split({}).goodMb, split({ kvMb: 45 }).goodMb, 'a file that says nothing');
 });
 
@@ -252,7 +253,7 @@ test('experts are not locked in ordinary memory when Windows could then promise 
   // The owner may choose the fastest way, as far as the model itself fits.
   const own = (ramFreeMb: number, commitFreeMb?: number) => splitArgs(MISTRAL, { step: 0, keepFreeMb: 1024, ramFreeMb, ramTotalMb: 65_000, commitFreeMb, fastest: true }).join(' ');
   assert.doesNotMatch(own(56_200, 51_700), /--load-mode/); assert.match(own(56_200, 51_700), /--cache-ram 1024 /); assert.doesNotMatch(own(53_600, 51_700), /--load-mode/);
-  assert.match(own(50_000, 51_700), /--load-mode auto/); assert.match(own(56_200, 48_000), /--load-mode auto/, 'it would not fit'); assert.match(own(56_200, 0), /--load-mode mmap/, 'Windows did not say');
+  assert.match(own(50_000, 51_700), /--load-mode auto/); assert.match(own(56_200, 48_000), /--load-mode auto/, 'it would not fit'); assert.match(own(56_200, 50_500), /--load-mode auto/, 'next to nothing would be left to promise'); assert.match(own(52_500, 51_700), /--load-mode auto/, 'nor of free memory'); assert.match(own(56_200, 0), /--load-mode mmap/, 'Windows did not say');
   // The Governor asks before it loads, and what goes on the card counts too. No answer means the careful way.
   const way = async (mb: number | undefined) => { const r = rig({ commitFreeMb: async () => mb }); const was = os.freemem; os.freemem = () => 60_000 * M; try { (await r.get('big')).release(); return r.sup.specs[0]; } finally { os.freemem = was; await r.gov.shutdown(); } };
   assert.match(await way(0), /--load-mode mmap/); assert.match(await way(26_300), /--load-mode auto/, 'enough for all of it only when the card is not counted'); assert.doesNotMatch(await way(60_000), /--load-mode/); assert.doesNotMatch(await way(undefined), /--load-mode/);

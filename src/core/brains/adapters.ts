@@ -11,7 +11,7 @@ import { ChatGptBrain } from './chatgpt.ts';
 import { GrokBrain } from './grok.ts';
 import { OnlineBrain } from './online.ts';
 import type { EngineSpec } from '../engines/supervisor.ts';
-import { bareMb, EYES_SPARE_MB, expertsOf, fullMb, kvOf, leastMb, ramMb, splitArgs, type Experts, type Room } from '../experts.ts';
+import { bareMb, expertsOf, fullMb, kvOf, leastMb, ramMb, SPARE_MB, splitArgs, type Experts, type Room } from '../experts.ts';
 import { wideArgs, type Wide } from '../split.ts';
 import { earsOf, type Ears } from '../hears.ts';
 
@@ -50,12 +50,12 @@ export class BuiltinTextBrain implements Brain {
   }
   /** Memory for the add-on that is laid over it. */
   private addOnMb() { const c = this.row.config; return addOn(c) ? fileMb(c.loraPath) : 0; }
-  private eyesSpareMb() { return this.row.config.mmprojPath ? EYES_SPARE_MB : 0; }
+  private spareMb() { const c = this.row.config; return c.mmprojPath || c.fastest === true ? SPARE_MB : 0; }
   /** A model added with a size of its own has no kvMb in its settings. Its file is asked then, or a big memory would be counted several times too high, and the
    *  model would start in the slowest way on a card with plenty of room. Whether it runs at all (leastMb) keeps to the careful sum. */
   split() {
     const e = this.experts(), c = this.row.config, more = fileMb(c.mmprojPath) + this.addOnMb(), ctx = c.ctx ?? 8192;
-    return e && { leastMb: bareMb(e, more, ctx, c.kvMb), goodMb: leastMb(e, more, ctx, c.kvMb ?? kvOf(c.modelPath)) + this.eyesSpareMb(), ramMb: ramMb(e) };
+    return e && { leastMb: bareMb(e, more, ctx, c.kvMb), goodMb: leastMb(e, more, ctx, c.kvMb ?? kvOf(c.modelPath)) + this.spareMb(), ramMb: ramMb(e) };
   }
   needMb() {
     const c = this.row.config, e = this.experts();
@@ -78,7 +78,7 @@ export class BuiltinTextBrain implements Brain {
   async engineSpec(env: EngineEnv, room?: Room, wide?: Wide): Promise<EngineSpec> {
     const c = this.row.config, e = this.experts();
     const log = path.join(env.logDir, `engine-${this.row.id}.log`);
-    const place = !this.usesLocalGpu ? ['--device', 'none'] : wide ? wideArgs(wide) : e && room ? splitArgs(e, { ...room, fastest: c.fastest === true, keepFreeMb: room.keepFreeMb + this.addOnMb() + this.eyesSpareMb() }) : ['-ngl', String((e ? undefined : c.gpuLayers) ?? 999)];
+    const place = !this.usesLocalGpu ? ['--device', 'none'] : wide ? wideArgs(wide) : e && room ? splitArgs(e, { ...room, fastest: c.fastest === true, keepFreeMb: room.keepFreeMb + this.addOnMb() + this.spareMb() }) : ['-ngl', String((e ? undefined : c.gpuLayers) ?? 999)];
     if (c.flashAttention === 'off') place.push('--flash-attn', 'off');       // this model stopped the engine on this card: see core.ts
     if (Array.isArray(c.engineCmd)) {   // a stand-in engine, used by tests
       return { label: this.row.name, cmd: c.engineCmd[0], args: [...c.engineCmd.slice(1), ...(e || wide ? place : [])], healthPath: '/health', logFile: log, readyTimeoutMs: c.readyTimeoutMs };
