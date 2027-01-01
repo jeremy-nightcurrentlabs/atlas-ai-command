@@ -934,7 +934,7 @@ async function reloadTab(tab, mayGo) {
 
 async function closeTab(tab) {
   if (tab.dirty && !(await confirmBox(`Close "${tab.title}" without saving?`, 'Your changes to this file have not been saved. They will be lost.', 'Close without saving'))) return;
-  const k = st.tabs.indexOf(tab);
+  const k = st.tabs.indexOf(tab); if (k < 0) return;      // pressed twice: it is closed already
   st.tabs.splice(k, 1);
   if (st.cur === tab.key) st.cur = (st.tabs[k] || st.tabs[k - 1])?.key || '';
   renderTabs(); renderViewer();
@@ -944,14 +944,16 @@ async function closeTab(tab) {
 function renderTabs() {
   if (!els.tabs) return;
   renderTools();
-  swap(els.tabs, st.tabs.map(t => h('button', { type: 'button', role: 'tab', class: `ws-tab${t.key === st.cur ? ' on' : ''}`, 'aria-selected': t.key === st.cur ? 'true' : 'false', 'data-key': 'tab:' + t.key,
-    onclick: () => { st.cur = t.key; renderTabs(); renderViewer(); if (st.side === 'files' && !st.search) renderFiles(); },
-    // The middle button closes a tab, and so does Delete on it. The first would otherwise begin to scroll.
-    onmousedown: e => { if (e.button === 1) e.preventDefault(); }, onauxclick: e => { if (e.button === 1) { e.preventDefault(); closeTab(t); } },
-    onkeydown: e => { if (e.key === 'Delete' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) { e.preventDefault(); closeTab(t).then(() => { if (document.activeElement === document.body) els.tabs.querySelector('.on')?.focus(); }); } } },
-    icon(t.type === 'file' ? (t.info.kind === 'image' ? 'picture' : 'file') : t.type === 'tests' ? 'check' : 'history', 15),
-    h('span', { text: t.title }),
-    t.dirty ? [h('span', { class: 'ws-dot', 'aria-hidden': 'true' }), h('span', { class: 'sr-only', text: ' (not saved)' })] : null)));
+  // Two buttons side by side, because a button cannot stand in a button: the name shows the file, the cross closes it. The middle button
+  // closes a tab, and so does Delete on it. The first would otherwise begin to scroll.
+  swap(els.tabs, st.tabs.map(t => h('div', { class: `ws-tab${t.key === st.cur ? ' on' : ''}`, role: 'presentation', onmousedown: e => { if (e.button === 1) e.preventDefault(); }, onauxclick: e => { if (e.button === 1) { e.preventDefault(); closeTab(t); } } },
+    h('button', { type: 'button', role: 'tab', class: 'ws-tab-name', 'aria-selected': t.key === st.cur ? 'true' : 'false', 'data-key': 'tab:' + t.key,
+      onclick: () => { st.cur = t.key; renderTabs(); renderViewer(); if (st.side === 'files' && !st.search) renderFiles(); },
+      onkeydown: e => { if (e.key === 'Delete' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey) { e.preventDefault(); closeTab(t).then(() => { if (document.activeElement === document.body) els.tabs.querySelector('.on .ws-tab-name')?.focus(); }); } } },
+      icon(t.type === 'file' ? (t.info.kind === 'image' ? 'picture' : 'file') : t.type === 'tests' ? 'check' : 'history', 15),
+      h('span', { text: t.title }),
+      t.dirty ? [h('span', { class: 'ws-dot', 'aria-hidden': 'true' }), h('span', { class: 'sr-only', text: ' (not saved)' })] : null),
+    h('button', { type: 'button', class: 'ws-tab-x', tabindex: -1, 'data-key': 'tab-x:' + t.key, 'aria-label': 'Close this tab', title: 'Close this tab', onclick: () => closeTab(t) }, icon('cross', 14)))));
   els.tabs.hidden = !st.tabs.length;
   // With many tabs, the one that was just opened may stand outside the strip.
   if (tabSeen === st.cur) return;

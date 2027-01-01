@@ -104,7 +104,11 @@ dialog.confirm.wide { --box-w: 680px; }
 
 /* ---- open files: tabs, the bar, the viewer ---- */
 .ws-tabs { display: flex; overflow-x: auto; scrollbar-width: thin; background: var(--surface-2); border-bottom: 1px solid var(--line); flex: none; }
-.ws-tab { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 14px; border: 0; border-inline-end: 1px solid var(--line); border-bottom: 3px solid transparent; background: none; color: var(--text-2); font: 600 15px/1.2 var(--font-body); white-space: nowrap; cursor: pointer; }
+.ws-tab { display: inline-flex; flex: none; align-items: center; min-height: 44px; padding-inline-end: 6px; border-inline-end: 1px solid var(--line); border-bottom: 3px solid transparent; color: var(--text-2); white-space: nowrap; }
+.ws-tab-name { display: inline-flex; align-items: center; gap: 7px; align-self: stretch; padding: 0 6px 0 14px; padding-inline: 14px 6px; border: 0; background: none; color: inherit; font: 600 15px/1.2 var(--font-body); white-space: nowrap; cursor: pointer; }
+.ws-tab-x { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-2); cursor: pointer; }
+.ws-tab-x:hover { background: var(--surface-3, var(--line)); color: var(--text); }
+.ws-tab-x .ico { color: inherit; }
 .ws-tab:hover { color: var(--text); }
 .ws-tab.on { background: var(--surface); color: var(--text); border-bottom-color: var(--brass-fill); }
 .ws-tab .ico { color: var(--text-3); }
