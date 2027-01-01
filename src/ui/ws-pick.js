@@ -39,3 +39,25 @@ export function meantBy(chosen, row, out) {
   if (!row || row.path === out || chosen.some(i => i.path === row.path)) return chosen;
   return [row];
 }
+
+const BY = { date: (a, b) => (b.changedAt ?? 0) - (a.changedAt ?? 0), kind: (a, b) => ending(a.name).localeCompare(ending(b.name)), name: () => 0 };
+const ending = name => (name.lastIndexOf('.') > 0 ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '');
+/** What is in a folder by 'name', 'date' (the newest first) or 'kind'. Folders stay on top, and what is alike stays in the order of the names. */
+export const sorted = (entries, by) => [...entries].sort((a, b) => Number(b.dir) - Number(a.dir)
+  || (a.dir && by === 'kind' ? 0 : (BY[by] ?? BY.name)(a, b)) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+
+const NO_ENDING = /^(?:\.|dockerfile$|makefile$|license$|procfile$|gemfile$|rakefile$|justfile$|jenkinsfile$|vagrantfile$|codeowners$|cname$)/i;
+/** The name for a new file: without an ending it becomes a .md, but for the few names that have none. */
+export const newName = name => (name.includes('.') || NO_ENDING.test(name) ? name : `${name}.md`);
+
+/** The file in the workspace that a link in a file of this folder leads to, or null when it leads out of it. */
+export function linkedFile(dir, href) {
+  if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(href)) return null;
+  let to; try { to = decodeURIComponent(href.replace(/[?#].*$/, '')); } catch { return null; }
+  if (!to) return null;
+  const at = to.startsWith('/') || !dir ? [] : dir.split('/');
+  for (const part of to.split(/[\\/]/)) {
+    if (part === '..') { if (!at.length) return null; at.pop(); } else if (part && part !== '.') at.push(part);
+  }
+  return at.join('/') || null;
+}

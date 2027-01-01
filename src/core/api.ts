@@ -386,6 +386,8 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     },
     [`GET ${W}/search`]: (_q: Rq, _r: unknown, u: URL, m: RegExpMatchArray) => workspaces.search(m[1], u.searchParams.get('q'), { matchCase: u.searchParams.get('case') === '1' }),
     [`GET ${W}/kept`]: (_q: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => workspaces.kept(m[1]),
+    // One kept copy, to look at before it is put back. null: a folder, not text, or very large.
+    [`GET ${W}/kept/text`]: (_q: Rq, _r: unknown, u: URL, m: RegExpMatchArray) => { workspaces.get(m[1]); return { text: workspaces.keptText(m[1], u.searchParams.get('kept') ?? '', 2_000_000) }; },
     [`POST ${W}/file`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req); return workspaces.write(m[1], b.path, b.text, { expectChangedAt: b.expectChangedAt, create: b.create === true }); },
     [`POST ${W}/folder`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return workspaces.makeFolder(m[1], (await readJson(req)).path); },
     [`POST ${W}/rename`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req); return workspaces.rename(m[1], b.from, b.to); },
