@@ -131,7 +131,7 @@ export const assistant = {
     a.watch = h('section', { id: 'home-watch' });
     a.phone = h('section', { id: 'home-phone' });
     a.setup = h('section', { id: 'home-setup-link', hidden: true }, h('p', { class: 'home-p' }, h('a', { href: '#/home/setup', 'data-key': 'home-setup-side', text: 'Let Atlas set up your day' })));
-    addTip('home', { id: 'home-setup', icon: 'wand', title: 'Let Atlas set up your day', text: 'Answer three questions, and a summary with the weather comes every morning.', button: 'Start',
+    addTip('home', { id: 'home-setup', icon: 'wand', title: 'Let Atlas set up your day', text: 'Atlas asks about your day, and builds your summary, your reminders and more from the answers.', button: 'Start',
       run: () => { location.hash = '#/home/setup'; }, on: () => a.wizard === false, fits: () => a.wizard === true && !!view?.talk.length });      // an empty conversation has the card
     a.tips = tipBox('home', { calm: () => location.hash === '#/home' && !!view && !view.typing && !view.game && !working().length && !a.form.hidden && !a.input.value.trim() });
     el.append(
@@ -235,7 +235,7 @@ function drawAssistant() {
   for (const id of bubbles.keys()) if (!ids.has(id)) bubbles.delete(id);
   a.hello ||= h('div', { class: 'try-hello' }, mark(52), h('h2', { text: 'What can I do for you?' }), h('p', { text: 'Reminders, searches and games in one place. Write to it here, or from a chat app on your phone.' }));
   // The questions about the day are offered here until they were answered once and set up.
-  a.card ||= h('a', { class: 'hs-card', href: '#/home/setup', 'data-key': 'home-setup-go' }, icon('wand', 22), h('span', {}, h('strong', { text: 'Let Atlas set up your day' }), h('span', { text: 'Three questions, about a minute.' })), icon('right', 16));
+  a.card ||= h('a', { class: 'hs-card', href: '#/home/setup', 'data-key': 'home-setup-go' }, icon('wand', 22), h('span', {}, h('strong', { text: 'Let Atlas set up your day' }), h('span', { text: 'A few short questions, and it runs with you.' })), icon('right', 16));
   if (!a.wizard) a.card.remove(); else if (!a.card.parentNode) a.hello.querySelector('p').after(a.card);
   if (!a.typing) {
     a.doing = h('div', { class: 'msg-extra' }); a.askEl = h('div', { class: 'approval-slot' });

@@ -90,6 +90,18 @@ test('the summary: by code, each part by itself, on time once, late once, and on
   } finally { await rig.close(); }
 });
 
+test('the summary can greet by name, and come at another time at the weekend', async () => {
+  const rig = await makeRig(), { C, w, call, cmd } = await world(rig), at = (d: number, h: number, mi = 0) => new Date(2026, 11, d, h, mi).getTime();
+  try {
+    for (const b of [{ name: 5 }, { name: 'x'.repeat(61) }, { also: 'late' }, { also: { at: '9:00', days: [6] } }, { also: { at: '09:00', days: [] } }, { also: { at: '09:00' } }]) assert.equal((await call('POST', '/api/home-checkins/brief', b)).status, 400, JSON.stringify(b));
+    const v = (await call('POST', '/api/home-checkins/brief', { on: true, at: '07:30', name: ' Sam\n', also: { at: '09:00', days: [6, 0] } })).data.brief; assert.deepEqual([v.name, v.also], ['Sam', { at: '09:00', days: [0, 6] }]);
+    w.now = at(25, 7, 31); await C.tick(); assert.equal(w.home.length, 1); assert.match(w.home[0], /^Good morning, Sam\. Your summary for Friday 25 December\.\n/); w.now = at(26, 7, 31); await C.tick(); assert.equal(w.home.length, 1, 'not yet on a Saturday'); w.now = at(26, 9, 20); await C.tick(); assert.equal(w.home.length, 2); assert.match(w.home[1], /not awake at 9:00/);
+    w.now = at(26, 14); assert.match(await cmd('brief'), /^Good afternoon, Sam\./); w.now = at(26, 20); assert.match(await cmd('brief'), /^Good evening, Sam\./);
+    // One time for all days again, as it is said in the chat.
+    assert.match(await cmd('brief on'), /comes at 7:30 every day, and at 9:00 at the weekend\./); assert.match(await cmd('brief at 8:00'), /comes at 8:00 every day\./); assert.equal(C.state.brief.also, null); await call('POST', '/api/home-checkins/brief', { name: '' }); assert.match(await cmd('brief'), /^Your summary for/);
+  } finally { await rig.close(); }
+});
+
 test('for the owner alone, in private, and changes ask for the PIN', async () => {
   const rig = await makeRig(), { w, call, cmd, C } = await world(rig);
   try {

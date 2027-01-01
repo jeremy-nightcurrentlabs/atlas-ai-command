@@ -17,7 +17,7 @@ import { CREDIT } from '../home/weather.ts';
 import { readParcels, SEARCHES, DAYS as PARCEL_DAYS, MOST as PARCEL_MAILS, type Letter } from '../home/packages.ts';
 import type { Shown } from '../home/calendar.ts';
 import { onDay, today, wall } from '../home/zone.ts';
-import { addItem, dueBrief, EVERY, fresh, line, mark, MOST_ITEMS, near, noLinks, print, question, readClock, readNews, sayBrief, sayClock, sayNews, SECTIONS, setBrief, setEye, settled, skyFacts, snapshot, within,
+import { addItem, dueBrief, EVERY, fresh, line, mark, MOST_ITEMS, near, noLinks, print, question, readClock, readNews, sayBrief, sayByItself, sayClock, sayHello, sayNews, SECTIONS, setBrief, setEye, settled, skyFacts, snapshot, within,
   type Fact, type Gathered, type Said, type Section, type State } from '../home/checkins.ts';
 import type { Asker } from './home.ts';
 
@@ -105,7 +105,7 @@ export class Checkins {
       }
       case 'reminders': {
         const t = today(now, zone), l = this.reminders(onDay(t, 0, zone), onDay(t + 1, 0, zone));
-        out.lines = [...l.slice(0, 15).map(r => `${clock(r.dueAt, zone)}: ${r.kind === 'ask' ? 'I will do this by myself: ' : ''}${line(r.text)}`), ...(l.length > 15 ? [`And ${l.length - 15} more.`] : [])]; if (!l.length) out.quiet = 'no reminders for the rest of today'; return out;
+        out.lines = [...l.slice(0, 15).map(r => `${clock(r.dueAt, zone)}: ${r.kind === 'ask' ? `I will do this by myself: ${sayByItself(r.text)}` : line(r.text)}`), ...(l.length > 15 ? [`And ${l.length - 15} more.`] : [])]; if (!l.length) out.quiet = 'no reminders for the rest of today'; return out;
       }
       case 'parcels': { const p = await this.parcels(0); out.lines = p.list.map(x => x.text); if (p.trouble) out.lines.push(`Not every mailbox could be read. ${p.trouble}`); else if (!p.list.length) out.quiet = 'no parcels on their way'; return out; }
       case 'mail': {
@@ -124,11 +124,11 @@ export class Checkins {
   /** Puts the summary together. Two at once are one. */
   brief(late = 0): Promise<string> {
     return (this.briefing ??= (async () => {
-      const now = this.now(), b = this.state.brief, since = b.at ? Math.max(b.at, now - 7 * DAY) : now - DAY, zone = this.zone(), wanted = SECTIONS.filter(s => !b.off.includes(s.id) && this.ready(s.id));
+      const now = this.now(), b = this.state.brief, since = b.at ? Math.max(b.at, now - 7 * DAY) : now - DAY, zone = this.zone(), wanted = SECTIONS.filter(s => !b.off.includes(s.id) && this.ready(s.id)), said = (ms: number) => { const t = wall(ms, zone); return sayClock(t.h * 60 + t.mi); };
       this.d.changed();
       const parts = await Promise.all(wanted.map(async s => { try { return await this.slow(this.part(s.id, now, since)); } catch (e) { return { id: s.id, lines: [], trouble: reason(e) }; } }));
       if (this.halt.signal.aborted) throw new NotNow('Atlas is closing.');
-      const day = plainWhen(now, zone).replace(/ \d{4} at .*$/, ''), text = sayBrief(parts, day, late > 5 * MIN ? ` It is late, because I was not awake at ${sayClock(b.minute)}.` : '', CREDIT), bad = parts.filter(p => p.trouble).length;
+      const day = plainWhen(now, zone).replace(/ \d{4} at .*$/, ''), text = sayBrief(parts, day, late > 5 * MIN ? ` It is late, because I was not awake at ${said(now - late)}.` : '', CREDIT, sayHello(b.name, wall(now, zone).h)), bad = parts.filter(p => p.trouble).length;
       this.last = text; this.save(s => { s.brief.at = now; s.brief.came = bad ? `${bad} of ${parts.length} parts could not be read` : ''; });
       return text;
     })().finally(() => { this.briefing = null; this.d.changed(); }));
@@ -286,7 +286,7 @@ export class Checkins {
   view() {
     const s = this.state, { brief: b, eye: e } = s, g = this.core.parts.channels?.rooms?.() ?? [], cards = this.brains();
     return { now: this.now(), space: s.space, held: s.held, rooms: g.filter((r: any) => !r.shared && !r.open).map((r: any) => ({ space: r.space.slice(0, 80), name: r.name })),
-      brief: { on: b.on, at: sayClock(b.minute).padStart(5, '0'), days: b.days, last: b.at, came: b.came, busy: !!this.briefing, text: this.last, parts: SECTIONS.map(x => ({ id: x.id, name: x.name, on: !b.off.includes(x.id), ready: this.ready(x.id), missing: x.missing, link: x.link })) },
+      brief: { on: b.on, at: sayClock(b.minute).padStart(5, '0'), days: b.days, also: b.also && { at: sayClock(b.also.minute).padStart(5, '0'), days: b.also.days }, name: b.name, last: b.at, came: b.came, busy: !!this.briefing, text: this.last, parts: SECTIONS.map(x => ({ id: x.id, name: x.name, on: !b.off.includes(x.id), ready: this.ready(x.id), missing: x.missing, link: x.link })) },
       eye: { on: e.on, every: e.every, from: e.from, to: e.to, list: e.list, last: e.at, came: e.came, wait: e.wait > this.now() ? e.wait : 0, waits: e.on ? this.waits : '', busy: !!this.looking, most: MOST_ITEMS, choices: EVERY, brainId: e.brainId, brains: cards.map(x => ({ id: x.row.id, name: x.row.name, here: this.here(x), online: !this.here(x) && leaves(x) })) } };
   }
   setBrief(v: any) { const now = this.now(), zone = this.zone(), n = setBrief(this.state.brief, v, now, zone); this.save(s => { s.brief = n; }); this.d.changed(); }
@@ -324,9 +324,10 @@ export class Checkins {
       if (/^here$/i.test(r)) return spot();
       if (!m && !/^on$/i.test(r)) return BRIEF_HELP;
       const minute = m ? readClock(m[1]) : s.brief.minute, d = (m?.[2] ?? m?.[3] ?? '').toLowerCase(), days = /^weekd/.test(d) ? [1, 2, 3, 4, 5] : /^weeke/.test(d) ? [0, 6] : d ? [0, 1, 2, 3, 4, 5, 6] : s.brief.days;
-      this.setBrief({ on: true, at: sayClock(minute).padStart(5, '0'), days });
+      this.setBrief({ on: true, at: sayClock(minute).padStart(5, '0'), days, ...(m ? { also: null } : {}) });
       const missing = SECTIONS.filter(x => !this.ready(x.id)).length;
-      return `Your summary comes at ${sayClock(minute)}${days.length === 7 ? ' every day' : days.join() === '1,2,3,4,5' ? ' on weekdays' : days.join() === '0,6' ? ' on weekends' : ' on the days you chose'}. ${settled(minute, this.now(), this.zone()) === today(this.now(), this.zone()) ? 'The first one comes tomorrow or later, and .brief gives you one now.' : '.brief gives you one now.'}${missing ? ' What belongs in it, and what is not set up yet, stands on the Home screen, under Abilities.' : ''}`;
+      const also = this.state.brief.also, other = also && days.some(x => also.days.includes(x)) ? `, and at ${sayClock(also.minute)}${also.days.join() === '0,6' ? ' at the weekend' : ' on some of them'}` : '';
+      return `Your summary comes at ${sayClock(minute)}${days.length === 7 ? ' every day' : days.join() === '1,2,3,4,5' ? ' on weekdays' : days.join() === '0,6' ? ' on weekends' : ' on the days you chose'}${other}. ${settled(minute, this.now(), this.zone()) === today(this.now(), this.zone()) ? 'The first one comes tomorrow or later, and .brief gives you one now.' : '.brief gives you one now.'}${missing ? ' What belongs in it, and what is not set up yet, stands on the Home screen, under Abilities.' : ''}`;
     }
     const list = () => (this.state.eye.list.length ? ['I keep an eye on:', ...this.state.eye.list.map((i, n) => `${n + 1}. ${i.text}`)].join('\n') : 'I keep an eye on nothing yet. For example: .eye add tell me if rain is coming while the washing is out'), often = (n: number) => (n < 60 ? `${n} minutes` : n === 60 ? 'hour' : `${n / 60} hours`);
     const add = /^add ([\s\S]+)$/i.exec(r), gone = /^(?:remove|delete|done) #?(\d{1,2})$/i.exec(r);

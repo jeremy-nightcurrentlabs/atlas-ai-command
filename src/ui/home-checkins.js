@@ -36,6 +36,10 @@ const choice = (id, label, list, now, press) => { const s = h('select', { id, 'd
 function drawBrief() {
   const b = view.brief, missing = b.parts.filter(p => !p.ready), places = [...new Map(missing.map(p => [p.missing, p])).values()];
   if (document.activeElement !== el.time) el.time.value = b.at;
+  if (document.activeElement !== el.late) el.late.value = b.also?.at ?? '';
+  if (document.activeElement !== el.name) el.name.value = b.name;
+  // At the weekend there can be another time, and it goes away with the days themselves.
+  el.lateBox.hidden = !(b.also?.days ?? [0, 6]).some(d => b.days.includes(d));
   swap(el.briefTop, h('h3', { text: 'Your summary of the day' }),
     h('p', { class: 'home-p', text: 'What the day brings, in one message. Atlas puts it together by itself, without a model.' }),
     tick('ck-brief-on', b.on, 'Send it by itself', on => save('/brief', { on })));
@@ -101,13 +105,19 @@ export const panel = {
     el.time = h('input', { type: 'time', id: 'ck-time', 'data-key': 'ck-time' });
     el.time.addEventListener('blur', () => { if (view && el.time.value && el.time.value !== view.brief.at) save('/brief', { at: el.time.value }); });
     el.time.addEventListener('keydown', e => { if (e.key === 'Enter') el.time.blur(); });
+    el.late = h('input', { type: 'time', id: 'ck-late', 'data-key': 'ck-late', 'aria-describedby': 'ck-late-hint' });
+    el.late.addEventListener('blur', () => { if (view && el.late.value !== (view.brief.also?.at ?? '')) save('/brief', { also: el.late.value ? { at: el.late.value, days: view.brief.also?.days ?? [0, 6] } : null }); });
+    el.name = h('input', { type: 'text', id: 'ck-name', maxlength: 60, autocomplete: 'given-name', 'data-key': 'ck-name', 'aria-describedby': 'ck-name-hint' });
+    el.name.addEventListener('blur', () => { if (view && el.name.value.trim() !== view.brief.name) save('/brief', { name: el.name.value.trim() }); });
+    for (const x of [el.late, el.name]) x.addEventListener('keydown', e => { if (e.key === 'Enter') x.blur(); });
+    el.lateBox = h('div', { class: 'field' }, h('label', { for: 'ck-late', text: 'At the weekend' }), el.late, h('span', { class: 'hint', id: 'ck-late-hint', text: 'Leave it empty for the same time.' }));
     el.text = h('input', { type: 'text', id: 'ck-text', maxlength: 200, autocomplete: 'off', 'data-key': 'ck-text', placeholder: 'Tell me if rain is coming' });
     const go = h('button', { type: 'submit', class: 'btn', 'data-key': 'ck-add' }, icon('plus', 16), h('span', { text: 'Add' }));
     el.add = h('form', { class: 'field ck-add', onsubmit: async e => { e.preventDefault(); const text = el.text.value.trim(); if (!text) { el.text.focus(); return; } await act(go, async () => { if (await save('/list', { text })) el.text.value = ''; }); el.text.focus(); } }, h('label', { for: 'ck-text', text: 'One more thing' }), h('div', { class: 'row' }, el.text, go));
     for (const k of ['briefTop', 'briefMore', 'eyeTop', 'eyeMore', 'where']) el[k] = h('div', { class: 'ck-' + k.toLowerCase() });
     el.days = h('div', { class: 'seg-buttons ck-days', role: 'group', 'aria-label': 'On these days' });
     el.body = h('div', { hidden: true }, h('div', { class: 'ck-two' },
-      h('div', {}, el.briefTop, h('div', { class: 'ck-fields ck-when' }, h('div', { class: 'field' }, h('label', { for: 'ck-time', text: 'At' }), el.time), h('div', { class: 'field' }, h('label', { text: 'On' }), el.days)), el.briefMore),
+      h('div', {}, el.briefTop, h('div', { class: 'ck-fields ck-when' }, h('div', { class: 'field' }, h('label', { for: 'ck-time', text: 'At' }), el.time), h('div', { class: 'field' }, h('label', { text: 'On' }), el.days), el.lateBox, h('div', { class: 'field' }, h('label', { for: 'ck-name', text: 'It greets you as' }), el.name, h('span', { class: 'hint', id: 'ck-name-hint', text: 'Leave it empty for no name.' }))), el.briefMore),
       h('div', {}, el.eyeTop, el.add, el.eyeMore)), el.where);
     el.root = h('section', { class: 'panel', id: 'home-checkins' }, h('div', { class: 'panel-head' }, h('h2', { text: 'By itself' }), el.meta), el.wait, el.body);
     let seen = '';

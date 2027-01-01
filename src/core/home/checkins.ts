@@ -24,13 +24,14 @@ export const SECTIONS: { id: Section; name: string; missing: string; link: strin
   { id: 'finds', name: 'News of your searches', missing: 'Keep a search', link: '#/home/searches' },
   { id: 'self', name: 'What Atlas found when it checked itself', missing: 'Turn on the nightly check', link: '#/safety' },
 ];
-export type Brief = { on: boolean; minute: number; days: number[]; off: Section[]; day: number; at: number; came: string };
+/** also: another time on some of its days, such as at the weekend. name: whom it greets. */
+export type Brief = { on: boolean; minute: number; days: number[]; also: { minute: number; days: number[] } | null; name: string; off: Section[]; day: number; at: number; came: string };
 export type Item = { id: string; text: string };
 export type Eye = { on: boolean; every: number; from: number; to: number; brainId: string; away: string; list: Item[]; at: number; came: string; seen: string; fails: number; wait: number; job: string };
 export type State = { brief: Brief; eye: Eye; space: string; held: number };
 export const EVERY = [30, 60, 120, 240], MOST_ITEMS = 20, MOST_WORDS = 200;
 const LATE = 3 * 3_600_000, HOUR = 3_600_000, ALL = [0, 1, 2, 3, 4, 5, 6];
-export const fresh = (): State => ({ brief: { on: false, minute: 450, days: [...ALL], off: [], day: 0, at: 0, came: '' },
+export const fresh = (): State => ({ brief: { on: false, minute: 450, days: [...ALL], also: null, name: '', off: [], day: 0, at: 0, came: '' },
   eye: { on: false, every: 60, from: 8, to: 21, brainId: '', away: '', list: [], at: 0, came: '', seen: '', fails: 0, wait: 0, job: '' }, space: '', held: 0 });
 
 export const line = (v: unknown, max = 200) => (typeof v === 'string' ? v : '').slice(0, max * 4).replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -47,12 +48,14 @@ export function readClock(said: string): number {
 export const sayClock = (minute: number) => `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, '0')}`;
 /** The day a summary at this time has been dealt with, for one that is turned on or moved now: what lies behind is not made up for. */
 export function settled(minute: number, now: number, zone = ''): number { const t = today(now, zone); return onDay(t, minute, zone) <= now ? t : t - 1; }
+/** The time of the summary on this day of the week. */
+export const minuteOn = (b: Pick<Brief, 'minute'> & Partial<Pick<Brief, 'also'>>, wd: number): number => (b.also?.days.includes(wd) ? b.also.minute : b.minute);
 /** Is a summary due? Each day counts once, also when the clocks are changed. late: how long ago it should have been. skip: too long ago to be of use. */
-export function dueBrief(b: Pick<Brief, 'minute' | 'days' | 'day'>, now: number, zone = ''): { day: number; late: number; skip: boolean } | null {
+export function dueBrief(b: Pick<Brief, 'minute' | 'days' | 'day'> & Partial<Pick<Brief, 'also'>>, now: number, zone = ''): { day: number; late: number; skip: boolean } | null {
   const t = today(now, zone);
   for (const day of [t, t - 1]) {
     if (day <= b.day || !b.days.includes(fromDay(day).wd)) continue;
-    const late = now - onDay(day, b.minute, zone); if (late >= 0) return { day, late, skip: late >= LATE };
+    const late = now - onDay(day, minuteOn(b, fromDay(day).wd), zone); if (late >= 0) return { day, late, skip: late >= LATE };
   }
   return null;
 }
@@ -150,8 +153,8 @@ export const sayNews = (l: News[]) => ['You asked me to keep an eye on this:', .
 export type Said = { id: Section; head?: string; lines: string[]; quiet?: string; trouble?: string };
 const NAME: Record<Section, string> = { weather: 'Weather', calendar: 'On your calendar', reminders: 'Reminders', parcels: 'Parcels', mail: 'Unread email', finds: 'Your searches', self: 'Atlas itself' };
 /** Everything with something in it, one after the other. What is quiet shares one line at the end. */
-export function sayBrief(parts: Said[], day: string, late: string, credit: string): string {
-  const quiet = parts.filter(p => p.quiet && !p.trouble).map(p => p.quiet!), out = [`Your summary for ${day}.${late}`];
+export function sayBrief(parts: Said[], day: string, late: string, credit: string, hello = ''): string {
+  const quiet = parts.filter(p => p.quiet && !p.trouble).map(p => p.quiet!), out = [`${hello}Your summary for ${day}.${late}`];
   for (const p of parts) {
     if (p.trouble) out.push(`${NAME[p.id]}: this did not work just now. ${line(p.trouble, 200)}`);
     if (p.lines.length) out.push([`${p.head ?? NAME[p.id]}:`, ...p.lines].join('\n'));
@@ -162,18 +165,31 @@ export function sayBrief(parts: Said[], day: string, late: string, credit: strin
   return out.join('\n\n');
 }
 
+/** What Atlas does by itself today, in words instead of the command behind it. */
+export function sayByItself(text: string): string {
+  const [, name = '', rest = ''] = /^\.([a-z-]+)\s*(.*)$/su.exec(text.trim()) ?? [], t = line(rest, 120), W: Record<string, string> = {
+    weather: `the weather${t ? ` for ${t.replace(/ today$/, '')}` : ''}`.replace(/ for (.+) tomorrow$/, ' of tomorrow for $1'), calendar: t === 'tomorrow' ? 'your calendar of tomorrow' : 'your calendar', events: `what is on: ${t}`, research: `looking up ${t}`, run: t.replace(/:.*$/, '') };
+  return W[name] || line(text);
+}
+/** "Good morning, Sam. " by the clock on the wall, or nothing without a name. */
+export const sayHello = (name: string, hour: number) => (name ? `Good ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}, ${name}${/[.!?]$/.test(name) ? '' : '.'} ` : '');
+
 // ---------- what the owner may set
 
 const bad = (m: string) => new HomeError(400, m);
 const yes = (v: unknown): boolean => { if (typeof v !== 'boolean') throw bad('Yes or no is needed.'); return v; };
 /** Changes to the summary, looked over field by field. */
 export function setBrief(b: Brief, v: any, now: number, zone: string): Brief {
-  const out = { ...b };
+  const out = { ...b }, wd = fromDay(today(now, zone)).wd;
+  const timeOf = (x: unknown): number => { if (typeof x !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(x)) throw bad('Choose a time.'); return Number(x.slice(0, 2)) * 60 + Number(x.slice(3)); };
+  const daysOf = (x: unknown): number[] => { if (!Array.isArray(x) || !x.length || x.length > 7 || !x.every((n: unknown) => ALL.includes(n as number))) throw bad('Choose at least one day.'); return ALL.filter(n => x.includes(n)); };
   if (v?.on !== undefined) out.on = yes(v.on);
-  if (v?.at !== undefined) { if (typeof v.at !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v.at)) throw bad('Choose a time.'); out.minute = Number(v.at.slice(0, 2)) * 60 + Number(v.at.slice(3)); }
-  if (v?.days !== undefined) { if (!Array.isArray(v.days) || !v.days.length || v.days.length > 7 || !v.days.every((x: unknown) => ALL.includes(x as number))) throw bad('Choose at least one day.'); out.days = ALL.filter(x => v.days.includes(x)); }
+  if (v?.at !== undefined) out.minute = timeOf(v.at);
+  if (v?.days !== undefined) out.days = daysOf(v.days);
+  if (v?.also !== undefined) { if (v.also !== null && (typeof v.also !== 'object' || Array.isArray(v.also))) throw bad('Choose a time.'); out.also = v.also && { minute: timeOf(v.also.at), days: daysOf(v.also.days) }; }
+  if (v?.name !== undefined) { if (typeof v.name !== 'string' || v.name.length > 60) throw bad('Use up to 60 letters for the name.'); out.name = line(v.name, 60); }
   if (v?.off !== undefined) { if (!Array.isArray(v.off) || v.off.length > 20 || !v.off.every((x: unknown) => SECTIONS.some(s => s.id === x))) throw bad('Choose from the list.'); out.off = SECTIONS.map(s => s.id).filter(x => v.off.includes(x)); }
-  if ((out.on && !b.on) || out.minute !== b.minute) out.day = settled(out.minute, now, zone);
+  if ((out.on && !b.on) || minuteOn(out, wd) !== minuteOn(b, wd)) out.day = settled(minuteOn(out, wd), now, zone);
   return out;
 }
 export function setEye(e: Eye, v: any): Eye {

@@ -319,7 +319,7 @@ export function dayOf(items: Item[], wd: number): { at: string; id: string; titl
   for (const i of items) {
     if (!i.on || !i.at || i.trouble || (i.deed.do === 'timed' && (i.deed.monthday || i.deed.weeks))) continue;
     const put = (at: string) => { out.push({ at, id: i.id, title: i.title, waits: !!i.needs }); };
-    if (i.deed.do === 'timed' && i.deed.hours) { for (let n = i.deed.hours[0]; n <= i.deed.hours[1]; n += 2) put(asTime(n * 60)); continue; }
+    if (i.deed.do === 'timed' && i.deed.hours) { for (let n = minutes(i.at); n <= i.deed.hours[1] * 60; n += 120) put(asTime(n)); continue; }
     if (!i.days || i.days.includes(wd)) put(i.at); else if (i.also?.days.includes(wd)) put(i.also.at);
   }
   return out.sort((x, y) => x.at.localeCompare(y.at));
