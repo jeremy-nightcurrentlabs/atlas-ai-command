@@ -213,3 +213,19 @@ test('the whole way with a stand-in engine: the page asks, the model is loaded, 
     assert.equal((await call('/api/tuning/stop', {})).status, 200); assert.equal((await call('/api/tuning/nobody', { size: 'auto' })).status, 404);
   } finally { await rig.close(); }
 });
+
+test('the owner can have a big model loaded the fastest way, and only a model that shares the card offers it', async () => {
+  const rig = await makeRig({ tuning: { ask: false } }), renewed: string[] = [], { core } = rig;
+  try {
+    const call = async (p: string, body?: object) => { const r = await fetch(core.url + p, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${core.token}`, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }); return { status: r.status, body: await r.json() as any }; };
+    const id = core.brains.add({ name: 'Big', kind: 'builtin-text', config: { engineCmd: ['x'], experts: { expertsMb: 9000, tableMb: 0, inputMb: 100, restMb: 900, share: 0.03 } } }).row.id;
+    await core.governor.measure(); core.governor.renew = async x => { renewed.push(x); };
+    const one = async (b: string) => (await call('/api/tuning')).body.brains.find((x: any) => x.id === b);
+    assert.equal((await one(id)).fastest, null, 'graphics card only'); core.catalog.setRunMode('mixed');
+    assert.deepEqual((await one(id)).fastest, { on: false, lockMb: 10_124 }); assert.equal((await one(rig.text2)).fastest, null);
+    assert.equal((await call(`/api/tuning/${id}`, { fastest: true })).status, 200); assert.equal((await one(id)).fastest.on, true); assert.deepEqual(renewed, [id], 'a loaded model is started anew');
+    await call(`/api/tuning/${id}`, { fastest: true }); assert.equal(renewed.length, 1);
+    assert.equal((await call(`/api/tuning/${id}`, { fastest: 'yes' })).status, 400); assert.equal((await call(`/api/tuning/${rig.text2}`, { fastest: true })).status, 400);
+    await call(`/api/tuning/${id}`, { fastest: false }); assert.equal((await one(id)).fastest.on, false); assert.equal((await one(id)).ctx, 8192, 'nothing else changes');
+  } finally { await rig.close(); }
+});

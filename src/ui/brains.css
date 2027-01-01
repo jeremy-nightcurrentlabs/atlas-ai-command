@@ -37,6 +37,7 @@
 .tune-do { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .tune-own { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 8px; }
 .tune-own .field { margin: 0; }
+.tune-fast { margin-top: 8px; }
 .tune-run { display: grid; gap: 6px; max-width: 520px; }
 .tune-itself { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 14.5px; color: var(--text-2); cursor: pointer; }
 

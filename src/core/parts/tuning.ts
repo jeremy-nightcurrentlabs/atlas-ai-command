@@ -199,11 +199,14 @@ export function installTuning(d: PartDeps, o: TuningDeps = {}) {
 
   // ---------- the screen
 
+  /** The fastest way to load: only for a model that shares the card with ordinary memory. lockMb: what stays locked there. */
+  const fastest = (b: Brain) => { const s = b.managed && mixed() ? b.split?.() : null, g = governor.lastReading; return s && g?.exact && b.needMb() + governor.opts.marginMb > g.totalMb ? { on: b.row.config.fastest === true, lockMb: s.ramMb } : null; };
+
   const view = () => ({ byItself: byItself(), running: running && { id: running.id, name: running.name, ctx: running.ctx, done: running.done, of: running.of, byItself: running.byItself }, brains: brains.list().filter(mine).map(b => {
     const ctx = now(b), c = b.row.config, t = c.tuned as Tuned | undefined, top = most(b), auto = !own(b);
     return { id: b.row.id, name: b.row.name, auto, sets: sets(b), tests: tests(b) && !Array.isArray(c.engineCmd), ctx, most: top, sizes: [...new Set([...sizes(top), ...(top < 262_144 ? [top] : []), ...(ctx ? [ctx] : [])])].sort((x, y) => x - y),
       answer: ctx ? answerRoom(ctx, undefined, c.answerRoom) : null, answerOwn: typeof c.answerRoom === 'number', tools: t && t.tools !== 'unsure' ? t.tools === 'yes' : typeof c.knowsTools === 'boolean' ? c.knowsTools : null,
-      problem: problems.get(b.row.id), tested: t ? { at: t.at, ctx: t.ctx, reason: t.reason, use: t.use, write: t.write, writeFull: t.writeFull, readPerSec: t.readPerSec, ramFreeMb: t.ramFreeMb, late: t.late, stands: t.key === keyOf(b) } : null };
+      fastest: fastest(b), problem: problems.get(b.row.id), tested: t ? { at: t.at, ctx: t.ctx, reason: t.reason, use: t.use, write: t.write, writeFull: t.writeFull, readPerSec: t.readPerSec, ramFreeMb: t.ramFreeMb, late: t.late, stands: t.key === keyOf(b) } : null };
   }) });
   const one = (id: string) => { const b = brains.get(id); if (!mine(b)) throw fail(404, 'That brain does not exist'); return b; };
   routes['GET /api/tuning'] = view;
@@ -218,11 +221,14 @@ export function installTuning(d: PartDeps, o: TuningDeps = {}) {
     const c: Record<string, any> = {};
     if (x?.answer !== undefined) c.answerRoom = x.answer === 'auto' ? undefined : whole(x.answer, 256, 131_072);
     if (x?.size === 'auto') { c.ctxAuto = true; if (!sets(b)) c.ctx = undefined; } else if (x?.size !== undefined) { c[field(b)] = whole(x.size, 1024, Math.min(most(b), 1_048_576)); c.ctxAuto = false; }
+    if (x?.fastest !== undefined) { if (typeof x.fastest !== 'boolean' || !fastest(b)) throw fail(400, 'Say what to change'); c.fastest = x.fastest; }
     if (!Object.keys(c).length) throw fail(400, 'Say what to change');
     // A model that Atlas split between the card and ordinary memory is split anew for the size the owner chose.
     if (b.managed && c.ctx && typeof b.row.config.gpuLayers === 'number') { const p = plan(b, c.ctx); if (p?.ctx === c.ctx) Object.assign(c, p); }
+    const again = c.fastest !== undefined && c.fastest !== (b.row.config.fastest === true);
     const next = put(b, c, 'owner'), g = governor.lastReading, need = next.managed ? (mixed() ? next.split?.()?.leastMb : undefined) ?? next.needMb() : 0;
     if (c.ctx && g?.totalMb && need + governor.opts.marginMb > g.totalMb) problems.set(b.row.id, `With this size the model needs about ${(need / 1024).toFixed(1)} GB of ${g.kind === 'system' || g.builtIn ? '' : 'graphics '}memory, and this PC has ${(g.totalMb / 1024).toFixed(1)} GB. It will not start. Choose a smaller size, or Automatic.`);
+    if (again) void governor.renew(b.row.id).catch(() => { /* it is started anew later */ });
     if (x.size === 'auto') { if (next.managed) fit(next); else await learn(next); }
     return view();
   };
