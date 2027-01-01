@@ -67,7 +67,8 @@ test('a port that is taken is said in plain words, before anything starts', asyn
 });
 
 test('it starts from a node_modules folder, keeps the key to itself, and stops with the program that started it', async () => {
-  const dir = tmpDir('npm-run'), p = spawn(process.execPath, [BIN, '--no-open', '--port', String(47000 + process.pid % 900), '--data-dir', dir]); let out = '';
+  const free = http.createServer(), port = await new Promise<number>(r => { free.listen(0, '127.0.0.1', () => { const n = (free.address() as AddressInfo).port; free.close(() => r(n)); }); });
+  const dir = tmpDir('npm-run'), p = spawn(process.execPath, [BIN, '--no-open', '--port', String(port), '--data-dir', dir]); let out = '';
   p.stdout.on('data', d => { out += d; }); p.stderr.on('data', d => { out += d; });
   try {
     for (let i = 0; i < 200 && !/Press Ctrl\+C/.test(out) && p.exitCode === null; i++) await sleep(100);
