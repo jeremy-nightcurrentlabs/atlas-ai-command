@@ -38,6 +38,7 @@ function whenWords(i) {
   if (d.hours) return `Every two hours, from ${clock(`${d.hours[0]}:00`.padStart(5, '0'))} to ${clock(`${d.hours[1]}:00`.padStart(5, '0'))}`;
   if (d.monthday) return `On day ${d.monthday} of every month at ${clock(i.at)}`;
   if (d.do === 'birthday') return `Every year on ${new Date(2024, d.month - 1, d.day).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })}, and three days before`;
+  if (i.at && !i.also && i.days?.length === 7) return `Every day at ${clock(i.at)}`;
   if (d.weeks) return `Every two weeks on ${daysWords(i.days)} at ${clock(i.at)}`;
   if (i.at) return [i, i.also].filter(Boolean).map(x => `${daysWords(x.days ?? DAYS)} at ${clock(x.at)}`).join(', ');
   return { buy: 'When it turns up or gets cheaper', own: 'At the time you wrote', eye: 'When it happens', memory: 'Atlas remembers this', voice: 'From now on', link: 'When you ask' }[d.do] ?? '';
@@ -405,16 +406,18 @@ async function setUp() {
   draw();
 }
 
+/** Each title on its own, so that each can be translated. */
+const each1 = l => { const t = [...new Set(l.map(i => i.title))]; return t.length ? t.flatMap((x, n) => [n ? ' · ' : '', h('span', { text: x })]) : 'It then joins the summary.'; };
 const PHONE = ['#/people/chat', 'Have it on your phone', 'The same assistant in a chat app.'];
 function donePage() {
   const line = r => view.plan.find(i => i.id === r.id), good = result.results.filter(r => r.ok && line(r)?.on), not = result.results.filter(r => !r.ok && line(r) && !line(r).needs), sum = view.plan.find(i => i.id === 'summary' && i.on), waits = view.plan.filter(i => i.on && i.needs), some = left();
-  const wanted = partsWaiting(sum ?? { deed: {} }), step = ([href, words, sub]) => h('li', { class: 'hs-row' }, h('div', { class: 'hs-row-main' }, h('a', { href, 'data-key': 'hs-step-' + href, text: words }), h('span', { class: 'hs-row-when', text: sub })));
+  const wanted = partsWaiting(sum ?? { deed: {} }), step = ([href, words, sub]) => h('li', { class: 'hs-row' }, h('div', { class: 'hs-row-main' }, h('a', { href, 'data-key': 'hs-step-' + href, text: words }), h('span', { class: 'hs-row-when' }, sub)));
   return [title(good.length ? 'Your home assistant is running' : 'Nothing could be set up'), h('p', { class: 'hs-lead', text: good.length ? (result.summary ? 'Here is your first summary, right away.' : 'Here is what Atlas does for you from now on.') : 'Atlas says below why. Your answers are kept.' }), bad(),
     result.summary ? h('section', { class: 'hs-summary', 'aria-label': 'Your first summary' }, h('p', { translate: 'no', text: result.summary }), sum?.at ? h('p', { class: 'hint', text: `From now on it comes by itself. ${whenWords(sum)}.` }) : null) : null,
     not.length ? h('section', { class: 'hs-group' }, h('h2', { text: 'This did not work' }), h('ul', { class: 'hs-list' }, not.map(r => h('li', { class: 'hs-row' }, icon('warn', 18, 'hs-not'), h('div', { class: 'hs-row-main' }, h('span', { class: 'hs-row-name', text: line(r).title }), h('span', { class: 'hs-row-when', text: r.words })), h('button', { type: 'button', class: 'linkish', 'data-key': 'hs-fix-' + r.id, 'aria-label': `Change: ${line(r).title}`, onclick: () => change(line(r).from), text: 'Change' }))))) : null,
     good.length ? h('details', { class: 'hs-running', open: good.length <= 6 }, h('summary', { 'data-key': 'hs-running' }, icon('down', 15), h('h2', { text: 'Running now' }), h('span', { class: 'hint', text: things(good.length) })), h('ul', { class: 'hs-list hs-tight' }, good.map(r => h('li', { class: 'hs-row' }, icon('check', 18, 'hs-yes'), h('div', { class: 'hs-row-main' }, h('span', { class: 'hs-row-name', text: line(r).title }), h('span', { class: 'hs-row-when', text: r.words })))))) : null,
     h('section', { class: 'hs-group' }, h('h2', { text: 'Small next steps' }), h('ul', { class: 'hs-list hs-tight' },
-      [...new Set([...wanted, ...waits.map(i => i.needs)])].map(n => (n === 'internet' ? h('li', { class: 'hs-row' }, h('div', { class: 'hs-row-main' }, waitsFor(n))) : step([view.needs[n].link, view.needs[n].do, n === 'calendar' ? 'Your appointments then join the summary.' : `${[...new Set(waits.filter(i => i.needs === n).map(i => i.title))].join(', ') || 'It then joins the summary'}.`]))), step(PHONE))),
+      [...new Set([...wanted, ...waits.map(i => i.needs)])].map(n => (n === 'internet' ? h('li', { class: 'hs-row' }, h('div', { class: 'hs-row-main' }, waitsFor(n))) : step([view.needs[n].link, view.needs[n].do, n === 'calendar' ? 'Your appointments then join the summary.' : each1(waits.filter(i => i.needs === n))]))), step(PHONE))),
     h('div', { class: 'hs-acts start' }, button('home', 'primary', 'Go to your assistant', () => { side = ''; location.hash = '#/home'; }), some.length ? button('rest', '', some.length === 1 ? 'Answer 1 more question' : `Answer ${some.length} more questions`, () => move(some[0].id)) : null, button('over-view', 'ghost', 'See everything that is set up', () => { side = ''; draw(); }))];
 }
 

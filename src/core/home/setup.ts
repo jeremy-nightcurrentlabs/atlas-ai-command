@@ -101,7 +101,7 @@ export const QUESTIONS: Question[] = [
       { id: 'sportDays', kind: 'days', label: 'Exercise on', start: [1, 3, 5], if: when('health', 'what', 'sport') }, T('sportAt', 'Exercise at', '18:00', { after: { q: 'way', field: 'back', plus: 60 }, if: when('health', 'what', 'sport') }), T('outsideAt', 'Walk at', '16:00', { if: when('health', 'what', 'outside') })] },
   { id: 'dates', chapter: 'Your week', title: 'Whose birthday do you never want to forget?', ask: 'Whose birthday do you never want to forget? Tell me the names and the days.', why: 'Atlas tells you three days before, and on the day.', fields: [{ id: 'days', kind: 'text', label: 'Birthdays', hint: 'One on each line, for example: Mum, March 12' }] },
   { id: 'touch', chapter: 'Your week', title: 'Who do you want to keep in touch with?', ask: 'Is there somebody you want to call every week?', why: 'A small reminder once a week, so that it does not slip away.',
-    fields: [{ id: 'who', kind: 'text', label: 'Call or visit', hint: 'For example: Grandma', single: true }, { id: 'days', kind: 'days', label: 'On', start: [0] }, T('at', 'At', '17:00')] },
+    fields: [{ id: 'who', kind: 'text', label: 'Call or visit', hint: 'For example: Grandma', single: true }, { id: 'days', kind: 'days', label: 'On these days', start: [0] }, T('at', 'At', '17:00')] },
   { id: 'own', chapter: 'Your week', title: 'What else should Atlas remind you of?', ask: 'Is there anything else I should remind you of? Say when, and what.', why: 'In your own words, with the time in them.', fields: [{ id: 'text', kind: 'text', label: 'Remind me', hint: 'One on each line, for example: every other Friday 6pm call Mum' }] },
 
   { id: 'likes', chapter: 'What you like', title: 'What do you like to do when you are free?', ask: 'What do you like to do when you are free? Music, sport, food, things with the family?', why: 'Once a week Atlas tells you what is new near you.', sent: 'The name of your town and these words go to the search service you choose.',
@@ -215,7 +215,7 @@ export function readBirthday(line: string): { name: string; month: number; day: 
   // 3/14 can only be read one way. 3/4 cannot, so the person is asked to write the month.
   else if ((m = /(?<!\d)(\d{1,2})\/(\d{1,2})(?![\d/])/.exec(s))) { const [a, b] = [Number(m[1]), Number(m[2])]; if (a !== b && a <= 12 && b <= 12) return null; [month, day] = a <= 12 ? [a, b] : [b, a]; }
   if (!m) return null;
-  rest = (s.slice(0, m.index) + s.slice(m.index + m[0].length)).replace(/(?:, ?)?\b(?:19|20)\d\d\b/, '').replace(/^[\s,:;-]+|[\s,:;-]+$/g, '');
+  rest = (s.slice(0, m.index) + s.slice(m.index + m[0].length)).replace(/(?:, ?)?\b(?:19|20)\d\d\b/, '').replace(/^[\s,:;、，-]+|[\s,:;、，-]+$/g, '');
   return rest && !/\d/.test(rest) && month >= 1 && month <= 12 && day >= 1 && day <= [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1] ? { name: rest.slice(0, 60), month, day } : null;
 }
 
