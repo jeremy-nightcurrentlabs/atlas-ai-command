@@ -265,3 +265,33 @@ test('a brain does the whole job: finds, reads, answers, and the owner says yes'
     assert.match((await done).partial, /done: Sent to nick@friends\.example/); assert.equal(s.mail.sent.length, 1);
   } finally { await s.close(); }
 });
+
+test('the inbox on the screen shows words only, keeps nothing, and does not widen what a brain may do', { skip }, async () => {
+  const { mail, rig, call, use, close } = await setup();
+  try {
+    const list = await call('GET', '/api/email/list?words=&count=2'); assert.equal(list.status, 200, list.text);
+    assert.deepEqual([list.data.total, list.data.rows.map((r: any) => [r.subject, r.unread])], [3, [['You won', true], ['Re: Roof repair', true]]]);
+    assert.deepEqual((await call('GET', '/api/email/list?words=ladder')).data.rows.map((r: any) => r.subject), ['Roof repair']);
+    const won = (await call('GET', `/api/email/message/${list.data.rows[0].ref}`)).data;
+    assert.equal(won.text, 'Open www.yourbank.example now.'); assert.deepEqual(won.links, [{ words: 'www.yourbank.example', url: 'https://evil.example/x' }]);
+    assert.ok(won.careful.some((t: string) => t.includes('evil.example')) && won.careful.some((t: string) => t.includes('NOT from the address')));
+    assert.ok(!mail.orders.some(o => /STORE|\bSELECT\b/.test(o)), 'nothing in the mailbox changed');
+    assert.equal((await call('GET', '/api/email/message/m999')).status, 404);
+    // What only the owner looked at is no address a brain may write to.
+    assert.match(String((await use('write_email', { to: 'win@prizes.example', subject: 'x', text: GOOD })).text ?? ''), /no draft was written/);
+
+    const roof = list.data.rows[1].ref; assert.equal((await call('GET', `/api/email/message/${roof}`)).data.answerTo, NICK);
+    const made = await call('POST', '/api/email/drafts', { answer: roof, to: NICK, subject: 'Re: Roof repair', text: GOOD }); assert.equal(made.status, 200, made.text);
+    const d = made.data.drafts.find((x: any) => x.id === made.data.made); assert.deepEqual([d.to, d.subject, d.text, d.hand], [[NICK], 'Re: Roof repair', GOOD, true]);
+    assert.ok(!fs.readFileSync(path.join(rig.core.paths.root, 'email-drafts.json'), 'utf8').includes('Any news?'), 'the email that is answered stays in the mailbox');
+    assert.equal((await call('POST', '/api/email/drafts', { to: 'nobody', subject: 'x', text: 'y' })).status, 400);
+    // The same locks as for every draft: an address that is not trusted gets nothing.
+    const far = (await call('POST', '/api/email/drafts', { to: 'new@far.example', subject: 'Hello', text: GOOD })).data, f = far.drafts.find((x: any) => x.id === far.made);
+    assert.match(f.locked, /trusted/); assert.equal((await call('POST', `/api/email/drafts/${f.id}/send`, { print: f.print })).status, 403); assert.equal(mail.sent.length, 0);
+    assert.equal((await call('POST', `/api/email/drafts/${d.id}/send`, { print: d.print })).status, 200); assert.equal(mail.sent.length, 1);
+
+    assert.equal((await call('POST', '/api/safety/pin', { pin: '4821' })).status, 200);
+    for (const at of ['/api/email/list', `/api/email/message/${roof}`]) assert.equal((await call('GET', at)).status, 423, at);
+    assert.equal((await call('POST', '/api/email/drafts', { to: NICK, subject: 'x', text: 'y' })).status, 423);
+  } finally { await close(); }
+});

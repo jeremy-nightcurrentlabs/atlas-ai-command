@@ -269,8 +269,18 @@ export class Safety {
     this.d.store.logChange('owner', `all saved pictures deleted (${n})`, null, null);
     return n;
   }
-  /** Activity and usage records. The list of changes is kept, and gains a line saying this was done. */
-  deleteRecords(): number {
+  /** Activity and usage records: all of them, or those of some time only. The list of changes is kept, and gains a line saying this was done. */
+  deleteRecords(which: unknown = 'all'): number {
+    if (which !== 'all') {
+      const now = Date.now(), DAY = 86_400_000, [from, to, words] = ({ hour: [now - DAY / 24, Infinity, 'of the last hour'], day: [now - DAY, Infinity, 'of the last day'], old: [0, now - 30 * DAY, 'older than 30 days'] } as Record<string, [number, number, string]>)[String(which)] ?? [];
+      if (from === undefined || to === undefined) throw new SafetyError(400, 'Say which records to delete.');
+      const end = to === Infinity ? Number.MAX_SAFE_INTEGER : to, some = Number(this.d.store.run('DELETE FROM usage WHERE at >= ? AND at < ?', from, end).changes);
+      clearAiLog(at => at >= from && at < to);
+      this.d.store.run('UPDATE change_log SET before = NULL, after = NULL WHERE at >= ? AND at < ?', from, end);
+      this.d.store.logChange('owner', `activity records ${words} deleted (${some})`, null, null);
+      this.d.store.scrub();
+      return some;
+    }
     const n = Number(this.d.store.run('DELETE FROM usage').changes);
     this.onForget?.();
     clearAiLog();

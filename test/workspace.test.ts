@@ -49,6 +49,10 @@ test('Atlas sees no folder until the owner adds one, and refuses folders it shou
     assert.ok((await call('/api/folders')).body.folders.length >= 1);
     const look = (await call('/api/folders?path=' + encodeURIComponent(dir))).body;
     assert.deepEqual(look.folders.map((f: any) => f.name), ['node_modules', 'src']); assert.equal(look.canChoose, true);
+    assert.equal(look.files, undefined, 'files are named only when a model file is chosen');
+    for (const f of ['b.GGUF', 'a10.gguf', 'a2.gguf', 'c.safetensors', 'secret.txt', '.hidden.gguf']) fs.writeFileSync(path.join(dir, f), 'x');
+    assert.deepEqual((await call('/api/folders?models=1&path=' + encodeURIComponent(dir))).body.files.map((f: any) => f.name), ['a2.gguf', 'a10.gguf', 'b.GGUF', 'c.safetensors']);
+    for (const f of ['b.GGUF', 'a10.gguf', 'a2.gguf', 'c.safetensors', 'secret.txt', '.hidden.gguf']) fs.rmSync(path.join(dir, f));
     assert.equal((await call('/api/folders?path=' + encodeURIComponent(os.homedir()))).body.canChoose, false);
     const w = (await call('/api/workspaces', { path: dir })).body;
     assert.equal(w.write, false, 'a new workspace starts as look only');

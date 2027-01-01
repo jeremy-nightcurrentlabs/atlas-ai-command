@@ -1,6 +1,7 @@
 // Email: your mailboxes in Atlas, who may be written to, and the drafts that wait for you.
 import { h, swap, api, act, toast, confirmBox, modal, when, plural, loadFailed, showButton } from './util.js';
 import { icon } from './icons.js';
+import { lookAgain, makeInbox, setMailboxes } from './email-inbox.js';
 
 let root, live, view = null, error = '', seen = '';
 const els = {};
@@ -13,12 +14,12 @@ export function init(el, l) {
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Email' }),
       h('p', { class: 'lead', text: 'A brain can find and read your email, sum it up, and write drafts. Nothing is ever sent before you have read it and said yes.' })),
-    h('div', { class: 'stack' }, els.boxes, els.drafts, els.trusted,
+    h('div', { class: 'stack' }, makeInbox(writeBox), els.drafts, els.boxes, els.trusted,
     h('p', { class: 'tools-honest' }, icon('info', 16), h('span', { text: 'Your password stays in a private file on this PC. A brain on this PC keeps your email on this PC. A brain on the internet sees every email it reads.' }))));
   live.on('state', st => { const k = JSON.stringify(st?.email ?? st?.parts?.email ?? null); if (k !== seen) { seen = k; if (!root.hidden) load(); } });
   live.on('tool', () => { if (!root.hidden) load(); });
 }
-export function show() { if (!view) render(); load(); }
+export function show() { if (!view) render(); load(); lookAgain(); }
 
 async function load() {
   try { view = await api('/api/email', { noPin: true }); error = ''; } catch (e) { error = e.message; }
@@ -29,19 +30,18 @@ const button = (text, ico, key, fn, cls = 'btn small') => h('button', { type: 'b
 function render() {
   if (!view) { swap(els.boxes, error ? loadFailed(error, load) : h('p', { class: 'working', text: 'Reading...' })); els.trusted.hidden = els.drafts.hidden = true; return; }
   els.trusted.hidden = els.drafts.hidden = !view.accounts.length;
-  renderBoxes(); renderTrusted(); renderDrafts();
+  renderBoxes(); renderTrusted(); renderDrafts(); setMailboxes(view.accounts);
 }
 
 // ---------------- mailboxes ----------------
 
-const noInbox = () => h('p', { class: 'question-sub', text: 'Atlas shows no inbox here. To hear what is in your email, ask a brain on "Try it", with tools on.' });
 function renderBoxes() {
   if (!view.accounts.length) {
-    swap(els.boxes, h('div', { class: 'em-empty' }, h('p', { text: 'No mailbox is connected yet. You need a password that your email service makes for one app, not your usual one.' }), noInbox(),
+    swap(els.boxes, h('div', { class: 'em-empty' }, h('p', { text: 'No mailbox is connected yet. You need a password that your email service makes for one app, not your usual one.' }),
       button('Add a mailbox', 'plus', 'em-add', addBox, 'btn primary')));
     return;
   }
-  swap(els.boxes, h('div', { class: 'panel-head' }, h('h2', { text: 'Your mailboxes' }), button('Add another', 'plus', 'em-add', addBox)), noInbox(),
+  swap(els.boxes, h('div', { class: 'panel-head' }, h('h2', { text: 'Your mailboxes' }), button('Add another', 'plus', 'em-add', addBox)),
     h('ul', { class: 'em-rows' }, view.accounts.map(boxRow)));
 }
 function boxRow(a) {
@@ -116,7 +116,7 @@ function renderTrusted() {
 function renderDrafts() {
   swap(els.drafts,
     h('div', { class: 'panel-head' }, h('h2', { text: 'Drafts' }), h('span', { class: 'panel-meta', text: view.drafts.length ? 'newest first' : '' })),
-    view.drafts.length ? h('ul', { class: 'em-drafts' }, view.drafts.map(draftCard)) : h('p', { class: 'empty', text: 'No drafts. Ask a brain on "Try it", with tools on: "Answer the last email from Nick."' }));
+    view.drafts.length ? h('ul', { class: 'em-drafts' }, view.drafts.map(draftCard)) : h('p', { class: 'empty', text: 'No drafts. Write an email above, or ask a brain on "Try it", with tools on: "Answer the last email from Nick."' }));
 }
 function draftCard(d) {
   const box = view.accounts.find(a => a.id === d.account), notes = [...d.found.must, ...d.found.look];
@@ -136,17 +136,30 @@ function draftCard(d) {
       button('Put in my mailbox', 'folder', `em-hand-${d.id}`, btn => act(btn, async () => { const o = await api(`/api/email/drafts/${d.id}/hand-over`, { method: 'POST', body: {}, pinFor: 'put this draft in your mailbox' }); toast(`It is in the folder "${o.folder}" of your mailbox. Nothing was sent.`); })),
       button('Delete', 'remove', `em-drop-${d.id}`, async btn => { if (await confirmBox('Delete this draft?', [d.subject], 'Delete it')) await act(btn, async () => { view = await api(`/api/email/drafts/${d.id}`, { method: 'DELETE', pinFor: 'delete this draft' }); render(); toast('The draft is deleted.'); }); }, 'btn small ghost')));
 }
+/** A new email, or an answer to one (ref). It becomes a draft like every other, and goes through the same checks before it is sent. */
+function writeBox({ account, ref, to, subject = '' }) {
+  const re = ref && subject && !/^re\s*:/i.test(subject) ? `Re: ${subject}` : subject;
+  draftBox({ title: ref ? 'Answer this email' : 'Write an email', ok: 'Save as a draft', to, subject: re, answer: !!ref, path: '/api/email/drafts', more: { account, ...(ref ? { answer: ref } : {}) } }).then(out => {
+    if (!out) return;
+    view = out; render(); toast('The draft is saved. Read it once more, then press Send.');
+    els.drafts.scrollIntoView({ block: 'start' }); els.drafts.querySelector(`[data-key="em-edit-${out.made}"]`)?.focus({ preventScroll: true });
+  });
+}
 function editDraft(d) {
+  draftBox({ title: 'Change this draft', ok: 'Save', to: d.to.join(', '), cc: d.cc.join(', '), subject: d.subject, text: d.text, path: `/api/email/drafts/${d.id}` }).then(out => { if (out) { view = out; render(); toast('The draft is saved.'); } });
+}
+function draftBox(o) {
   return modal(done => {
-    const to = input('em-to', 'To', { value: d.to.join(', ') }), cc = input('em-cc', 'Copy to', { value: d.cc.join(', ') }), subject = input('em-subject', 'Subject', { value: d.subject }), text = h('textarea', { id: 'em-body', rows: 12 }); text.value = d.text;
-    const err = h('p', { class: 'pin-error', role: 'alert', hidden: true }), go = h('button', { type: 'submit', class: 'btn primary', text: 'Save' });
-    const form = h('form', { class: 'em-form' }, h('h2', { id: 'dialog-title', text: 'Change this draft' }), to.box, cc.box, subject.box, h('div', { class: 'field' }, h('label', { for: 'em-body', text: 'Text' }), text), err, h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(null), text: 'Cancel' }), go));
+    const to = input('em-to', 'To', { value: o.to ?? '', required: true }), cc = input('em-cc', 'Copy to', { value: o.cc ?? '' }), subject = input('em-subject', 'Subject', { value: o.subject ?? '' }), text = h('textarea', { id: 'em-body', rows: 12 }); text.value = o.text ?? '';
+    if (o.answer) setTimeout(() => text.focus());
+    const err = h('p', { class: 'pin-error', role: 'alert', hidden: true }), go = h('button', { type: 'submit', class: 'btn primary', text: o.ok });
+    const form = h('form', { class: 'em-form' }, h('h2', { id: 'dialog-title', text: o.title }), to.box, cc.box, subject.box, h('div', { class: 'field' }, h('label', { for: 'em-body', text: 'Text' }), text), err, h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(null), text: 'Cancel' }), go));
     form.addEventListener('submit', async e => {
       e.preventDefault(); go.disabled = true; done.busy(true);
-      try { done(await api(`/api/email/drafts/${d.id}`, { method: 'POST', body: { to: to.el.value, cc: cc.el.value, subject: subject.el.value, text: text.value }, pinFor: 'save this draft' })); return; }
+      try { done(await api(o.path, { method: 'POST', body: { ...o.more, to: to.el.value, cc: cc.el.value, subject: subject.el.value, text: text.value }, pinFor: 'save this draft' })); return; }
       catch (e2) { if (!e2.cancelled) { err.textContent = e2.message; err.hidden = false; } done.busy(false, e2.cancelled ? '' : e2.message); }
       go.disabled = false;
     });
     return form;
-  }, { calm: true }).then(out => { if (out) { view = out; render(); toast('The draft is saved.'); } });
+  }, { calm: true });
 }

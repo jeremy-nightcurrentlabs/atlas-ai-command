@@ -33,8 +33,16 @@ export function log(area: string, msg: string, data?: Record<string, unknown>) {
 }
 
 /** The owner deletes the records of activity: what the AI log says about past requests goes with them. */
-export function clearAiLog() {
+export function clearAiLog(gone?: (at: number) => boolean) {
   if (!aiFile) return;
+  // Only some of them: every line begins with its time.
+  if (gone) {
+    for (const f of [aiFile, aiFile + '.1']) try {
+      const all = fs.readFileSync(f, 'utf8').split('\n'), left = all.filter(l => !gone(Date.parse(l.slice(0, 24))));
+      if (left.length < all.length) fs.writeFileSync(f, left.join('\n'));
+    } catch { /* there is none */ }
+    return;
+  }
   try { fs.rmSync(aiFile + '.1', { force: true }); fs.truncateSync(aiFile); } catch { /* there is none */ }
 }
 

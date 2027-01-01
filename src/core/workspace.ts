@@ -188,14 +188,15 @@ export class Workspaces {
     return real;
   }
 
-  /** For choosing a folder on screen: the folders inside a folder (names only, no files). With no path: good places to start. */
-  browse(input?: string | null) {
+  /** For choosing a folder on screen: the folders inside a folder (names only, no files). With no path: good places to start.
+   *  models: for choosing a model file, and then these files are named too, and no others. */
+  browse(input?: string | null, models = false) {
     const home = os.homedir();
     if (!input) {
       const starts = [['Documents', path.join(home, 'Documents')], ['Desktop', path.join(home, 'Desktop')], ['Your user folder', home]].filter(([, p]) => fs.existsSync(p)).map(([name, p]) => ({ name, path: p }));
       if (process.platform === 'win32') { for (const l of 'CDEFGHIJ') if (fs.existsSync(l + ':\\')) starts.push({ name: `Drive ${l}:`, path: l + ':\\' }); }
       else starts.push({ name: 'This computer', path: '/' });
-      return { path: '', parent: null, folders: starts, canChoose: false };
+      return { path: '', parent: null, folders: starts, canChoose: false, ...(models ? { files: [] } : {}) };
     }
     if (input.length > 1024 || /[\0\r\n]/.test(input) || /^[\\/]{2}/.test(input) || !path.isAbsolute(input)) throw new WsError(400, 'Choose a folder on this PC');
     let real: string; let list: fs.Dirent[];
@@ -203,8 +204,13 @@ export class Workspaces {
     const folders = list.filter(e => e.isDirectory() && !e.name.startsWith('.') && !e.name.startsWith('$')).slice(0, 1000).map(e => ({ name: e.name, path: path.join(real, e.name) }))
       .sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true, sensitivity: 'base' }));
     let why = ''; try { this.checkFolder(real); } catch (e) { why = (e as Error).message; }
-    const up = path.dirname(real);
-    return { path: real, parent: up === real ? '' : up, folders, canChoose: !why, why };
+    const up = path.dirname(real), files: { name: string; path: string; bytes: number }[] = [];
+    if (models) for (const e of list) {
+      if (files.length >= 1000 || e.name.startsWith('.') || !/\.(?:gguf|safetensors)$/i.test(e.name)) continue;
+      const full = path.join(real, e.name); try { const s = fs.statSync(full); if (s.isFile()) files.push({ name: e.name, path: full, bytes: s.size }); } catch { /* a link that leads nowhere */ }
+    }
+    files.sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true, sensitivity: 'base' }));
+    return { path: real, parent: up === real ? '' : up, folders, canChoose: !why, why, ...(models ? { files } : {}) };
   }
 
   /** Makes a new, empty folder inside one the owner is looking at in the folder chooser. Only where a workspace would be allowed. */

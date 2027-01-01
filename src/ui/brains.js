@@ -2,6 +2,7 @@
 import { h, swap, api, act, toast, modal, confirmBox, mb, bytes, BRAIN_KIND, VARIANT, friendlyName, nameNode } from './util.js';
 import { refusal } from './page-settings.js';
 import { icon } from './icons.js';
+import { withBrowse } from './pick-model.js';
 import { planForm } from './plans.js';
 import { onlineForm } from './online.js';
 import * as tuning from './tuning.js';
@@ -315,9 +316,9 @@ async function run(btn, fn) {
   if (addRefused) renderAdd();
 }
 
-function field(id, label, input, hint) {
+function field(id, label, input, hint, browse = false) {
   input.id = id;
-  return h('div', { class: 'field' }, h('label', { for: id, text: label }), input, hint ? h('span', { class: 'hint', text: hint }) : null);
+  return h('div', { class: 'field' }, h('label', { for: id, text: label }), browse ? withBrowse(input) : input, hint ? h('span', { class: 'hint', text: hint }) : null);
 }
 
 function pickList(mode, items, toOption) {
@@ -432,7 +433,7 @@ function buildForm(mode) {
       addBrain(addBtn, name.value || friendlyName(pathOf(path)), 'builtin-text', { modelPath: pathOf(path), ctx: 8192 });
     } },
       h('div', { class: 'field' }, h('label', { for: 'file-kind', text: 'What kind of model' }), kindSel),
-      field('file-path', 'Where the model file is', path, 'The full path to a model file (.gguf, the usual format for downloaded text models), for example C:\\Models\\qwen.gguf'),
+      field('file-path', 'Where the model file is', path, 'The full path to a model file (.gguf, the usual format for downloaded text models), for example C:\\Models\\qwen.gguf', true),
       field('file-name', 'Name', name), h('div', { class: 'row end' }, addBtn));
   }
   const dm = h('input', { type: 'text', placeholder: 'C:\\Models\\picture-model.gguf' });
@@ -445,9 +446,9 @@ function buildForm(mode) {
       { diffusionModel: pathOf(dm), llm: pathOf(llm), vae: pathOf(vae), steps: 8, cfg: 1 });
   } },
     h('div', { class: 'field' }, h('label', { for: 'file-kind', text: 'What kind of model' }), kindSel),
-    field('file-dm', 'Picture model file', dm),
-    field('file-llm', 'Text encoder file', llm, 'The file that helps the picture model understand your words.'),
-    field('file-vae', 'Picture finisher file (VAE)', vae, 'The small file that turns the result into a picture.'),
+    field('file-dm', 'Picture model file', dm, null, true),
+    field('file-llm', 'Text encoder file', llm, 'The file that helps the picture model understand your words.', true),
+    field('file-vae', 'Picture finisher file (VAE)', vae, 'The small file that turns the result into a picture.', true),
     field('file-name', 'Name', name), h('div', { class: 'row end' }, addBtn));
 }
 

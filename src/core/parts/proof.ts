@@ -42,6 +42,11 @@ async function install({ core, routes, readJson, pin, fail, changed, send }: Par
     [`POST ${P}/drop`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return proofs.drop(m[1], await readJson(req)); },
     [`DELETE ${P}`]: (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return proofs.remove(m[1]); },
     [`GET ${P}/work`]: (_q: Rq, res: http.ServerResponse, _u: URL, m: RegExpMatchArray) => { const w = proofs.work(m[1]); download(res, w.name, Buffer.from(w.work.content)); },
+    // The finished page, in the same closed preview that the Workspace uses (parts/preview.ts). Never under Atlas's own address.
+    [`POST ${P}/preview`]: (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => {
+      const { work } = proofs.work(m[1]); if (work.kind !== 'page') throw fail(400, 'Only a page can be opened here.');
+      return core.parts.preview.hold(req, work.content);
+    },
     [`GET ${P}/file`]: (_q: Rq, res: http.ServerResponse, _u: URL, m: RegExpMatchArray) => { const f = proofs.file(m[1]); download(res, f.name, Buffer.from(JSON.stringify(f.file))); },
     [`GET ${P}/picture`]: (_q: Rq, res: http.ServerResponse, _u: URL, m: RegExpMatchArray) => { const b = fs.readFileSync(proofs.pictureFile(m[1])); res.writeHead(200, { ...HEADERS, 'Content-Type': 'image/png', 'Content-Length': String(b.length) }); res.end(b); },
     [`POST ${P}/save`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return proofs.saveTo(m[1], await readJson(req)); },

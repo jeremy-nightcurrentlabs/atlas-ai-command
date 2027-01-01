@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import type { Core } from '../core.ts';
 import type { Part, PartDeps } from '../parts.ts';
 import type { ToolCtx, ToolDef } from '../tools/types.ts';
-import { Email, type Draft, type Known, type Row } from '../email.ts';
+import { Email, answerTo, type Draft, type Known, type Row } from '../email.ts';
 import { seems } from '../toolbox.ts';
 import { questionsIn } from '../mail/check.ts';
 import { oneLine, type Email as Message, type Person } from '../mail/message.ts';
@@ -147,6 +147,12 @@ export function emailTools(core: Core, mail: Email): ToolDef[] {
     }),
   ];
 }
+/** An email for the owner's own screen: words only, and where each link really goes. Nothing in it is ever a page. */
+export function forScreen(k: Known, e: Message, own: string) {
+  const links = [...new Map(e.links.map(l => [l.url, l])).values()].slice(0, 100).map(l => ({ words: l.words, url: l.url.slice(0, 2000) }));
+  return { ref: k.ref, from: e.from, to: e.to.slice(0, 50), cc: e.cc.slice(0, 50), subject: e.subject, at: k.at || e.at, text: e.text, quoted: e.quoted, links, files: e.attachments.slice(0, 50).map(({ name, type, bytes }) => ({ name, type, bytes })), careful: warnings(e), answerTo: answerTo(e, own).address };
+}
+
 type Said = { role: string; content: string; own?: boolean; toolCalls?: { name: string }[] };
 /** What a brain is told before it answers, when the request looks like one about email. No word of a stranger is in it. */
 function told(core: Core, mail: Email, space: string, messages: Said[]): string {
@@ -181,6 +187,13 @@ const oneLineEnds = (s: string) => s.split(/\r?\n/).map(l => oneLine(l, 4000)).j
 function routes(d: PartDeps, mail: Email) {
   Object.assign(d.routes, {
     'GET /api/email': () => mail.view(),
+    // The inbox on the owner's screen. Nothing of it is kept, and no brain sees it.
+    'GET /api/email/list': async (req, _r, u) => {
+      d.pin(req); const q = (k: string) => u.searchParams.get(k) ?? '', out = await mail.find({ account: q('account'), words: q('words'), count: q('count') }, true);
+      return { ...out, rows: out.rows.map(({ ref, from, to, subject, at, unread, star }) => ({ ref, from, to: to.slice(0, 3), subject, at, unread, star })) };
+    },
+    'GET /api/email/message/(m\\d{1,9})': async (req, _r, _u, m) => { d.pin(req); const o = await mail.open(m[1], true); return forScreen(o.known, o.email, o.account); },
+    'POST /api/email/drafts': async req => { d.pin(req); const b = await d.readJson(req), made = await mail.write({ account: b?.account, answer: b?.answer, to: b?.to, cc: b?.cc, subject: b?.subject, text: b?.text }, String(b?.text ?? '')); return { ...mail.view(), made: made.id }; },
     'POST /api/email/accounts': async req => { d.pin(req); return mail.addAccount(await d.readJson(req)); },
     'PATCH /api/email/accounts/([0-9a-f]{12})': async (req, _r, _u, m) => { d.pin(req); return mail.setAccount(m[1], await d.readJson(req)); },
     'DELETE /api/email/accounts/([0-9a-f]{12})': (req, _r, _u, m) => { d.pin(req); return mail.removeAccount(m[1]); },

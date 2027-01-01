@@ -427,10 +427,20 @@ function renderNet() {
 
 // ---------------- tidy up, recent changes ----------------
 
+const SPANS = [['hour', 'Of the last hour'], ['day', 'Of the last 24 hours'], ['old', 'Older than 30 days'], ['all', 'All of them']];
+/** Asks which records go: of the last hour, the last day, the old ones, or all. Gives 'hour', 'day', 'old', 'all', or null. */
+function spanBox(title, text, yes) {
+  return modal(done => {
+    const go = h('button', { type: 'button', class: 'btn danger', text: yes, disabled: true, onclick: () => done(box.querySelector('input:checked')?.value ?? null) });
+    const box = h('div', { class: 'tidy-spans', role: 'radiogroup', 'aria-labelledby': 'dialog-title', onchange: () => { go.disabled = false; } }, SPANS.map(([value, words]) => h('label', { class: 'check-line' }, h('input', { type: 'radio', name: 'tidy-span', value }), h('span', { text: words }))));
+    return [h('h2', { id: 'dialog-title', text: title }), h('p', { text }), box, h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(null), text: 'Cancel' }), go)];
+  });
+}
+
 function renderTidy() {
   const row = (key, label, explain, ask, run) => {
     const btn = h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': key, 'aria-describedby': 'q-' + key, 'aria-haspopup': 'dialog' }, h('span', { text: ask[2] }));
-    btn.addEventListener('click', async () => { if (await confirmBox(...ask)) act(btn, run); });
+    btn.addEventListener('click', async () => { const yes = await (ask.spans ? spanBox(...ask) : confirmBox(...ask)); if (yes) act(btn, () => run(yes)); });
     return choiceRow('q-' + key, label, explain, btn);
   };
   swap(els.tidy,
@@ -438,8 +448,8 @@ function renderTidy() {
       ['Delete all saved pictures and videos?', `${plural(view.pictures, 'picture or video', 'pictures and videos')} will be deleted from this PC. This cannot be undone.`, 'Delete them'],
       async () => { const out = await api('/api/safety/delete-pictures', { method: 'POST' }); toast(`Deleted ${plural(out.deleted, 'picture or video', 'pictures and videos')}.`); await load(); }),
     row('tidy-records', 'Delete activity records', view.records ? `${plural(view.records, 'record')} of what was done and when, shown on the Activity screen.` : 'There are no activity records now.',
-      ['Delete activity records?', `${plural(view.records, 'record')} will be deleted. Activity and Usage will start again from empty. This cannot be undone.`, 'Delete the records'],
-      async () => { const out = await api('/api/safety/delete-records', { method: 'POST' }); toast(`Deleted ${plural(out.deleted, 'record')}.`); await load(); }),
+      Object.assign(['Delete activity records?', 'Activity and Usage will not show them any more. This cannot be undone.', 'Delete the records'], { spans: true }),
+      async which => { const out = await api('/api/safety/delete-records', { method: 'POST', body: { which } }); toast(`Deleted ${plural(out.deleted, 'record')}.`); await load(); }),
     row('tidy-memory', 'Delete everything Atlas remembers', 'What you and others asked it to remember. Your own list is on the Home screen, under Abilities.',
       ['Delete everything Atlas remembers?', 'What you, and everybody else here, asked Atlas to remember will be deleted. This cannot be undone.', 'Delete all of it'],
       async () => { const out = await api('/api/home-memory/delete-all', { method: 'POST', body: { everyone: true } }); toast(`Deleted ${plural(out.deleted, 'thing')}.`); }),

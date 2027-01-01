@@ -184,6 +184,13 @@ test('pictures are kept only as long as chosen; pictures and records can be dele
 
     await finished(rig.core, rig.core.jobs.submitText({ brainId: rig.text2, messages: [{ role: 'user', content: 'hi' }] }).id);
     assert.equal((await call('/api/safety')).body.records, 1);
+    const [one] = rig.core.store.all('SELECT * FROM usage'), old = (id: string, at: number) => { const r = { ...one, job_id: id, at }; rig.core.store.run(`INSERT INTO usage (${Object.keys(r).join()}) VALUES (${Object.keys(r).map(() => '?').join()})`, ...Object.values(r)); }, H = 3_600_000;
+    old('a', Date.now() - 2 * H); old('b', Date.now() - 48 * H); old('c', Date.now() - 31 * 24 * H);
+    const ids = () => rig.core.store.all('SELECT job_id FROM usage ORDER BY at').map(r => r.job_id);
+    assert.equal((await call('/api/safety/delete-records', { which: 'week' })).status, 400); assert.equal(ids().length, 4);
+    assert.equal((await call('/api/safety/delete-records', { which: 'old' })).body.deleted, 1); assert.deepEqual(ids(), ['b', 'a', one.job_id]);
+    assert.equal((await call('/api/safety/delete-records', { which: 'hour' })).body.deleted, 1); assert.deepEqual(ids(), ['b', 'a']);
+    assert.equal((await call('/api/safety/delete-records', { which: 'day' })).body.deleted, 1); assert.deepEqual(ids(), ['b']);
     assert.equal((await call('/api/safety/delete-records', {})).body.deleted, 1);
     assert.equal((await call('/api/activity')).body.length, 0);
     assert.match(JSON.stringify((await call('/api/safety')).body.changes), /all activity records deleted/);

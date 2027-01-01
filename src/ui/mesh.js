@@ -56,7 +56,7 @@ export function init(el, l, o = {}) {
   renderTrial();
 }
 
-export function show() { load(); loadScores(); map.wake(); }
+export function show() { if (!view) render(); load(); loadScores(); map.wake(); }
 
 // ---------------- reading ----------------
 

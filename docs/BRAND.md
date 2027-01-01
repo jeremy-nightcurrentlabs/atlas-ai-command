@@ -378,7 +378,7 @@ Rules, made for people who do not see small print well:
   not from the list carries an amber "Not from the trusted list" tag wherever it shows.
   Unavailable rows are dimmed, with the reason in words.
 - **Setup.** One idea per page in large type, a slim line in nine pieces that can be
-  pressed, Back, "Skip for now" and Next. Only one button is gold at a time: Next, or what the page offers. The owner switch and "Skip setup for
+  pressed, Back and Next. A second button, "Skip without adding", is there only while something is picked. Only one button is gold at a time: Next, or what the page offers. The owner switch and "Skip setup for
   now" are always in its bar, and "Run setup again" is in the footer of every screen.
 - **The approval prompt.** When Atlas wants to use a tool that changes, sends or runs something,
   it asks in one prompt that looks the same everywhere: what it wants to do in plain words, a risk
