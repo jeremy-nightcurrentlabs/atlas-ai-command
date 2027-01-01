@@ -101,6 +101,8 @@ async function install(d: PartDeps) {
     present: (space: string) => conv.present(space),
     /** The owner writes on a screen of this PC. The same conversation as in a chat room. */
     here: (space: string, text: string, reply: RoomReply, given?: Given[]) => conv.here(space, text, reply, given),
+    writer: (space: string) => conv.writer(space),
+    shorten: (space: string, turn: string, k: { text: string; all: boolean }) => conv.shorten(space, turn, k),
     given: (space: string) => conv.given(space), chosenHere: (space: string) => conv.chosenHere(space),
     voice: (kind: string, voice: RoomVoice) => conv.addChannel(kind, voice),
     /** Is this a chat, in a room or on the Home screen? */

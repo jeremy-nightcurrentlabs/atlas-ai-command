@@ -192,6 +192,10 @@ test('the owner picks which PCs run a big model: one, several, or all of them', 
     const ask = async (id = big) => finished(a.core, a.core.jobs.submitText({ brainId: id, messages: hi }).id);
     assert.deepEqual(on(), [], 'off at first'); assert.deepEqual(a.core.split.view().models.map(m => m.name), ['Giant'], 'and it says what would need it');
     a.core.split.set({ use: true }); await a.core.pool.checkAll(); assert.deepEqual(on(), ['B', 'C']); const all = a.core.split.extraMb();
+    // What they can run together goes by idle cards. Only a start goes by what is free.
+    const calm = a.core.split.view(), now = a.core.split.extraMb(true); for (const r of [a, b, c]) { r.gpu.externalMb = 7800; await r.core.governor.measure(); } await a.core.pool.checkAll();
+    assert.deepEqual(a.core.split.view().others.map(o => o.state), ['busy', 'busy']); assert.ok(a.core.split.view().togetherMb > 18_000 && calm.togetherMb >= a.core.split.view().togetherMb); assert.ok(a.core.split.extraMb() > 10_000 && now > 0); assert.equal(a.core.split.extraMb(true), 0);
+    for (const r of [a, b, c]) { r.gpu.externalMb = 0; await r.core.governor.measure(); } await a.core.pool.checkAll(); assert.equal(a.core.split.extraMb(), all);
     // One of them: only that one is asked, and only its room counts.
     assert.equal((await A('/api/split', { use: true, pcs: [C] })).status, 200); assert.deepEqual(on(), ['C']); assert.ok(a.core.split.extraMb() < all);
     let j = await ask(); assert.equal(j.result, 'ok', j.detail); assert.ok(c.core.split.lent() && !b.core.split.lent());

@@ -132,6 +132,7 @@ function install(d: PartDeps) {
       const now = readAsked(said, l); return now ? home.command('run', `${now.routine.name}${now.rest ? `: ${now.rest}` : ''}`, a) : null;
     },
     pin: (text: string) => !!readTimedRun(unnamed(text), all()),
+    pinAloud: (text: string) => !!readAsked(unnamed(text), all()),
     prompt: (p: Person, _space: string, alone: boolean) => {
       const l = seen(p).filter(r => r.on && (r.who === 'all' || (alone && owns(p)))).slice(0, 15); if (!l.length) return '';
       const said: string[] = []; let n = 0; for (const r of l) { const x = `- ${r.name}${r.about ? `: ${r.about.replace(/["“”]/g, "'").slice(0, 90)}` : ''}`; n += x.length; if (n > 900) break; said.push(x); }

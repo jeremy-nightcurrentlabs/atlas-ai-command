@@ -237,7 +237,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   workspaces.onSaved = () => tools.workspacesChanged();
   const connectors = new Connectors({ store, paths, allowed: () => safety.connectors(), programs: o.connectorPrograms, seed: o.connectorSeed, signInPort: o.signInPort,
     workspacePath: id => { try { return workspaces.get(id).path; } catch { return null; } } });
-  const catalog: Catalog = new Catalog({ store, paths, gpu, brains, allowed: () => safety.modelDownloads(), hf: o.hf, extraMb: () => split?.extraMb() ?? 0, far: b => !!split?.bigger(b),
+  const catalog: Catalog = new Catalog({ store, paths, gpu, brains, allowed: () => safety.modelDownloads(), hf: o.hf, extraMb: (now?: boolean) => split?.extraMb(now) ?? 0, far: b => !!split?.bigger(b),
     cardMb: () => (governor.lastReading?.exact ? governor.lastReading.totalMb : undefined),
     atlasLoadedMb: () => governor.snapshot().loaded.reduce((n: number, l: any) => n + (l.vramMb ?? l.mb ?? 0), 0) });
   const ownerSwitch = new OwnerSwitch({ store, governor, jobs, brain: brains.get });

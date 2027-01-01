@@ -309,7 +309,7 @@ export function modal(build, { calm = false, label = 'dialog-title', firm = fals
 export function confirmBox(title, text, okLabel = 'Yes', danger = true) {
   return modal(done => [
     h('h2', { id: 'dialog-title', text: title }),
-    [].concat(text).map(t => h('p', { text: t })),
+    [].concat(text).map(t => (t instanceof Node ? t : h('p', { text: t }))),
     h('div', { class: 'row end' },
       h('button', { type: 'button', class: 'btn', onclick: () => done(false), text: 'Cancel' }),
       h('button', { type: 'button', class: danger ? 'btn danger' : 'btn primary', onclick: () => done(true), text: okLabel })),

@@ -1,6 +1,6 @@
-// Runs beside the page and hands over the sound of the microphone, a tenth of a second at a time (home-voice.js).
+// Runs beside the page and hands over the sound of the microphone, a tenth of a second at a time, or as often as is asked for (home-voice.js).
 class Mic extends globalThis.AudioWorkletProcessor {
-  constructor() { super(); this.held = new Float32Array(Math.round(globalThis.sampleRate / 10)); this.at = 0; }
+  constructor(o) { super(); this.held = new Float32Array(Math.round(globalThis.sampleRate * (o?.processorOptions?.ms ?? 100) / 1000)); this.at = 0; }
   process([input]) {
     const n = input?.[0]?.length ?? 0;
     for (let i = 0; i < n; i++) {

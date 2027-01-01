@@ -70,9 +70,12 @@ function pickPc(o, to) {
     to ? `Saved: big models may use the graphics card of ${o.name}.` : on.length ? `Saved: big models no longer use ${o.name}.` : 'Saved: big models use only this PC.');
 }
 
+/** A card that is busy right now is idle again later, so it counts for what the PCs can run. */
+const able = o => o.state === 'ready' || o.state === 'busy';
+
 function renderPcs() {
-  const { others, here } = view, ready = others.filter(o => o.on && o.state === 'ready');
-  const head = h('div', { class: 'panel-head' }, h('h2', { text: 'Which PCs run it?' }), here && ready.length ? h('span', { class: 'panel-meta', text: `${gb(view.togetherMb)} together right now` }) : null);
+  const { others, here } = view, ready = others.filter(o => o.on && able(o));
+  const head = h('div', { class: 'panel-head' }, h('h2', { text: 'Which PCs run it?' }), here && ready.length ? h('span', { class: 'panel-meta', text: `${gb(view.togetherMb)} together` }) : null);
   if (!view.poolOn || !others.length) {
     swap(els.pcs, head,
       h('p', { text: 'You need a second PC with Atlas on it. Press this on both PCs, then Accept on one.' }),
@@ -81,7 +84,7 @@ function renderPcs() {
   }
   swap(els.pcs, head,
     h('p', { class: 'question-sub', text: 'Tick one PC or several. Atlas uses as few of them as a model needs, because every PC more makes it slower.' }),
-    here ? check('across-me', true, 'This PC', `${gb(here.freeMb)} to use. It always takes part.`, () => {}, true)
+    here ? check('across-me', true, 'This PC', `${gb(here.idleMb)} to use. It always takes part.`, () => {}, true)
       : h('p', { class: 'note warn' }, icon('warn', 18), h('span', { text: 'This PC has no graphics card that Atlas can measure, so it cannot take part.' })),
     others.map(o => h('div', { class: `across-pc ${o.state}` }, check('across-' + o.id, o.on, o.name, SAYS[o.state](o), to => pickPc(o, to)), o.state === 'asks' ? askButton('across-ask-' + o.id, { peer: o.id, cls: 'small' }) : null)),
     h('p', { class: 'row-sub across-know', text: 'The other PCs are sent numbers and not your words, but a skilled owner there could work some of them out. Use a network cable, not Wi-Fi.' }),
@@ -93,7 +96,7 @@ function renderPcs() {
 const wideOf = m => m.variants.find(v => v.file === m.wide);
 
 function renderModels() {
-  const { others, here } = view, on = others.filter(o => o.on), ready = on.some(o => o.state === 'ready');
+  const { others, here } = view, on = others.filter(o => o.on), ready = on.some(able);
   els.models.hidden = !view.poolOn || !others.length || !here;
   if (els.models.hidden) return;
   const list = cat?.models || [], mine = view.models;
@@ -103,7 +106,7 @@ function renderModels() {
   swap(els.models,
     h('div', { class: 'panel-head' }, h('h2', { text: 'What you can run together' }), list.length ? h('span', { class: 'panel-meta', text: plural(list.length, 'model') }) : null),
     mine.length ? [h('h3', { class: 'people-sub', text: 'Already in your brains' }), h('ul', { class: 'across-list' }, mine.map(b => h('li', {}, h('span', { class: 'grow strong', translate: 'no', text: b.name }), h('span', { class: 'row-sub', text: `Needs ${gb(b.needMb)}` }),
-      h('span', { class: 'row-sub', text: !ready ? 'Not possible right now' : b.needMb * 1.03 <= view.togetherMb * .92 ? 'Runs with your other PCs' : 'Needs more than is free' }))))] : null,
+      h('span', { class: 'row-sub', text: !ready ? 'Not possible right now' : b.needMb * 1.03 <= view.togetherMb * .92 ? 'Runs with your other PCs' : 'Needs more than these PCs have' }))))] : null,
     !cat ? h('p', { class: 'working', text: 'Reading the list of models...' }) : !list.length ? h('p', { class: 'empty', text: why }) : [
       mine.length ? h('h3', { class: 'people-sub', text: 'To download' }) : null,
       h('ul', { class: 'across-list' }, list.slice(0, MOST).map(m => h('li', {}, h('span', { class: 'grow' }, h('span', { class: 'strong', translate: 'no', text: m.name }), h('span', { class: 'row-sub', text: `by ${m.publisher}` })), h('span', { class: 'row-sub figure', text: bytes(wideOf(m).downloadBytes) })))),

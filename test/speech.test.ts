@@ -36,6 +36,7 @@ process.on('message', (m: any) => {
   if (m.unpack) { takeOut(m.unpack.archive, m.unpack.dest, m.unpack.want, percent => process.send!({ percent })); process.send!({ done: true }); }
   else if (m.load) setTimeout(() => process.send!({ done: true }), fs.existsSync(m.load.dir + '/slow') ? 1500 : 0);
   else if (m.sound[44] === 1) process.exit(3);
+  else if (m.sound[44] === 3) setTimeout(() => process.send!({ id: m.id, text: 'late' }), 400);
   else if (m.sound[44] !== 2) process.send!({ id: m.id, text: '.yes ' + m.sound.length + ' ' + Object.keys(process.env).sort().join(',') });
 });
 `); return f;
@@ -91,7 +92,7 @@ test('the program beside Atlas knows nothing, ends when it is not needed, and st
     assert.deepEqual(text.split(' ')[2].split(',').filter(n => !own.test(n) && !['ELECTRON_RUN_AS_NODE', 'NODE_NO_WARNINGS', 'SystemRoot'].includes(n)), [], text);
     assert.equal(speech.view().loaded, true);
     await assert.rejects(speech.write(marked(1), never), /ended/); assert.match(await speech.write(tone, never), /yes/);
-    const stop = new AbortController(), p = speech.write(marked(2), stop.signal); setTimeout(() => stop.abort(), 100); await assert.rejects(p); assert.equal(speech.view().loaded, false);
+    const stop = new AbortController(), p = speech.write(marked(3), stop.signal); setTimeout(() => stop.abort(), 100); await p.catch(() => {}); assert.equal(speech.view().loaded, true, 'whoever goes on talking does not make it load again');
     await speech.write(tone, never); await until(() => !speech.view().loaded, 5000, 'it to end by itself');
     const held = speech.write(marked(2), never); setTimeout(() => { open = false; }, 100); await assert.rejects(held, /ended/); assert.equal(speech.view().loaded, false); speech.stop(); await assert.rejects(speech.write(tone, never), /closing/);
     const slow = make(s.url); await slow.speech.install(); fs.writeFileSync(path.join(slow.root, 'tiny', 'slow'), ''); const t = Date.now(); await assert.rejects(slow.speech.write(tone, AbortSignal.timeout(200))); assert.ok(Date.now() - t < 1000, 'whoever leaves does not wait for the model'); assert.match(await slow.speech.write(tone, never), /yes/); slow.speech.stop();

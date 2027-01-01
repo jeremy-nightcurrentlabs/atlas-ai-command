@@ -14,7 +14,7 @@ import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import type { Store } from './store.ts';
 import { writeFileAtomic, type Paths } from './paths.ts';
-import type { Gpu } from './gpu.ts';
+import { idleUseMb, type Gpu } from './gpu.ts';
 import type { BrainRegistry } from './brains/registry.ts';
 import type { Brain } from './brains/types.ts';
 import { readGguf } from './engines/gguf.ts';
@@ -110,6 +110,11 @@ const inGb = (mb: number) => Math.max(1, Math.round(mb / 1024));
 const sharedMb = (hw: Hardware) => Math.max(0, hw.gpu.totalMb - hw.ramMb) + hw.ramMb * 0.6;
 /** Graphics memory a model can count on. */
 export const budgetMb = (hw: Hardware) => (hw.gpu.builtIn ? Math.min(hw.gpu.totalMb - hw.gpu.otherProgramsMb, sharedMb(hw)) : hw.gpu.totalMb - hw.gpu.otherProgramsMb) - 350;
+/**
+ * This computer on an ordinary day: what the desktop and small programs take of the card counts, and a game or another AI program does not.
+ * What suits a computer goes by this. What a model finds free when it starts is the Governor's business.
+ */
+export const calm = (hw: Hardware): Hardware => ({ ...hw, gpu: { ...hw.gpu, otherProgramsMb: Math.min(hw.gpu.otherProgramsMb, idleUseMb(hw.gpu.totalMb)) } });
 const tooBig = (needsMb: number, hw: Hardware) => `Too big for this computer: it needs about ${inGb(needsMb)} GB of memory, and this computer has ${inGb(hw.ramMb)} GB for everything.`;
 
 /** Does this picture model suit this computer? Without a card, and on graphics that share ordinary memory, all of its files count. */
@@ -338,7 +343,7 @@ type Deps = {
   store: Store; paths: Paths; gpu: Gpu; brains: BrainRegistry;
   atlasLoadedMb: () => number;
   cardMb?: () => number | undefined;       // graphics memory of the card, when it has been measured
-  extraMb?: () => number;                  // graphics memory that other PCs lend this one now (split.ts)
+  extraMb?: (now?: boolean) => number;     // graphics memory that other PCs lend this one: with their cards idle, or as it is now (split.ts)
   far?: (b: Brain) => boolean;             // a model that runs on the cards of several PCs
   allowed: () => boolean;                  // the owner's safety choice: may Atlas fetch from the internet
   hf?: string;                             // tests point this at a stand-in
@@ -407,8 +412,8 @@ export class Catalog extends EventEmitter {
   }
 
   /** Too big for this PC alone, but not for the cards of several PCs together. The same sums as in split.ts. */
-  private together(v: Variant, e: Experts | null, hw: Hardware, f: ReturnType<typeof fitOf>): ReturnType<typeof fitOf> {
-    const extra = this.d.extraMb?.() ?? 0;
+  private together(v: Variant, e: Experts | null, hw: Hardware, f: ReturnType<typeof fitOf>, now: boolean): ReturnType<typeof fitOf> {
+    const extra = this.d.extraMb?.(now) ?? 0;
     if (!extra || !hw.gpu.found || hw.gpu.builtIn || !(f.fit === 'no' || (f.fit === 'mixed' && !e))) return f;
     const need = e ? fullMb(e) : needMb(v.sizeBytes);
     if (need + 350 <= hw.gpu.totalMb || need * 1.03 > budgetMb(hw) * 0.92 + extra) return f;
@@ -417,14 +422,17 @@ export class Catalog extends EventEmitter {
 
   /** The list, with advice for this computer. */
   async list() {
-    const hw = await this.hardware(), mode = this.runMode(), cur = this.current(), have = this.installed();
+    const now = await this.hardware(), hw = calm(now), mode = this.runMode(), cur = this.current(), have = this.installed();
     const models = cur.entries.map(e => {
       const extra = (e.extras ?? []).reduce((n, x) => n + x.sizeBytes, 0);
       const variants = e.variants.map(v => {
-        const f = e.kind === 'video' ? videoFitOf(v, e, hw) : e.kind === 'picture' ? pictureFitOf(v, e, hw, mode) : this.together(v, this.expertsFor(e, v), hw, fitOf(v.sizeBytes, e.mmproj?.sizeBytes ?? 0, hw, mode, undefined, this.expertsFor(e, v)));
+        const judge = (h: Hardware, asItIs = false) => (e.kind === 'video' ? videoFitOf(v, e, h) : e.kind === 'picture' ? pictureFitOf(v, e, h, mode) : this.together(v, this.expertsFor(e, v), h, fitOf(v.sizeBytes, e.mmproj?.sizeBytes ?? 0, h, mode, undefined, this.expertsFor(e, v)), asItIs));
+        const f = judge(hw), full = (x: string) => x === 'great' || x === 'ok', at = judge(now, true).fit;
         const brain = have.get(`hf:${e.id}/${v.file}`);
         return { file: v.file, quant: v.quant, sizeBytes: v.sizeBytes, downloadBytes: v.sizeBytes + (v.first?.sizeBytes ?? 0) + (e.mmproj?.sizeBytes ?? 0) + extra, ...f,
           usable: f.fit === 'great' || f.fit === 'ok' || f.fit === 'split' || f.fit === 'slow' || (f.fit === 'mixed' && mode === 'mixed'),
+          /** It suits this computer, but not while other programs hold as much of the card as they do now. */
+          busy: f.fit !== 'no' && (at === 'no' || (full(f.fit) && !full(at))),
           experts: e.kind === 'text' && !!this.expertsFor(e, v), installed: !!brain, brainId: brain?.row.id, tokensPerSecond: brain ? this.speed(brain.row.id) : undefined };
       });
       // The best choice: the highest quality that runs with room to spare; else the usual balance; else anything that runs.
@@ -433,7 +441,7 @@ export class Catalog extends EventEmitter {
       // The file for the cards of several PCs: the usual balance, else the finest one that they can hold.
       const wide = variants.find(v => v.fit === 'split' && v.quant === 'Q4_K_M') ?? [...variants].reverse().find(v => v.fit === 'split');
       return { id: e.id, wide: wide?.file, kind: e.kind, name: e.name, publisher: e.publisher, licence: e.licence ?? 'not stated', paramsB: e.paramsB, tasks: e.tasks, downloads: e.downloads, createdAt: e.createdAt,
-        note: e.note, terms: e.terms, untried: e.untried, abliterated: e.abliterated, readsPictures: !!e.mmproj && !e.hears, hears: hearsSpeech(e), best: pick.file, fit: pick.fit, words: pick.words, usable: pick.usable, installed: variants.some(v => v.installed), variants,
+        note: e.note, terms: e.terms, untried: e.untried, abliterated: e.abliterated, readsPictures: !!e.mmproj && !e.hears, hears: hearsSpeech(e), best: pick.file, fit: pick.fit, words: pick.words, usable: pick.usable, busy: pick.busy, installed: variants.some(v => v.installed), variants,
         page: `https://huggingface.co/${e.id}` };
     });
     // Recommended: for each kind of work, the largest models that run fully on the graphics card (larger usually means more capable).
@@ -448,7 +456,7 @@ export class Catalog extends EventEmitter {
       // Picture and video models are listed by hand, best choice first. The rest are ranked.
       recommended[task] = (task === 'pictures' || task === 'videos' ? pool : pool.sort((a, b) => rank(b) - rank(a))).slice(0, 3).map(m => m.id);
     }
-    return { hardware: hw, runMode: mode, updatedAt: cur.updatedAt, refreshed: cur.refreshed, canFetch: this.d.allowed(), refreshing: this.refreshing,
+    return { hardware: now, runMode: mode, updatedAt: cur.updatedAt, refreshed: cur.refreshed, canFetch: this.d.allowed(), refreshing: this.refreshing,
       tasks: [['chat', 'Everyday chat'], ['coding', 'Writing code'], ['ui', 'Building screens and websites'], ['vision', 'Reading pictures'], ['reasoning', 'Careful step-by-step thinking'], ['fast', 'Small and quick'], ['pictures', 'Making pictures'], ['videos', 'Making videos']],
       recommended, models, downloads: this.downloads() };
   }
@@ -749,7 +757,7 @@ export class Catalog extends EventEmitter {
     }
     const model = get('model')!, proj = get('mmproj');
     const info = readGguf(model);                                   // opened and read by Atlas itself: a file that is not a model stops here
-    const hw = await this.hardware();
+    const hw = calm(await this.hardware());      // what is set here stays: a card that is busy today must not make the model slow for good
     if (j.ac.signal.aborted) throw new Error('cancelled');
     const projBytes = proj ? fs.statSync(proj).size : 0;
     const need = needMb(variant.sizeBytes, projBytes);

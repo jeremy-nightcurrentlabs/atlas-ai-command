@@ -117,8 +117,8 @@ test('the choices are off at first, checked, behind the PIN, and still there aft
   let rig = await makeRig(), call = api(rig);
   try {
     const id = ears(rig, 'x'), set = (b: unknown) => call('/api/home-voice/settings', b);
-    for (const bad of [{ aloud: 1 }, { reminders: 'on' }, { alone: null }, { speed: 3 }, { speed: '1' }, { voice: 5 }, { voice: 'a\nb' }, { voice: 'x'.repeat(301) }, { brain: rig.text }, { brain: 'nobody' }, { more: true }, { __proto__x: 1 }, [], null, 'x']) assert.equal((await set(bad)).status, 400, JSON.stringify(bad));
-    assert.deepEqual((await call('/api/home-voice')).body.settings, START); const want = { aloud: true, reminders: true, alone: true, voice: 'Pretend Voice (en-US)', speed: 1.2, brain: id };
+    for (const bad of [{ aloud: 1 }, { reminders: 'on' }, { alone: null }, { speed: 3 }, { speed: '1' }, { speaker: 10 }, { speaker: -1 }, { speaker: 1.5 }, { speaker: '2' }, { voice: 5 }, { voice: 'a\nb' }, { voice: 'x'.repeat(301) }, { brain: rig.text }, { brain: 'nobody' }, { more: true }, { __proto__x: 1 }, [], null, 'x']) assert.equal((await set(bad)).status, 400, JSON.stringify(bad));
+    assert.deepEqual((await call('/api/home-voice')).body.settings, START); const want = { aloud: true, reminders: true, alone: true, voice: 'Pretend Voice (en-US)', speed: 1.2, brain: id, speaker: 7 };
     assert.deepEqual((await set(want)).body.settings, want); assert.equal((await call('/api/safety/pin', { pin: '835264' })).status, 200); assert.equal((await set({ aloud: false })).status, 423); assert.equal((await call('/api/home/say', { text: '.remind me in 5 minutes to jump', voice: true })).status, 423, 'the voice does not get around the PIN');
     const dir = rig.dir; await rig.close(); rig = await makeRig({ dir }); call = api(rig); const v = (await call('/api/home-voice')).body; assert.deepEqual(v.settings, want); assert.equal(v.listener.id, id);
     // The chosen model is gone: another one that can hear is used, or it is said that there is none.

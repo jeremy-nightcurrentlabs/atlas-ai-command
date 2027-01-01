@@ -31,6 +31,7 @@ import { readWeather, Weather } from '../home/weather.ts';
 import { DAYS as PARCEL_DAYS, MOST as PARCEL_MAILS, sayParcels, SEARCHES as PARCEL_SEARCHES, type Letter } from '../home/packages.ts';
 import type { Errand } from '../home/routines.ts';
 import { asCommand, readTimed, type Timed } from '../home/plain.ts';
+import { Lives, type LiveTurn } from '../home/live.ts';
 
 /** Where the Home screen's own conversation lives. A chat room is "matrix:!room...". */
 export const HERE = 'home:pc';
@@ -45,7 +46,7 @@ export type Ability = {
   /** Commands that may run by themselves at a set time. ready: throws when these words cannot be done then. hands: those that hand work to a brain, with its tools. */
   timed?: string[]; ready?(name: string, rest: string, a: Asker): Promise<void> | void; hands?: string[];
   /** Plain words that code can read for certain, such as "remember that ...". null: not for this one. pin: such words change something. */
-  plainly?(text: string, a: Asker): string | null | Promise<string | null>; pin?(text: string): boolean;
+  plainly?(text: string, a: Asker): string | null | Promise<string | null>; pin?(text: string): boolean; /** More that asks for the PIN when it was heard in a live conversation. */ pinAloud?(text: string): boolean;
   /** The command, without its dot, that does what these plain words ask for: for requests that are set for a time. null: not for this one. */
   order?(text: string): string | null;
   /** What a brain is told before a question of this person in this room. '' for nothing. */
@@ -55,7 +56,9 @@ export type Ability = {
 };
 export type Asker = { person: Person; space: string; solo: boolean; encrypted?: boolean; wait?: boolean; say: (text: string) => Promise<unknown>;
   /** Hands work to this person's brain, as if they had asked for it here themselves. */
-  ask?: (e: Errand) => Promise<unknown> };
+  ask?: (e: Errand) => Promise<unknown>;
+  /** Work that goes on after the answer: a spoken conversation waits for what comes of it. */
+  hold?: (p: Promise<unknown>) => void };
 
 const COMMANDS = new Set(['remind', 'reminder', 'reminders', 'rem', 'snooze', 'find', 'search', 'car', 'cars', 'watch', 'watchlist', 'wl', 'trivia', 'price', 'a', 'b', 'c', 'd', 'answer', 'guess', 'bid', 'next', 'item', 'repeat', 'done', 'finished', 'reveal', 'scores', 'leaderboard', 'poll', 'vote', 'endpoll', 'bet', 'wager', 'bank', 'paper', 'research', 'deepdive', 'events', 'event', 'recap', 'chatter', 'alive', 'stats', 'schedule', 'dispute']);
 for (const x of ['weather', 'calendar', 'packages', 'check']) COMMANDS.add(x);
@@ -500,7 +503,7 @@ function install(d: PartDeps) {
   };
 
   /** Longer work: a short note first, and the answer later, by itself. Gives back '' because all of it is said here. */
-  const later = async (a: Asker, note: string, work: () => Promise<string>): Promise<string> => { if (a.wait) return work(); if (note) await a.say(note); work().then(async t => { if (t) await a.say(t); }, async e => { if (live.has(core)) await a.say(plain(e)); }).catch(() => {}); return ''; };
+  const later = async (a: Asker, note: string, work: () => Promise<string>): Promise<string> => { if (a.wait) return work(); if (note) await a.say(note); const all = work().then(async t => { if (t) await a.say(t); }, async e => { if (live.has(core)) await a.say(plain(e)); }).catch(() => {}); a.hold?.(all); return ''; };
   const plain = (e: unknown) => (status(e) ? (e as Error).message : 'Something went wrong on my side. Please try again.');
 
   const abilities: Ability[] = [], abilityOf = (name: string) => abilities.find(x => x.commands.includes(name)), orderOf = (text: string): string | null => { for (const x of abilities) { const o = x.order?.(text); if (o) return o; } return null; };
@@ -675,12 +678,18 @@ function install(d: PartDeps) {
 
   type Sent = { name: string; text: string };
   type Attached = { id: string; name: string; kind: 'picture' | 'paper' };
-  type Line = { id: number; from: 'you' | 'atlas'; text: string; at: number; picture?: string; file?: Sent; given?: Attached[] };
+  type Line = { id: number; from: 'you' | 'atlas'; text: string; at: number; picture?: string; file?: Sent; given?: Attached[]; live?: true };       // live: it was said aloud already
   const talk: Line[] = []; let n = Date.now(), typing = false;       // numbers go on after a restart, so an open screen never takes a new line for an old one
-  const put = (from: Line['from'], text: string, picture?: string, file?: Sent, given?: Attached[]) => { talk.push({ id: ++n, from, text, at: rem.now(), ...(picture ? { picture } : {}), ...(file ? { file } : {}), ...(given?.length ? { given } : {}) }); while (talk.length > 80) talk.shift(); tell('home', { line: talk.at(-1) }); };
+  const put = (from: Line['from'], text: string, picture?: string, file?: Sent, given?: Attached[], live?: true) => { talk.push({ id: ++n, from, text, at: rem.now(), ...(live ? { live } : {}), ...(picture ? { picture } : {}), ...(file ? { file } : {}), ...(given?.length ? { given } : {}) }); while (talk.length > 80) talk.shift(); tell('home', { line: talk.at(-1) }); };
   const reply = { say: async (t: string) => put('atlas', t), typing: async (on: boolean) => { if (on !== typing) { typing = on; tell('home', { typing: on }); } }, picture: async (png: Buffer, caption: string) => put('atlas', caption, `data:image/png;base64,${png.toString('base64')}`),
     file: async (f: { name: string; data: Buffer }) => put('atlas', '', undefined, { name: f.name, text: f.data.toString('utf8') }) };
   core.parts.channels?.voice('home', () => reply);
+  // A conversation by voice: the same chat, and each answer goes out in pieces to be said while it is written (home/live.ts).
+  const begun = new WeakMap<LiveTurn, Set<unknown>>();
+  const spoken = new Lives({ send: e => tell('home-live', e), jobs: core.jobs, tools: core.tools, governor: core.governor, space: HERE, shorten: (turn, k) => core.parts.channels?.shorten(HERE, turn, k),
+    halt: t => { for (const [k, b] of busy) if (k.startsWith(`${HERE}|`) && b.userId === 'owner' && !begun.get(t)?.has(b)) b.halt.abort(); } });
+  core.parts.home.live = spoken;
+  const liveReply = (t: LiveTurn) => ({ ...reply, live: t, room: reply, notice: reply.say, say: async (x: string) => { if (t.stopping && x === 'Stopped.') return; put('atlas', x, undefined, undefined, undefined, true); t.tell(x); } });
   /** The owner's words with files, as a line on the screen, and then to the conversation (parts/files.ts). */
   core.parts.home.hand = (text: string, given: (Attached & Record<string, unknown>)[]) => { put('you', text, undefined, undefined, given.map(({ id, name, kind }) => ({ id, name, kind }))); core.parts.channels.here(HERE, text, reply, given).catch(() => {}); };
 
@@ -698,17 +707,31 @@ function install(d: PartDeps) {
     'GET /api/home': async () => ({ talk, typing, now: rem.now(), reminders: rem.open('owner').slice(0, 5), services: search.view(), internet: core.safety.reach() === 'internet', place: place(),
       searches: finds.list().map(savedView), rooms: core.parts.channels?.rooms() ?? [], game: games.view(HERE), scores: games.scores(), poll: polls.view(HERE), bank: bank.list(players().map(p => p.id)), bets: games.gameId(HERE) ? bank.of(games.gameId(HERE)!) : [], people: core.people.list().filter(p => !p.pc).map(p => ({ id: p.id, name: nameOf(p.id) })) }),
     'POST /api/home/say': async (req: any) => {
-      const b = await d.readJson(req), text = b?.voice === true ? core.parts.voice.spoken(words(b, 12_000)) : words(b, 12_000);
+      const b = await d.readJson(req), aloud = b?.live === true; if (aloud && b.voice !== true) throw d.fail(400, 'That is only for spoken words.');
+      if (aloud && !core.governor.isOpen()) throw d.fail(409, 'Atlas is on hold. Press Open at the top first, then talk again.');
+      const text = b?.voice === true ? core.parts.voice.spoken(words(b, 12_000)) : words(b, 12_000);
       const cmd = /^\.([a-z]+)(?:\s+([\s\S]*))?$/i.exec(text), extra = cmd && abilityOf(cmd[1].toLowerCase());
       if ((text.startsWith('.') && !SAFE.test(text) && !SAFE_TOO.test(text) && !(extra && extra.safe?.(cmd![1].toLowerCase(), (cmd![2] ?? '').trim()))) || abilities.some(x => x.pin?.(text.replace(/^(?:\.ask\s+)+/i, ''))) || REMIND.test(text.replace(/^(?:\.ask\s+)+/i, ''))) d.pin(req);
       let set = false; try { set = !!readTimed(text.replace(/^(?:\.ask\s+)+/i, ''), rem.now(), orderOf); } catch { /* the time is not clear yet, so nothing is set */ } if (set) d.pin(req);
+      // An open microphone also hears others in the room.
+      if (aloud && abilities.some(x => x.pinAloud?.(text))) d.pin(req);
       if (!core.parts.channels) throw d.fail(503, 'The chat is not ready yet.');
+      if (aloud) {
+        const t = await spoken.begin(); begun.set(t, new Set(busy.values())); put('you', text);
+        core.parts.channels.here(HERE, text, liveReply(t)).catch(() => {}).finally(() => t.leave()); return { ok: true, turn: t.id };
+      }
       put('you', text);
       // Not waited for: what is said comes back line by line.
       core.parts.channels.here(HERE, text, reply).catch(() => {});
       return { ok: true };
     },
-    'POST /api/home/clear': async () => { talk.length = 0; await core.parts.channels?.here(HERE, '.new', { say: async () => {} }); d.changed(); return { ok: true }; },
+    // The person talks over the answer, or wants quiet. No PIN: it only ends something.
+    'POST /api/home-live/stop': async (req: any) => {
+      const b = await d.readJson(req); if (typeof b?.turn !== 'string' || !/^[\w-]{1,64}$/.test(b.turn)) throw d.fail(400, 'Which answer?');
+      if (b.heard !== undefined && (typeof b.heard !== 'string' || b.heard.length > 4000)) throw d.fail(400, 'That is too long.');
+      await spoken.stop(b.turn, b.heard); return { ok: true };
+    },
+    'POST /api/home/clear': async () => { await spoken.forget(); talk.length = 0; await core.parts.channels?.here(HERE, '.new', { say: async () => {} }); d.changed(); return { ok: true }; },
     'POST /api/home/key': async (req: any) => { d.pin(req); const b = await d.readJson(req); search.setKey(serviceOf(b?.kind), b?.key ?? null, b?.secret); d.changed(); return { services: search.view() }; },
     'POST /api/home/settings': async (req: any) => {
       d.pin(req); const b = await d.readJson(req);
@@ -837,7 +860,7 @@ function install(d: PartDeps) {
   });
 
   finds.start(); paper.startClock(); chatter.start(); roomLog.sweep(); const daily = setInterval(() => { try { roomLog.sweep(); } catch { /* next time */ } }, 6 * 3_600_000); daily.unref();
-  live.set(core, { stop: async () => { clearInterval(daily); chatter.stop(); weather.stop(); calendars.stop(); for (const s of stops) s.abort(); games.stopAll(); await finds.stop(); await paper.stop(); } });
+  live.set(core, { stop: async () => { clearInterval(daily); spoken.close(); chatter.stop(); weather.stop(); calendars.stop(); for (const s of stops) s.abort(); games.stopAll(); await finds.stop(); await paper.stop(); } });
 }
 
 export const part: Part = {

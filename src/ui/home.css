@@ -384,13 +384,6 @@ button.voice-mic.on { color: var(--on-state); background: var(--stop); }
 .voice-meter i:nth-child(odd) { --w: .55; }
 .voice-meter i:nth-child(2n) { --w: .85; }
 .voice-meter i:nth-child(3) { --w: 1; }
-.voice-bar.free { padding: 16px 18px; gap: 16px; border-radius: 16px; }
-.voice-bar.free.hot { background: var(--stop-wash); box-shadow: inset 0 0 0 1px var(--stop); }
-.voice-sign { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--surface-3); color: var(--text-2); }
-.voice-bar.hot .voice-sign { background: var(--stop); color: var(--on-state); }
-.voice-bar p { margin: 0; }
-.voice-big { font: 600 20px/1.3 var(--font-body); }
-.voice-sub { color: var(--text-2); font-size: 14.5px; }
 #home-voice .check-line { min-height: 44px; }
 #home-voice .ck-fields { margin-top: 8px; }
 #home-voice .ck-fields .field { min-width: 0; }
@@ -401,7 +394,7 @@ button.voice-mic.on { color: var(--on-state); background: var(--stop); }
 .voice-got { margin: 12px 0 0; font-size: 15px; overflow-wrap: anywhere; }
 #home-voice .ck-two .row { gap: 8px; margin-top: 10px; }
 #home-voice .note[role="status"] { margin: 12px 0 0; }
-.voice-own { margin: 0 0 12px; }
+.voice-own { margin: 12px 0; }
 .voice-own .bar { margin: 0 0 10px; }
 .ws-ask-form .voice-bar { flex-wrap: wrap; margin: 0; }
 .ws-ask-form .voice-words { min-width: 140px; }
@@ -411,7 +404,72 @@ button.voice-mic.on { color: var(--on-state); background: var(--stop); }
 .voice-kept { margin-top: 16px; max-width: 74ch; }
 :root.le1000 .voice-read { width: 38px; height: 38px; margin-block: -10px; }
 :root.le720 .voice-bar { flex-wrap: wrap; }
-:root.le720 .voice-bar:not(.free) .voice-words { flex-basis: calc(100% - 40px); }
+:root.le720 .voice-bar .voice-words { flex-basis: calc(100% - 40px); }
 :root.le720 button.voice-mic { min-width: 44px; min-height: 44px; }
-:root.le720 .voice-bar.free > .btn { width: 100%; justify-content: center; }
-:root.le720 .voice-bar.free .voice-meter { display: none; }
+
+/* ================= a live conversation (home-live.js) ================= */
+.home-form[hidden], .live-talk[hidden], .live-note[hidden], .live-where[hidden] { display: none; }
+.live-talk { margin: 0 0 10px; }
+button.live-go { white-space: nowrap; }
+.live-talk.on { margin: 0; padding: 20px 22px; border: 1px solid var(--line-2); border-radius: 20px; background: var(--surface); }
+.live-stage { display: grid; grid-template-columns: 148px minmax(0, 1fr); grid-template-rows: minmax(118px, auto) auto; gap: 10px 26px; }
+.live-shape { --tone: var(--star); --level: 0; position: relative; grid-row: 1 / span 2; align-self: center; width: 148px; height: 148px; color: var(--tone); }
+.live-shape > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.live-shape > svg :is(circle, g) { transform-origin: 60px 60px; }
+.live-core { fill: currentcolor; transform: scale(calc(1 + .1 * var(--level))); }
+.live-halo { fill: currentcolor; opacity: .16; transform: scale(calc(1 + .3 * var(--level))); }
+.live-sky path { fill: none; stroke: var(--line-2); stroke-width: 4; stroke-linecap: round; }
+.live-sky circle { fill: var(--brass-fill); }
+.live-sign { position: absolute; inset: 0; display: grid; place-items: center; color: var(--surface); }
+.live-sign .ico { width: 34px; height: 34px; }
+.live-talk[data-now="talk"] .live-shape { --tone: var(--brass-fill); }
+.live-talk:is([data-now="think"], [data-now="write"], [data-now="wait"], [data-now="mute"]) .live-shape { --tone: var(--text-3); }
+.live-talk[data-now="asks"] .live-shape { --tone: var(--pause); }
+.live-talk:is([data-now="think"], [data-now="write"]) .live-sky { animation: live-round 2.6s linear infinite; }
+.live-talk[data-now="listen"] .live-halo { animation: live-breath 4.2s ease-in-out infinite; }
+@keyframes live-round { to { transform: rotate(360deg); } }
+@keyframes live-breath { 50% { opacity: .28; } }
+.live-words { min-width: 0; align-self: center; }
+.live-head { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 14px; }
+:where(.live-talk) p { margin: 0; }
+.live-title { font: 600 20px/1.3 var(--font-body); }
+.live-air { flex: none; display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; color: var(--text-2); }
+.live-air i { width: 9px; height: 9px; border-radius: 50%; background: var(--stop); }
+.live-air.off i { background: none; box-shadow: inset 0 0 0 2px var(--text-3); }
+.live-says { min-height: 48px; margin-top: 6px; font-size: 15.5px; line-height: 1.5; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.live-says.mine { color: var(--text-2); }
+.live-who { margin-inline-end: 8px; font-size: 13.5px; font-weight: 600; color: var(--text-2); }
+.live-help { color: var(--text-2); }
+.voice-licence { max-height: 38vh; margin-top: 8px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.5; user-select: text; }
+.live-where { margin-top: 6px; font-size: 13.5px; line-height: 1.45; color: var(--text-2); }
+.live-note { margin-top: 4px; font-size: 14px; line-height: 1.45; color: var(--pause); }
+.live-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.live-acts > :last-child { margin-inline-start: auto; }
+.live-bar { display: flex; align-items: center; gap: 12px; padding-block: 6px; padding-inline: 14px 6px; border-radius: var(--r-ctl); background: var(--inset); font-size: 14.5px; line-height: 1.45; }
+.live-bar > .ico { flex: none; color: var(--text-2); }
+.live-bar > p { flex: 1; min-width: 0; }
+.live-bar > .btn { flex: none; }
+.live-setup { display: grid; gap: 12px; padding: 16px 18px; border: 1px solid var(--line-2); border-radius: 16px; background: var(--surface); }
+.live-setup-top { display: flex; align-items: center; justify-content: space-between; margin: -6px -8px -8px 0; }
+.live-setup h2 { font: 600 16px/1.35 var(--font-body); }
+.live-row { display: grid; gap: 6px; font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.live-setup .row { gap: 8px; }
+:root.le720 {
+  /* beside the other three there is room for its sign alone; it keeps its name for whoever listens to the screen */
+  button.live-go { justify-content: center; min-width: 44px; min-height: 44px; padding: 0 9px; }
+  .live-go > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .live-talk.on { padding: 14px; }
+  .live-stage { grid-template-columns: 76px minmax(0, 1fr); grid-template-rows: auto auto auto; gap: 8px 14px; }
+  .live-shape { grid-row: 1; width: 76px; height: 76px; }
+  .live-sign .ico { width: 22px; height: 22px; }
+  .live-words { display: contents; }
+  .live-head { flex-direction: column; align-items: flex-start; justify-content: center; }
+  .live-title { font-size: 18px; }
+  .live-says, .live-note, .live-where { grid-column: 1 / -1; }
+  .live-says { min-height: 44px; margin-top: 0; font-size: 15px; -webkit-line-clamp: 5; }
+  .live-acts { grid-column: 1 / -1; flex-wrap: nowrap; gap: 6px; }
+  .live-acts > .btn { flex: 1 1 auto; justify-content: center; padding-inline: 8px; }
+  .live-acts .ico { display: none; }
+  .live-bar { flex-wrap: wrap; }
+  .live-bar > p { flex-basis: calc(100% - 90px); }
+}

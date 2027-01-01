@@ -9,6 +9,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Bug fix, models that were all "too big":** while another program held the graphics card, the Models page called nearly every model too big and switched its download off. What suits your PC now goes by its graphics card at idle, with nothing loaded, and the page says separately when the card is busy right now. The same holds for the welcome setup and for several PCs together. A model that you download meanwhile is no longer set up to run slowly for good.
+- **Live conversation:** press the new button on Home and talk with Atlas, and it talks back. It answers when you pause, begins to speak while the model is still writing, and is quiet as soon as you talk over it. Listening and speaking work on the processor, so the graphics card is free for the model that answers. It needs one more download of about 130 MB, a voice that speaks 31 languages. Questions that need a yes are still answered with the buttons.
 - **Every wish is on the list:** Atlas itself cuts a coding request into its single wishes, so that none is forgotten, and says at the end which it tried and found working, which do not work, and which nobody tried.
 - **Atlas tries programs and servers itself:** it runs them in a copy of your project, with made-up data, and compares what comes out with your words. Web pages that come from a project's own server are opened and used too.
 - **Large coding requests are built in parts:** each part is done with a fresh memory, tried by Atlas and repaired before the next one begins. A repair that breaks something else is taken back. You see which part is at work.

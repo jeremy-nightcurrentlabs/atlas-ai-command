@@ -234,7 +234,7 @@ const best = m => m.variants.find(v => v.file === m.best) || m.variants[0];
 /** With only the models for several PCs in the list, a card is about the file that is meant for them. */
 const shownFile = m => (onlyWide && m.variants.find(v => v.file === m.wide)) || best(m);
 const fitOf = v => (v.fit === 'mixed' && v.experts ? 'shared' : v.fit === 'great' && cat.hardware?.gpu?.builtIn ? 'inside' : v.fit);
-const fitBadge = fit => { const f = FIT[fit] || FIT.no; return h('span', { class: `fit ${f.cls}` }, icon(f.ico, 14), h('span', { text: f.label })); };
+const fitBadge = v => { const f = FIT[fitOf(v)] || FIT.no; return h('div', { class: 'fits' }, h('span', { class: `fit ${f.cls}` }, icon(f.ico, 14), h('span', { text: f.label })), v.busy ? h('span', { class: 'fit-now', text: 'The graphics card is busy right now' }) : null); };
 const sizeOf = v => bytes(v.downloadBytes || v.sizeBytes);
 
 // ---------------- the whole screen ----------------
@@ -259,7 +259,7 @@ function renderComputer() {
   const sentence = !g.found ? 'No graphics card was found, so models run on the processor. That works, but it is slow. Small models are the best choice.'
     : g.builtIn ? (top ? `Models up to about ${Math.round(top / 1e9) || 1} GB run on the graphics built into your processor. They share ordinary memory, so they are slower than a graphics card.` : 'The graphics built into your processor share ordinary memory, and too little of it is free for the models in this list.')
     : top ? `Models up to about ${Math.round(top / 1e9)} GB run fully on your graphics card.`
-      : 'Your graphics card is busy or small, so the models in this list will run slowly or not at all.';
+      : 'Your graphics card is small, so the models in this list will run slowly or not at all.';
   swap(els.computer,
     h('h2', { class: 'pc-says', text: sentence }),
     h('ul', { class: 'pc-facts', 'aria-label': 'Your computer' },
@@ -267,7 +267,8 @@ function renderComputer() {
       g.found ? fact(`${gb(g.otherProgramsMb)} used by other programs${g.exact ? '' : ' (an estimate)'}`) : null,
       fact(`Memory: ${gb(hw.ramMb)}, ${gb(hw.ramFreeMb)} free now`),
       fact(`${hw.cpu?.name || 'Processor'}: ${plural(hw.cpu?.cores || 0, 'core')}`, 'detail-only'),
-      fact(`Free disk space: ${gb(hw.diskFreeMb)}`)));
+      fact(`Free disk space: ${gb(hw.diskFreeMb)}`)),
+    cat.models.some(m => m.busy) ? h('p', { class: 'note', role: 'status' }, icon('info', 18), h('span', { text: 'Other programs are using much of your graphics card right now. You can still download models. They start when there is room on the card again.' })) : null);
 }
 
 function renderRun() {
@@ -299,7 +300,7 @@ function pickRow(m, main) {
     h('div', { class: 'pick-words' }, h('div', { class: 'pick-name', text: m.name }), byLine(m, v),
       m.terms ? h('p', { class: 'model-note', text: m.terms }) : null,
       m.untried ? h('p', { class: 'model-note', text: UNTRIED }) : null),
-    fitBadge(fitOf(v)),
+    fitBadge(v),
     action(m, v, { main }),
     refusedNote(m));
 }
@@ -331,7 +332,7 @@ function card(m) {
     m.note ? h('p', { class: 'model-note', text: m.note }) : null,
     m.terms ? h('p', { class: 'model-note', text: m.terms }) : null,
     m.untried ? h('p', { class: 'model-note', text: UNTRIED }) : null),
-    fitBadge(fitOf(v)),
+    fitBadge(v),
     action(m, v),
     refusedNote(m),
     h('div', { class: 'model-detail detail-only' },
@@ -344,7 +345,7 @@ function card(m) {
         h('summary', {}, h('span', { text: `All ${plural(m.variants.length, 'file')} of this model` }), h('span', { class: 'check-more' }, h('span', { class: 'closed', text: 'Show' }), h('span', { class: 'opened', text: 'Hide' }))),
         h('ul', { class: 'variant-list' }, m.variants.map(x => h('li', { class: 'variant' },
           h('div', { class: 'grow' },
-            h('div', { class: 'variant-name' }, h('span', { class: 'figure', text: x.quant || x.file }), h('span', { class: 'figure', text: sizeOf(x) }), fitBadge(fitOf(x)), x.file === m.best ? h('span', { class: 'tag', text: 'Suggested' }) : null),
+            h('div', { class: 'variant-name' }, h('span', { class: 'figure', text: x.quant || x.file }), h('span', { class: 'figure', text: sizeOf(x) }), fitBadge(x), x.file === m.best ? h('span', { class: 'tag', text: 'Suggested' }) : null),
             h('div', { class: 'variant-sub', text: [x.words, x.needMb ? (fitOf(x) === 'shared' ? '' : `Needs ${gb(x.needMb)}, ${x.onCardPct}% on the graphics card.`) : '', speed(x)].filter(Boolean).join(' ') })),
           action(m, x))))) : null));
 }
