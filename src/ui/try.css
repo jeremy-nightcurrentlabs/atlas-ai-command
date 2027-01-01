@@ -80,7 +80,8 @@
 
 /* ================= a conversation, here and on Home ================= */
 .chat-card { display: flex; flex-direction: column; }
-.chat-log { flex: 1 1 300px; min-height: 300px; max-height: max(300px, calc(var(--vh) - 420px)); overflow-y: auto; display: flex; flex-direction: column; gap: 20px; padding: 4px 6px 12px; margin-bottom: 12px; scrollbar-width: thin; }
+/* The hidden names in it are placed by the log itself. Placed by the page they made the page longer, with a second scroll bar. */
+.chat-log { position: relative; flex: 1 1 300px; min-height: 300px; max-height: max(300px, calc(var(--vh) - 420px)); overflow-y: auto; display: flex; flex-direction: column; gap: 20px; padding: 4px 6px 12px; margin-bottom: 12px; scrollbar-width: thin; }
 .chat-log > .empty { margin: auto; max-width: 44ch; text-align: center; }
 .msg { max-width: 100%; min-width: 0; }
 .msg.user { align-self: flex-end; max-width: 82%; padding: 9px 15px; border-radius: 18px; border-end-end-radius: 6px; background: var(--surface-3); }

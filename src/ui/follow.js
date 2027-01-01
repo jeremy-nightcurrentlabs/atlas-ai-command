@@ -4,12 +4,14 @@
 //   - The moment they scroll up, press a key that moves up, or start selecting text, following
 //     stops and new words do not move the view at all.
 //   - When they scroll back to the bottom themselves, following starts again.
-//   - While following is off and new words have arrived, a small button offers the way down.
+//   - While following is off and new words have arrived that cannot be seen from there, a small button offers the way down. Where the
+//     last words are on the screen it stays away, also when only the buttons under them are not.
 //
 // It is decided from where the view is and what the person did, never from a timer.
 // No imports, so the page for invited people can use it too.
 
 const NEAR = 40;      // this close to the bottom counts as "at the bottom"
+const UNDER = 120;    // more than this under the edge is more than the buttons that stand under an answer
 
 /**
  * el: the scrolling area. Returns { wrote(), show(), jump(), start(), following() }.
@@ -39,8 +41,13 @@ export function follow(el, { words = 'New words below' } = {}) {
   const holder = document.createElement('div');
   holder.className = 'follow-holder'; holder.hidden = true; holder.append(btn);
 
+  /** Are the last words under the edge? */
+  const below = () => {
+    const rest = el.scrollHeight - el.scrollTop - el.clientHeight; if (rest <= NEAR || !el.clientHeight) return false; if (rest > UNDER) return true;
+    const text = [...el.querySelectorAll('.text, .md')].at(-1); return !text || text.getBoundingClientRect().bottom > el.getBoundingClientRect().bottom + 4;
+  };
   const paint = () => {
-    const show = !on && unseen;
+    const show = !on && unseen && below();
     if (holder.hidden === !show && holder.parentNode === el && holder === el.lastChild) return;
     holder.hidden = !show;
     if (show && (holder.parentNode !== el || holder !== el.lastChild)) el.append(holder);
@@ -56,15 +63,20 @@ export function follow(el, { words = 'New words below' } = {}) {
     if (Math.abs(el.scrollTop - mine) <= 1) return;       // this code moved it
     mine = -1; goingUp = false;
     if (holds()) { if (held.getBoundingClientRect().top < el.getBoundingClientRect().bottom) return; held = null; }
-    if (atBottom()) { if (!on || unseen) { on = true; unseen = false; paint(); } } else stop();
+    if (atBottom()) { if (!on || unseen) { on = true; unseen = false; paint(); } } else if (on) stop(); else paint();
   }, { passive: true });
   // Going up is noticed at once, before the view has moved, so the next words cannot pull it back.
-  el.addEventListener('wheel', e => { if (e.deltaY < 0) { goingUp = true; stop(); } }, { passive: true });
+  // Where nothing is above, nothing moves, and following goes on.
+  const up = () => { if (el.scrollTop > 0) { goingUp = true; stop(); } };
+  el.addEventListener('wheel', e => { if (e.deltaY < 0 && !e.ctrlKey) up(); }, { passive: true });
   el.addEventListener('touchmove', () => { if (!atBottom()) stop(); }, { passive: true });
-  el.addEventListener('keydown', e => { if (['PageUp', 'ArrowUp', 'Home'].includes(e.key) && !/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)) { goingUp = true; stop(); } });
+  el.addEventListener('keydown', e => { if (['PageUp', 'ArrowUp', 'Home'].includes(e.key) && !/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)) up(); });
   // Selecting text inside the area: stay put, so the words under the mouse do not run away.
   document.addEventListener('selectionchange', () => { if (selecting()) stop(); });
   btn.addEventListener('click', go);
+
+  // The area itself becomes larger or smaller, such as when the box under it opens.
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (!el.clientHeight) return; if (on && !holds()) down(); else paint(); }).observe(el);
 
   return {
     show(part) {
@@ -76,8 +88,8 @@ export function follow(el, { words = 'New words below' } = {}) {
     wrote() {
       if (on && holds()) return;
       // The person came back to the end of what was there before these words: that is the bottom, so follow again.
-      if (!on && !goingUp && !selecting() && was - el.scrollTop - el.clientHeight <= NEAR && el.scrollHeight > el.clientHeight) { on = true; unseen = false; paint(); }
-      if (on) down(); else { unseen = true; paint(); }
+      if (!on && !goingUp && !selecting() && was - el.scrollTop - el.clientHeight <= NEAR && el.clientHeight) { on = true; unseen = false; paint(); }
+      if (on) down(); else { if (el.scrollHeight > was) unseen = true; paint(); }      // drawn again without a new line is nothing new
       was = el.scrollHeight;
     },
     jump: go,

@@ -6,7 +6,8 @@ if (process.argv.includes('--try-page')) { require('./try-page.cjs'); return; }
 // The same for the test room of Atlas Proof, in the packed app, which can only start itself.
 if (process.argv.includes('--proof-room')) { require('../marker/room.cjs'); return; }
 const crypto = require('node:crypto');
-const { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, shell, dialog, Notification, systemPreferences } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, shell, dialog, Notification, systemPreferences, clipboard } = require('electron');
+const { editMenu } = require('./edit-menu.cjs');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -354,7 +355,9 @@ function showWindow() {
     if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
+  const menu = { Menu, clipboard, say: t => say(t), own: () => core.url + '/' }; editMenu(win, menu);
   win.webContents.on('did-create-window', child => {
+    editMenu(child, menu);
     child.setMenuBarVisibility(false);
     child.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(core.url + '/')) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
     child.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });

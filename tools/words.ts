@@ -167,6 +167,7 @@ export function pieces(): Map<string, string> {
   for (const f of ['index.html', 'mesh.html']) add(html('src/ui/' + f));
   for (const f of fs.readdirSync(at('src/ui')).filter(x => x.endsWith('.js') && x !== 'words.js').sort()) add(read('src/ui/' + f));
   add(read('src/desktop/main.cjs'));
+  add(read('src/desktop/edit-menu.cjs'));
   for (const f of CORE) add(read(`src/core/${f}.ts`));
   for (const f of MIXED) add(read(`src/core/${f}.ts`).filter(p => !NOT_SHOWN.test(p.text) && !NOT_THESE.has(p.text)));
   for (const f of TITLES) add(read(`src/core/${f}.ts`, true));
