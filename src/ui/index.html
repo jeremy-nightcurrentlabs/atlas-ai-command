@@ -78,7 +78,9 @@
       <div id="setup-banner" class="setup-banner" hidden></div>
       <div id="offline" class="offline-banner" role="alert" hidden>
         <span id="offline-icon" class="offline-icon"></span>
-        <span><strong>Atlas is not answering.</strong> What you see may be out of date. Trying again...</span>
+        <span id="offline-trying"><strong>Atlas is not answering.</strong> What you see may be out of date. Trying again...</span>
+        <span id="offline-stopped" hidden><strong>Atlas has stopped.</strong> It could not start again by itself.</span>
+        <button type="button" class="btn small" id="offline-again" hidden>Start Atlas again</button>
       </div>
       <section id="screen-dashboard" aria-label="Dashboard"></section>
       <section id="screen-home" aria-label="Home assistant" hidden></section>

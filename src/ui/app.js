@@ -34,6 +34,7 @@ import * as link from './link.js';
 import * as asks from './asks.js';
 import * as updates from './updates.js';
 import { addSettingsButtons } from './page-settings.js';
+import { textKeys } from './text-keys.js';
 
 /** Shared live picture of the core, plus a tiny event hub the screens subscribe to. */
 export const live = {
@@ -312,13 +313,22 @@ function applyOffline() {
   }
 }
 
+// The desktop app says when it starts the core again, and when it has given up (tellPage in src/desktop/main.cjs). Then the button asks it to
+// try once more: the app catches this address before anything is opened, and a browser never shows the button.
+function coreStopped(yes) {
+  document.getElementById('offline-trying').hidden = yes;
+  for (const id of ['offline-stopped', 'offline-again']) document.getElementById(id).hidden = !yes;
+}
+window.addEventListener('atlas-core', e => coreStopped(e.detail === 'stopped'));
+document.getElementById('offline-again').addEventListener('click', () => { coreStopped(false); window.open('/start-again'); });
+
 function setConnected(on) {
   if (live.connected === on) return;
   live.connected = on;
   renderLamp();
   live.emit('connection', on);
   applyOffline();
-  if (on) live.checkSafety();
+  if (on) { coreStopped(false); live.checkSafety(); }
 }
 
 let lastHeard = Date.now();
@@ -351,6 +361,7 @@ function connect() {
 async function start() {
   await startWords({ choice: window.atlasKeep.get('atlas-lang') || 'auto' });
   drawChrome();
+  textKeys();
   for (const [key, sc] of Object.entries(SCREENS)) {
     if (!sc.tabs) { sc.mod.init(document.getElementById('screen-' + key), live); continue; }
     buildTabs(key, sc);
