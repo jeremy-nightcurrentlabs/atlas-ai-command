@@ -19,4 +19,5 @@ dialog.confirm:has(> .feature-box) { --box-w: 680px; }
 .feature-more { padding-top: 6px; border-top: 1px solid var(--line); }
 .feature-more summary { padding: 10px 0; font-weight: 600; cursor: pointer; }
 .feature-box > .check-line { margin-top: 10px; }
-@media (max-width: 560px) { .feature { grid-template-columns: auto minmax(0, 1fr); } .feature .btn { grid-column: 2; justify-self: start; } }
+:root.le720 .feature { grid-template-columns: auto minmax(0, 1fr); }
+:root.le720 .feature .btn { grid-column: 2; justify-self: start; }
