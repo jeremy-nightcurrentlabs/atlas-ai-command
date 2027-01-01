@@ -37,15 +37,18 @@ export const EYES_SPARE_MB = 1024;
 export function splitArgs(e: Experts, r: Room): string[] {
   const need = ramMb(e);
   // The engine also keeps earlier conversations in ordinary memory, 8 GB of them unless told otherwise. Not at the cost of the model.
-  const earlier = Math.max(0, Math.min(8192, Math.floor(r.ramFreeMb - need - 6144))), args = ['--cache-ram', String(earlier)];
+  const earlier = Math.max(0, Math.min(8192, Math.floor(r.ramFreeMb - need - 6144)));
+  const args = ['--cache-ram', String(earlier)];
   if (r.step >= 2) return [...args, '-ngl', '999', '--cpu-moe', '--fit', 'off'];                                       // all experts in ordinary memory: slowest, needs the least
   if (r.step === 1) return [...args, '--fit', 'on', '--fit-target', String(r.keepFreeMb + 1024)];                       // whole layers on the card while they fit
   // The engine measures, and fills the room that is left on the card with the experts in use. How it holds all of them in ordinary memory makes
-  // the most difference. Left to itself it locks them, a whole copy: the fastest, where that leaves plenty for other programs. "auto" locks
-  // them where the file lies in memory, without a copy and only up to half of the memory less 4 GB. "mmap" locks nothing: on a PC with 64 GB
-  // Mistral 5 Nano then wrote 25 tokens a second and not 40. Free memory alone does not tell: with all of it locked there, 5 GB were free and Windows could promise 0.4.
+  // the most difference. Left to itself it locks them, a whole copy: the fastest, where that leaves plenty for other programs. "auto" locks them where
+  // the file lies in memory, without a copy and only up to half of the memory less 4 GB. "mmap" locks nothing. Measured once each with Mistral 5 Nano on a
+  // 16 GB card and 64 GB: 38, 32 and 26 tokens a second, and Windows could then still promise 1.4, 18 and 48 GB to other programs.
   const promise = (r.commitFreeMb ?? Infinity) - earlier - 8192, half = Math.min(e.expertsMb, Math.max(0, (r.ramTotalMb ?? 0) / 2 - 4096));
   const mode = r.ramFreeMb >= need + 8192 && promise >= need ? [] : ['--load-mode', half > 0 && r.ramFreeMb >= half + earlier + 12_288 && promise >= half ? 'auto' : 'mmap'];
+  // Half of the memory is locked then, and free memory went down to 2.7 GB on that PC: fewer earlier conversations are kept. One of 98,304 tokens takes about 1,000 MB.
+  if (mode[1] === 'auto') args[1] = String(Math.min(earlier, 1024));
   return [...args, '--moe-cache-fit', '--fit', 'on', '--fit-target', String(r.keepFreeMb), ...mode];
 }
 

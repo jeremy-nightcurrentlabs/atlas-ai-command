@@ -245,6 +245,7 @@ test('experts are not locked in ordinary memory when Windows could then promise 
   const holds = (ramFreeMb: number, commitFreeMb?: number, ramTotalMb = 65_000) => /--load-mode (\w+)/.exec(splitArgs(MISTRAL, { step: 0, keepFreeMb: 1024, ramFreeMb, ramTotalMb, commitFreeMb }).join(' '))?.[1] ?? 'locked';
   assert.equal(holds(56_200), 'locked', 'Linux and macOS: as before'); assert.equal(holds(56_200, 70_000), 'locked'); assert.equal(holds(56_200, 51_700), 'auto', 'not all of it can be promised: a part is locked');
   assert.equal(holds(53_600, 90_000), 'auto', 'a little short of memory is no reason for the slowest way'); assert.equal(holds(56_200, 30_000), 'mmap'); assert.equal(holds(38_000, 90_000), 'mmap'); assert.equal(holds(56_200, 0), 'mmap');
+  assert.match(splitArgs(MISTRAL, { step: 0, keepFreeMb: 1024, ramFreeMb: 56_200, ramTotalMb: 65_000, commitFreeMb: 51_700 }).join(' '), /--cache-ram 1024 /, 'and fewer earlier conversations stay');
   assert.equal(readCommit('67993600\r\n'), 66_400); assert.equal(readCommit(''), 0); assert.equal(readCommit('Access denied'), 0);
   // The Governor asks before it loads, and what goes on the card counts too. No answer means the careful way.
   const way = async (mb: number | undefined) => { const r = rig({ commitFreeMb: async () => mb }); const was = os.freemem; os.freemem = () => 60_000 * M; try { (await r.get('big')).release(); return r.sup.specs[0]; } finally { os.freemem = was; await r.gov.shutdown(); } };
