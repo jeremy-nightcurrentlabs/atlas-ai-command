@@ -17,6 +17,7 @@ const GROUP = {
   'Code map': 'Find things in the code of your workspaces without reading every file.',
   Commands: 'Run a command in a workspace folder. Atlas asks you every single time, and shows the exact command.',
   Reminders: 'Set, list and cancel reminders for the person who asked.',
+  Lists: 'Read and change the lists of the person who asked, such as what to buy.',
   'Your own tools': 'Tools you made yourself on the "Your own tools" tab, and suggestions for new ones.',
   Home: 'Look for things to buy and for used cars. Atlas asks first, because the words of the search leave this PC.',
   Everyday: 'Small helpers that only work things out: the time and sums.',

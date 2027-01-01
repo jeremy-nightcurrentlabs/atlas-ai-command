@@ -21,6 +21,8 @@ export type Position = { symbol: string; shares: number; cost: number; price: nu
 export type Account = { cash: number; worth: number; gain: number; gainPercent: number; since: number; complete: boolean; positions: Position[] };
 export type Order = { side: 'buy' | 'sell'; symbol: string; shares?: number; money?: number; all?: boolean };
 
+/** A price in units of $0.0001, or 0 when that is not one. */
+const units = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1e7 ? Math.round(v * M) : 0);
 const amount = (price: number, shares: number) => Number((BigInt(price) * BigInt(shares) + BigInt(SH / 2)) / BigInt(SH));
 export const usd = (units: number) => (units < 0 ? '-' : '') + '$' + (Math.abs(units) / M).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: Math.abs(units) < M ? 4 : 2 });
 export const count = (shares: number) => (shares / SH).toLocaleString('en-US', { maximumFractionDigits: 6 });
@@ -74,7 +76,7 @@ export class Paper {
       if (!ok(id) || !ok(secret)) throw bad('That does not look like a key. Alpaca gives two parts, the key and its secret. Copy both once more, without spaces.');
       writeFileAtomic(this.file(), JSON.stringify({ id: id.trim(), secret: secret.trim() }));
     }
-    this.seen.clear();
+    this.seen.clear(); this.pasts.clear();
     this.d.store.logChange('owner', id === null ? 'The key for Alpaca was removed' : 'A key for Alpaca was saved', null, null);
     this.d.changed();
   }
@@ -92,27 +94,42 @@ export class Paper {
     return out;
   }
   private async ask(symbols: string[]) {
+    const u = new URL('/v2/stocks/snapshots', HOST); u.searchParams.set('symbols', symbols.join(',')); u.searchParams.set('feed', 'iex');
+    const r = await this.fetch(u), now = this.now();
+    // One name it does not know can make it refuse the whole list. Then each half is asked for by itself, and so on, until only that name is left.
+    if (!r.known && symbols.length > 1) { const half = symbols.length >> 1; await this.ask(symbols.slice(0, half)); await this.ask(symbols.slice(half)); return; }
+    for (const s of symbols) {
+      const x = r.body?.[s], at = Date.parse(x?.latestTrade?.t ?? ''), price = units(x?.latestTrade?.p), good = price && Number.isFinite(at) && now - at < OLD;
+      this.seen.set(s, { symbol: s, price: good ? price : 0, at: good ? at : 0, before: units(x?.prevDailyBar?.c) || null, read: now });
+    }
+    if (this.seen.size > 2000) for (const k of [...this.seen.keys()].slice(0, 1000)) this.seen.delete(k);
+  }
+  /** One question to Alpaca. known: false when it does not know a name in it. */
+  private async fetch(u: URL): Promise<{ body: any; known: boolean }> {
     const key = this.key(); if (!key) throw new HomeError(409, 'Paper trading needs a free key from Alpaca for the prices. The owner can add it on the Home screen, under Paper trading.');
     await this.d.allowUrl(HOST);
     const now = this.now(); this.calls = this.calls.filter(t => t > now - 60_000);
     if (this.calls.length >= A_MINUTE) throw new HomeError(429, 'That was a lot at once. Try again in a minute.');
     this.calls.push(now);
-    const u = new URL('/v2/stocks/snapshots', HOST); u.searchParams.set('symbols', symbols.join(',')); u.searchParams.set('feed', 'iex');
     let r: Response, text: string;
     try { r = await (this.d.fetch ?? fetch)(u.href, { redirect: 'error', signal: AbortSignal.any([this.halt.signal, AbortSignal.timeout(20_000)]), headers: { Accept: 'application/json', 'User-Agent': 'atlas-ai-command', 'APCA-API-KEY-ID': key.id, 'APCA-API-SECRET-KEY': key.secret } }); text = await r.text(); }
     catch { throw new HomeError(502, 'Alpaca could not be reached. Try again in a while.'); }
     if (r.status === 401 || r.status === 403) throw new HomeError(409, 'Alpaca did not accept the key. The owner can enter it again on the Home screen, under Paper trading.');
     if (r.status === 429) throw new HomeError(429, 'Alpaca says it was asked too often. Try again in a minute.');
-    // One name it does not know can make it refuse the whole list. Then each half is asked for by itself, and so on, until only that name is left.
-    if ((r.status === 400 || r.status === 422) && symbols.length > 1) { const half = symbols.length >> 1; await this.ask(symbols.slice(0, half)); await this.ask(symbols.slice(half)); return; }
     if (!r.ok && r.status !== 400 && r.status !== 404 && r.status !== 422) throw new HomeError(502, `Alpaca had a problem (code ${r.status}). Try again in a while.`);
-    let j: any = {}; if (r.ok) { try { j = JSON.parse(text); } catch { throw new HomeError(502, 'Alpaca did not answer in the expected way.'); } }
-    const units = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 && v < 1e7 ? Math.round(v * M) : 0);
-    for (const s of symbols) {
-      const x = j?.[s], at = Date.parse(x?.latestTrade?.t ?? ''), price = units(x?.latestTrade?.p), good = price && Number.isFinite(at) && now - at < OLD;
-      this.seen.set(s, { symbol: s, price: good ? price : 0, at: good ? at : 0, before: units(x?.prevDailyBar?.c) || null, read: now });
-    }
-    if (this.seen.size > 2000) for (const k of [...this.seen.keys()].slice(0, 1000)) this.seen.delete(k);
+    if (!r.ok) return { body: {}, known: r.status === 404 };
+    try { return { body: JSON.parse(text), known: true }; } catch { throw new HomeError(502, 'Alpaca did not answer in the expected way.'); }
+  }
+  private pasts = new Map<string, { read: number; days: { day: string; price: number }[] }>();
+  /** What one stock cost at the end of each trading day of the last three months, as if later splits had been there already. From the same place, with the same key. */
+  async past(symbol: string): Promise<{ day: string; price: number }[]> {
+    const now = this.now(), had = this.pasts.get(symbol); if (had && now - had.read < HOUR) return had.days;
+    const u = new URL('/v2/stocks/bars', HOST);
+    for (const [k, v] of Object.entries({ symbols: symbol, timeframe: '1Day', start: this.day(now - 92 * 24 * HOUR), limit: '200', adjustment: 'split', feed: 'iex' })) u.searchParams.set(k, v);
+    const { body } = await this.fetch(u), bars: any[] = Array.isArray(body?.bars?.[symbol]) ? body.bars[symbol].slice(0, 200) : [];
+    const days = bars.map(b => ({ at: Date.parse(b?.t ?? ''), price: units(b?.c) })).filter(b => b.price && Number.isFinite(b.at)).map(b => ({ day: this.day(b.at), price: b.price }));
+    if (this.pasts.size > 200) this.pasts.clear(); this.pasts.set(symbol, { read: now, days });
+    return days;
   }
   private async one(symbol: string): Promise<Quote> { const q = (await this.quotes([symbol])).get(symbol); if (!q) throw new HomeError(404, `I found no price for ${symbol}. Check the short name of the stock.`); return q; }
 

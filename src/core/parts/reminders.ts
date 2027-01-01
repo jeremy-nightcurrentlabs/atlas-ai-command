@@ -4,12 +4,12 @@ import type { Part, PartDeps } from '../parts.ts';
 import type { Core } from '../core.ts';
 import { mayPick } from '../brains/types.ts';
 import type { ToolCtx } from '../tools/types.ts';
-import { Reminders, plainWhen, type Due, type Reminder } from '../reminders.ts';
+import { Reminders, MOST_TOLD, plainWhen, type Due, type Reminder, type Told } from '../reminders.ts';
 import { turns, type Errand } from '../home/routines.ts';
 import { goodZone, sayRepeat } from '../home/zone.ts';
 
 export type DueNotice = { reminder: Reminder; late: boolean; dueAt: number; early?: boolean; answer?: string; /** what was private when it was asked is not private any more: nothing of it is said in the room */ held?: boolean };
-type Delivered = { id: string; userId: string; kind: string; text: string; space: string; late: boolean; dueAt: number; at: number; early?: boolean; forId?: string; answer?: string };
+type Delivered = Told & { answer?: string };
 type Live = { core: Core; reminders: Reminders; stop(): void };
 
 // One entry per running core (tests may run more than one in a process).
@@ -20,13 +20,15 @@ function install(d: PartDeps) {
   const { core } = d;
   const reminders = new Reminders({ store: core.store });
   const listeners = new Set<(n: DueNotice) => void>();
-  const delivered: Delivered[] = [];                 // the last 50, in memory only
+  const delivered: Delivered[] = reminders.told();   // the last 50. They are kept when Atlas closes, without what a brain answered
+  const forget = (gone: (x: Delivered) => boolean) => { for (let i = delivered.length - 1; i >= 0; i--) if (gone(delivered[i])) delivered.splice(i, 1); };
   const asking = new Map<string, Due & { before?: string; alone?: Promise<boolean> }>();             // scheduled requests a brain is working on, by job
 
   const deliver = (due: Due, answer?: string, held = false) => {
     const r = due.reminder, more = { ...(due.early ? { early: true } : {}), ...(r.forId ? { forId: r.forId } : {}) };
     delivered.push({ id: r.id, userId: r.userId, kind: r.kind, text: r.text, space: r.space, late: due.late, dueAt: due.dueAt, at: reminders.now(), ...more, ...(answer === undefined ? {} : { answer }) });
-    while (delivered.length > 50) delivered.shift();
+    while (delivered.length > MOST_TOLD) delivered.shift();
+    try { reminders.noteTold(delivered.at(-1)!); } catch { /* it is told all the same */ }
     for (const fn of listeners) { try { fn({ reminder: r, late: due.late, dueAt: due.dueAt, ...(due.early ? { early: true } : {}), ...(held ? { held } : {}), ...(answer === undefined ? {} : { answer }) }); } catch { /* one listener's trouble is not the others' */ } }
     d.send('reminder', { id: r.id, userId: r.userId, text: r.text, late: due.late, dueAt: due.dueAt, kind: r.kind, space: r.space, done: r.done, ...more, ...(answer === undefined ? {} : { answer }) });
     d.changed();
@@ -77,7 +79,7 @@ function install(d: PartDeps) {
   const zones = (): Record<string, string> => { const z = core.store.getSetting<Record<string, string>>('reminders.zones', {}); return z && typeof z === 'object' && !Array.isArray(z) ? z : {}; };
   const zoneOf = (id: string): string => { const z = Object.hasOwn(zones(), id) ? zones()[id] : ''; return goodZone(z) ? z : ''; };
   const setZone = (id: string, zone: string) => { const { [id]: _, ...rest } = zones(); core.store.setSetting('reminders.zones', zone ? { ...rest, [id]: zone } : rest); };
-  const onRemoved = (id: string) => { try { if (Object.hasOwn(zones(), id)) setZone(id, ''); reminders.removeFor(id); } catch { /* nothing to remove */ } };
+  const onRemoved = (id: string) => { try { if (Object.hasOwn(zones(), id)) setZone(id, ''); reminders.removeFor(id); forget(x => x.userId === id || x.forId === id); } catch { /* nothing to remove */ } };
   core.people.on('removed', onRemoved);
 
   core.parts.reminders = {
@@ -86,7 +88,7 @@ function install(d: PartDeps) {
     create: (userId: string, b: unknown) => { const r = reminders.create(userId, b); d.changed(); return r; },
     open: (userId?: string) => reminders.open(userId), forOthers: () => reminders.forOthers(), zoneOf, setZone,
     update: (id: string, b: unknown) => { const r = reminders.update(id, b); d.changed(); return r; },
-    remove: (id: string) => { const ok = reminders.remove(id); d.changed(); return ok; },
+    remove: (id: string) => { const ok = reminders.remove(id); forget(x => x.id === id); d.changed(); return ok; },
     delivered: () => [...delivered],
     /** The scheduled request a job is working on, or null: for what may be used only then (parts/browser-control.ts). */
     askedBy: (jobId: string): Reminder | null => asking.get(jobId)?.reminder ?? null,
@@ -119,6 +121,7 @@ function install(d: PartDeps) {
     [`DELETE /api/reminders/${ID}`]: (req: any, _r: unknown, _u: URL, m: RegExpMatchArray) => {
       d.pin(req);
       if (!reminders.remove(m[1])) throw d.fail(404, 'That reminder does not exist.');
+      forget(x => x.id === m[1]);
       d.changed();
       return { ok: true };
     },
@@ -192,7 +195,7 @@ function install(d: PartDeps) {
       else throw new Error('Say which reminder: give its id, or some of its words.');
       if (!hit.length) throw new Error('No waiting reminder matches that.');
       if (hit.length > 1) throw new Error(`${hit.length} reminders match that. Say which one by its id:\n${hit.slice(0, 20).map(r => line(r, zoneOf(ctx.userId))).join('\n')}`);
-      reminders.remove(hit[0].id);
+      reminders.remove(hit[0].id); forget(x => x.id === hit[0].id);
       d.changed();
       return `Cancelled the reminder "${hit[0].text.slice(0, 200)}" that was set for ${plainWhen(hit[0].dueAt, zoneOf(ctx.userId))}.`;
     },

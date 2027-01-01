@@ -19,6 +19,7 @@ import * as across from './brains-across.js';
 import * as tools from './tools.js';
 import * as ownTools from './own-tools.js';
 import * as reminders from './reminders.js';
+import * as lists from './lists.js';
 import * as home from './home.js';
 import { paper } from './home-paper.js';
 import { abilities } from './home-abilities.js';
@@ -62,6 +63,7 @@ const SCREENS = {
     { id: '', key: 'home', ico: 'try', label: 'Assistant', title: 'Home assistant', mod: home.assistant },
     { id: 'abilities', key: 'home-abilities', ico: 'wand', label: 'Abilities', title: 'Abilities', mod: abilities },
     { id: 'reminders', key: 'reminders', ico: 'bell', label: 'Reminders', title: 'Reminders', mod: reminders },
+    { id: 'lists', key: 'home-lists', ico: 'check', label: 'Lists', title: 'Lists', mod: lists },
     { id: 'searches', key: 'home-searches', ico: 'search', label: 'Searches', title: 'Searches', mod: home.searches },
     { id: 'games', key: 'home-games', ico: 'game', label: 'Games', title: 'Games', mod: home.games },
     { id: 'paper', key: 'home-paper', ico: 'trend', label: 'Paper trading', title: 'Paper trading', mod: paper },

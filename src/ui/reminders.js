@@ -343,5 +343,5 @@ function renderDelivered() {
         h('div', { class: 'rem-text', text: d.text }),
         d.answer ? h('div', { class: 'rem-answer' }, h('span', { class: 'rem-answer-label', text: 'Atlas answered: ' }), d.answer) : null,
         d.userId !== 'owner' ? h('div', { class: 'tool-tags' }, h('span', { class: 'tag people-tag' }, icon('people', 14), h('span', { text: `For ${personName(d.userId)}` }))) : null))))
-      : h('p', { class: 'empty', text: 'Nothing has been delivered since Atlas started. This list is not kept when Atlas closes.' }));
+      : h('p', { class: 'empty', text: 'Nothing has been delivered yet.' }));
 }

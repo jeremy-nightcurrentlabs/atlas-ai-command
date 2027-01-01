@@ -40,7 +40,8 @@ const ALSO = {
 };
 // Settings that people look for here and that stand on another screen.
 const ELSEWHERE = [['home/abilities', 'Voice and microphone', 'On the Home screen, under Abilities.', 'microphone, mic, voice, speech, sound, speaker, audio, talk, listen'],
-  ['home/reminders', 'Reminders', 'What Atlas reminds you of, and when.', 'notification, notifications, alert, alarm, calendar, sound']];
+  ['home/reminders', 'Reminders', 'What Atlas reminds you of, and when.', 'notification, notifications, alert, alarm, calendar, sound'],
+  ['home/lists', 'Lists', 'What to do, what to buy, and any other list.', 'to-do, todo, shopping, groceries, tasks, checklist']];
 
 /** A thing with a page of its own: its name, what is there, and the way to it. */
 const page = (href, title, sub) => at(href, h('a', { class: 'set-page', href: '#/' + href, 'data-key': 'set-' + href.replace('/', '-') }, h('span', {}, h('strong', { text: title }), h('small', { text: sub })), icon('right', 16)));

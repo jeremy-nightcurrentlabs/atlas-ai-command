@@ -180,3 +180,17 @@ test('the Home screen: a poll, a bet and an order, and the key never comes back'
     assert.ok(w.asked.every(a => a.url.origin === 'https://data.alpaca.markets'));
   } finally { await rig.close(); }
 });
+
+test('the past prices of a stock: from the same place with the same key, only its short name sent, and asked for once an hour', async () => {
+  const rig = await makeRig(), w = exchange(rig, { AAPL: 200 }), P = rig.core.parts.home.paper, call = api(rig), snaps = rig.core.parts.home.hooks.fetch;
+  try {
+    const bars: URL[] = []; let answer: any = { bars: { AAPL: [{ t: '2026-12-22T05:00:00Z', c: 190.5 }, { t: 'x', c: 5 }, { t: '2026-12-23T05:00:00Z', c: -1 }, { t: '2026-12-24T05:00:00Z', c: 195 }] } };
+    rig.core.parts.home.hooks.fetch = async (u: string, o: any) => { const url = new URL(u); if (!url.pathname.endsWith('/bars')) return snaps(u, o); bars.push(url); assert.equal(o.headers['APCA-API-KEY-ID'], 'PKTESTTEST'); return Response.json(answer); };
+    const got = await call('/api/home-paper/past', { symbol: 'aapl' }); assert.deepEqual(got.body, { symbol: 'AAPL', days: [{ day: '2026-12-22', price: 1_905_000 }, { day: '2026-12-24', price: 1_950_000 }] });
+    assert.equal(bars[0].origin, 'https://data.alpaca.markets'); assert.equal(bars[0].searchParams.get('symbols'), 'AAPL'); assert.equal(bars[0].searchParams.get('start'), '2026-09-27');
+    await call('/api/home-paper/past', { symbol: 'AAPL' }); assert.equal(bars.length, 1); w.now += 3_600_001; await call('/api/home-paper/past', { symbol: 'AAPL' }); assert.equal(bars.length, 2);
+    answer = {}; assert.deepEqual((await call('/api/home-paper/past', { symbol: 'NOPE' })).body.days, []); assert.equal((await call('/api/home-paper/past', { symbol: '../x' })).status, 400);
+    rig.core.store.setSetting('safety.reach', 'pc'); w.now += 3_600_001; assert.equal((await call('/api/home-paper/past', { symbol: 'AAPL' })).status, 403); assert.equal(bars.length, 3);
+    rig.core.store.setSetting('safety.reach', 'internet'); P.setKey(null, null); assert.equal((await call('/api/home-paper/past', { symbol: 'AAPL' })).status, 409);
+  } finally { await rig.close(); }
+});

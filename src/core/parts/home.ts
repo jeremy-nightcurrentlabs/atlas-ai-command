@@ -725,7 +725,7 @@ function install(d: PartDeps) {
   const S = '([0-9a-f]{12})';
 
   Object.assign(d.routes, {
-    'GET /api/home': async () => ({ talk, typing, now: rem.now(), reminders: rem.open('owner').slice(0, 5), services: search.view(), internet: core.safety.reach() === 'internet', place: place(),
+    'GET /api/home': async () => ({ talk, typing, now: rem.now(), reminders: rem.open('owner').slice(0, 5), waiting: rem.open('owner').length, lists: core.parts.lists?.short() ?? [], services: search.view(), internet: core.safety.reach() === 'internet', place: place(),
       searches: finds.list().map(savedView), rooms: core.parts.channels?.rooms() ?? [], game: games.view(HERE), scores: games.scores(), poll: polls.view(HERE), bank: bank.list(players().map(p => p.id)), bets: games.gameId(HERE) ? bank.of(games.gameId(HERE)!) : [], people: core.people.list().filter(p => !p.pc).map(p => ({ id: p.id, name: nameOf(p.id) })) }),
     'POST /api/home/say': async (req: any) => {
       const b = await d.readJson(req), aloud = b?.live === true; if (aloud && b.voice !== true) throw d.fail(400, 'That is only for spoken words.');
@@ -840,6 +840,7 @@ function install(d: PartDeps) {
     'POST /api/home-paper/key': async (req: any) => { d.pin(req); const b = await d.readJson(req); paper.setKey(b?.id ?? null, b?.secret ?? null); return { ready: paper.ready() }; },
     'POST /api/home-paper/start': async (req: any) => { const b = await d.readJson(req); if (b?.over === true) d.pin(req); paper.start('owner', b?.over === true); return { ok: true }; },
     'POST /api/home-paper/quote': async (req: any) => { const s = readSymbol((await d.readJson(req))?.symbol), q = (await paper.quotes([s])).get(s); if (!q) throw d.fail(404, `I found no price for ${s}. Check the short name of the stock.`); return q; },
+    'POST /api/home-paper/past': async (req: any) => { const s = readSymbol((await d.readJson(req))?.symbol); return { symbol: s, days: await paper.past(s) }; },
     'POST /api/home-paper/order': async (req: any) => {
       const b = await d.readJson(req); if (b?.side !== 'buy' && b?.side !== 'sell') throw d.fail(400, 'Choose buy or sell.');
       if (b.all === true ? b.side === 'buy' : (typeof b.money === 'number') === (typeof b.shares === 'number')) throw d.fail(400, 'Give an amount above zero.');

@@ -34,7 +34,7 @@ function wire(l) {
   if (live) return;
   live = l;
   let seen = '';
-  live.on('state', st => { const k = JSON.stringify([st.parts?.home, st.parts?.reminders, st.parts?.channels, st.safety, (st.brains || []).length]); if (k !== seen) { seen = k; later(); } });
+  live.on('state', st => { const k = JSON.stringify([st.parts?.home, st.parts?.reminders, st.parts?.lists, st.parts?.channels, st.safety, (st.brains || []).length]); if (k !== seen) { seen = k; later(); } });
   live.on('home', e => {
     if (!view) return;
     if (e.line && !view.talk.some(t => t.id === e.line.id)) view.talk.push(e.line);
@@ -140,13 +140,16 @@ export const assistant = {
     a.form.firstElementChild.addEventListener('click', e => { if (!e.target.closest('button, label, textarea')) a.input.focus(); });
     a.trouble = h('p', { class: 'note bad', role: 'alert', hidden: true });
     a.soon = h('section', { id: 'home-soon' });
+    a.lists = h('section', { id: 'home-side-lists' });
     a.watch = h('section', { id: 'home-watch' });
     a.phone = h('section', { id: 'home-phone' });
+    a.side = h('div', { class: 'home-side' }, a.soon, a.lists, a.watch, a.phone);
     el.append(
       h('div', { class: 'page-head' }, h('h1', { text: 'Home assistant' }), a.clear),
       h('div', { class: 'home-ask' },
         h('div', { class: 'home-talk' }, a.log, h('div', { class: 'home-foot' }, a.trouble, a.now, a.live.panel, a.voice.bar, a.form)),
-        h('div', { class: 'home-side' }, a.soon, a.watch, a.phone)));
+        a.side));
+    new ResizeObserver(fitSide).observe(a.side);
     screen(el, drawAssistant);
     // A question Atlas has about a request from here stands here, with its buttons.
     place({ find: id => (working().some(j => j.id === id) ? a.askEl : null), has: id => working().some(j => j.id === id), follow: card => a.follow.show(card), go: () => { location.hash = '#/home'; } });
@@ -299,18 +302,44 @@ const soonWhen = (ms, now) => {
   return `${days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days === -1 ? 'Yesterday' : d.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })}, ${d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}`;
 };
 
-function drawSide() {
+const FEW = 3; let few = FEW;      // lines of each part at the side: fewer in a low window
+const moreLine = (n, href) => (n > 0 ? h('p', { class: 'home-more' }, h('a', { href, text: `And ${n} more` })) : null);
+function drawSoon() {
+  const some = view.reminders.slice(0, few);
   swap(a.soon, h('div', { class: 'panel-head' }, h('h2', { text: 'Coming up' }), h('a', { class: 'panel-meta', href: '#/home/reminders', 'data-key': 'home-all-rem', text: 'All reminders' })),
-    view.reminders.length ? h('ul', { class: 'home-list' }, view.reminders.map(r => h('li', {}, h('button', { type: 'button', class: 'home-soon-go', title: 'Open this reminder', 'data-key': 'home-rem-' + r.id, onclick: () => openReminder(r.id) }, h('span', { class: 'home-when', text: soonWhen(r.dueAt, view.now) }), h('span', { class: 'rem-text', text: plainText(r.text) })))))
-      : h('p', { class: 'empty', text: 'No reminders are waiting.' }));
+    some.length ? h('ul', { class: 'home-list' }, some.map(r => h('li', {}, h('button', { type: 'button', class: 'home-soon-go', title: 'Open this reminder', 'data-key': 'home-rem-' + r.id, onclick: () => openReminder(r.id) }, h('span', { class: 'home-when', text: soonWhen(r.dueAt, view.now) }), h('span', { class: 'rem-text home-short', text: plainText(r.text) })))))
+      : h('p', { class: 'empty', text: 'No reminders are waiting.' }), moreLine(view.waiting - some.length, '#/home/reminders'));
+}
+/** The first lists with something on them. Ticking and the rest are on their own tab. */
+function drawLists() {
+  swap(a.lists, h('div', { class: 'panel-head' }, h('h2', { text: 'Lists' }), h('a', { class: 'panel-meta', href: '#/home/lists', 'data-key': 'home-all-lists', text: 'All lists' })),
+    view.lists.length ? view.lists.map(l => [h('h3', { ...(l.own ? { translate: 'no', dir: 'auto' } : {}), text: l.name }), h('ul', { class: 'home-list' }, l.open.slice(0, few).map(t => h('li', {}, h('span', { class: 'home-short', translate: 'no', dir: 'auto', text: t })))), moreLine(l.count - Math.min(few, l.open.length), '#/home/lists')])
+      : h('p', { class: 'empty', text: 'Nothing is on your lists.' }));
+}
+/** No scroll bar of its own beside the conversation: in a low window the hint about the phone gives way first, then the later lines, then the searches. */
+function fitSide() {
+  const el = a.side; if (!view || !el.clientHeight) return;
+  for (const [hidden, lines] of [[0, 3], [1, 3], [1, 2], [1, 1], [2, 1]]) {
+    a.phone.hidden = hidden > 0; a.watch.hidden = hidden > 1; if (lines !== few) { few = lines; drawLines(); }
+    el.classList.remove('full'); if (el.scrollHeight <= el.clientHeight + 1) return;
+  }
+  el.classList.add('full');        // very large letters in a very low window: everything can still be reached
+}
+
+function drawLines() {
+  drawSoon(); drawLists();
   const s = view.searches.filter(x => !x.paused);
   swap(a.watch, h('div', { class: 'panel-head' }, h('h2', { text: 'Watching for' }), h('a', { class: 'panel-meta', href: '#/home/searches', 'data-key': 'home-all-find', text: 'All searches' })),
-    s.length ? h('ul', { class: 'home-list' }, s.slice(0, 5).map(x => h('li', {}, h('span', { text: x.words }), h('span', { class: 'row-sub', text: x.found[0] ? `Cheapest now ${money(Math.min(...x.found.map(f => f.price)))}` : 'Nothing found yet' }))))
+    s.length ? h('ul', { class: 'home-list' }, s.slice(0, few).map(x => h('li', {}, h('span', { class: 'home-short', text: x.words }), h('span', { class: 'row-sub', text: x.found[0] ? `Cheapest now ${money(Math.min(...x.found.map(f => f.price)))}` : 'Nothing found yet' }))))
       : h('p', { class: 'empty', text: 'Atlas is not looking for anything.' }));
+}
+function drawSide() {
+  drawLines();
   const on = live.state?.parts?.channels?.matrix === 'on' || Object.values(live.state?.parts?.['chat-apps'] ?? {}).includes('on'), rooms = view.rooms.length;
   swap(a.phone, h('div', { class: 'panel-head' }, h('h2', { text: 'On your phone' })),
     h('p', { class: 'home-p', text: rooms ? `Atlas is in ${plural(rooms, 'chat room')}. Everything here works there too, with the same words. Send .help for the list.` : on ? 'Chat is on. Invite Atlas to a room in your chat app, and everything here works there too.' : 'The same assistant can answer in a chat app on your phone. It needs an account of its own there, once.' }),
     rooms || on ? null : h('p', { class: 'home-p' }, h('a', { href: '#/people/chat', 'data-key': 'home-phone-go', text: 'Set up chat' })));
+  fitSide();
 }
 
 // ---------------- searches ----------------
