@@ -1,6 +1,6 @@
 // Workspace: look at and work on files in folders the owner has chosen.
 // Files on the left, the viewer and editor in the middle, "Ask Atlas" on the right.
-import { h, swap, api, modal, confirmBox, toast, act, plainReason, plural, bytes, when, ago, plainBrain } from './util.js';
+import { h, swap, api, modal, confirmBox, toast, act, plainReason, num, plural, bytes, when, ago, plainBrain } from './util.js';
 import { icon } from './icons.js';
 import { toolLine, usedLine, toolNow, place, sync as showQuestion } from './approvals.js';
 import { makeEditor, languageWord } from './ws-editor.js';
@@ -35,6 +35,7 @@ import { isNod } from './home-live-turns.js';
 import { reportCard } from './ws-report.js';
 import { NEW, beginNotes, notesBar, notesFile } from './ws-notes.js';
 import { pointChips, pointTake, pointClear } from './ws-point.js';
+import { rowsInSight, pick, outermost, goneWith } from './ws-pick.js';
 
 let live = null, root = null, loaded = false, showing = null;   // showing: the workspace on screen ('' is the welcome)
 const els = {};
@@ -48,6 +49,7 @@ const st = {
   list: [], git: null, id: '', error: '',
   side: 'files',                        // 'files' or 'changes'
   tree: new Map(), open: new Set(['']), sel: null,       // sel: { path, dir }
+  many: null,                           // several chosen: { items, from, lead }; counts only while lead is still sel
   search: null,                         // { q, res, busy, error }
   tabs: [], cur: '',                    // open files and before/after views
   status: null, log: [], branches: [], statusError: '',
@@ -610,30 +612,48 @@ function renderFiles() {
   if (st.search) { swap(els.side, tools, searchResults()); return; }
   swap(els.side, tools,
     st.treeError ? h('p', { class: 'note bad', text: st.treeError }) : !top ? h('p', { class: 'working', text: 'Opening the folder...' })
-      : top.entries.length ? h('ul', { class: 'ws-tree', role: 'tree', 'aria-label': 'Files in this workspace' }, treeRows(''))
+      : top.entries.length ? h('ul', { class: 'ws-tree', role: 'tree', 'aria-multiselectable': canWrite() ? 'true' : null, 'aria-label': 'Files in this workspace' }, treeRows(''))
         : h('p', { class: 'empty', text: 'This folder is empty.' }),
     top?.more ? h('p', { class: 'hint', text: 'Only the first 3,000 are shown.' }) : null,
     h('div', { class: 'ws-side-foot' }, fileActions(), top && !st.treeError ? mapCard() : null));
 }
 
-function treeRows(path) {
+function treeRows(path, chosen = new Set(picked().map(i => i.path))) {
   const node = st.tree.get(path);
   if (!node) return [h('li', { role: 'none' }, h('span', { class: 'working', text: 'Opening...' }))];
   if (!node.entries.length) return [h('li', { role: 'none', class: 'ws-none', text: 'Empty folder' })];
   return node.entries.map(e => {
     const open = e.dir && st.open.has(e.path);
-    const on = st.sel?.path === e.path;
+    const on = chosen.has(e.path);
     const isCur = !e.dir && st.cur === 'file:' + e.path;
-    const btn = h('button', { type: 'button', role: 'treeitem', class: `ws-row${e.quiet ? ' quiet' : ''}${on ? ' on' : ''}${isCur ? ' cur' : ''}`, 'data-key': 'tree:' + e.path, 'aria-expanded': e.dir ? String(open) : null, 'aria-selected': on ? 'true' : 'false',
+    const btn = h('button', { type: 'button', role: 'treeitem', class: `ws-row${e.quiet ? ' quiet' : ''}${on ? ' on' : ''}${on && chosen.size > 1 ? ' picked' : ''}${isCur ? ' cur' : ''}`, 'data-key': 'tree:' + e.path, 'aria-expanded': e.dir ? String(open) : null, 'aria-selected': on ? 'true' : 'false',
       title: e.dir ? null : `${size(e.size)}, changed ${when(e.changedAt)}`,
-      onclick: () => (e.dir ? toggleFolder(e) : openFile(e.path)) },
+      onclick: ev => (canWrite() && (ev.shiftKey || ev.ctrlKey || ev.metaKey) ? pickRow(e.path, ev) : e.dir ? toggleFolder(e) : openFile(e.path)) },
       e.dir ? icon(open ? 'down' : 'right', 14, 'ws-chev') : h('span', { class: 'ws-chev' }),
       icon(e.dir ? 'folder' : e.kind === 'image' ? 'picture' : 'file', 17),
       h('span', { class: 'ws-name', text: e.name }),
       e.sensitive ? h('span', { class: 'ws-private', text: 'private' }) : null,
       e.link ? h('span', { class: 'ws-private', text: 'link' }) : null);
-    return h('li', { role: 'none' }, btn, open ? h('ul', { class: 'ws-tree', role: 'group' }, treeRows(e.path)) : null);
+    return h('li', { role: 'none' }, btn, open ? h('ul', { class: 'ws-tree', role: 'group' }, treeRows(e.path, chosen)) : null);
   });
+}
+
+/** What is chosen in the list. Of several only what is in sight counts, so nothing is deleted that the person does not see. */
+function picked() {
+  if (!st.sel || st.many?.lead !== st.sel) return st.sel ? [st.sel] : [];
+  const seen = new Set(rowsInSight(st.tree, st.open).map(r => r.path));
+  return st.many.items.filter(i => seen.has(i.path));
+}
+function choose(items, from, lead) {
+  st.sel = items.find(i => i.path === lead) ?? items.at(-1) ?? null;
+  st.many = { items, from, lead: st.sel };
+}
+/** A click with Shift, Ctrl or Cmd chooses, and opens nothing. */
+function pickRow(path, ev) {
+  const from = st.many && (st.many.lead === st.sel) ? st.many.from : st.sel?.path;
+  const now = pick(rowsInSight(st.tree, st.open), { items: picked(), from }, path, { add: ev.ctrlKey || ev.metaKey, range: ev.shiftKey });
+  choose(now.items, now.from, path);
+  renderFiles();
 }
 
 async function toggleFolder(e) {
@@ -656,12 +676,14 @@ function newButtons() {
 function fileActions() {
   const notes = h('button', { type: 'button', class: 'btn small ghost ws-kept-btn', 'data-key': 'f-notes', title: 'What Atlas reads about this project before every task', onclick: e => openNotes(e.currentTarget) }, label('pencil', 'Project notes', 15));
   if (!canWrite()) return [h('p', { class: 'ws-foot-note' }, icon('eye', 16), h('span', { text: 'Look only. To change files, press Change beside "Look only" above.' })), notes];
-  const sel = st.sel;
+  const all = picked(), sel = all.length === 1 ? all[0] : null;
   return h('div', { class: 'ws-actions' },
+    all.length > 1 ? [h('p', { class: 'ws-actions-where', role: 'status', text: `Chosen: ${plural(all.length, 'item')}` }),
+      h('div', { class: 'ws-actions-grid' }, h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'f-delete', onclick: e => deleteItems(e.currentTarget, all) }, label('remove', 'Delete', 15)))] : null,
     sel ? h('p', { class: 'ws-actions-where', title: sel.path, text: `Chosen: ${nameOf(sel.path)}` }) : null,
     sel ? h('div', { class: 'ws-actions-grid' },
-      h('button', { type: 'button', class: 'btn small', 'data-key': 'f-rename', onclick: e => renameItem(e.currentTarget) }, label('pencil', 'Rename', 15)),
-      h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'f-delete', onclick: e => deleteItem(e.currentTarget) }, label('remove', 'Delete', 15))) : null,
+      h('button', { type: 'button', class: 'btn small', 'data-key': 'f-rename', onclick: e => renameItem(e.currentTarget, sel) }, label('pencil', 'Rename', 15)),
+      h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'f-delete', onclick: e => deleteItem(e.currentTarget, sel) }, label('remove', 'Delete', 15))) : null,
     notes,
     h('button', { type: 'button', class: 'btn small ghost ws-kept-btn', 'data-key': 'f-kept', onclick: () => keptVersions() }, label('history', 'Kept versions', 15)),
     h('button', { type: 'button', class: 'btn small ghost ws-kept-btn', 'data-key': 'f-learned', onclick: () => learned() }, label('check', 'What Atlas learned', 15), toLook() ? h('span', { class: 'ws-learn-new', text: `${toLook()} new` }) : null));
@@ -729,8 +751,7 @@ async function newItem(btn, dir, folder) {
   });
 }
 
-async function renameItem(btn) {
-  const sel = st.sel; if (!sel) return;
+async function renameItem(btn, sel) {
   const name = await askName(`Rename "${nameOf(sel.path)}"`, '', nameOf(sel.path), 'Rename');
   if (!name || name === nameOf(sel.path)) return;
   await act(btn, async () => {
@@ -744,8 +765,7 @@ async function renameItem(btn) {
   });
 }
 
-async function deleteItem(btn) {
-  const sel = st.sel; if (!sel) return;
+async function deleteItem(btn, sel) {
   if (!(await confirmBox(`Delete "${nameOf(sel.path)}"?`, [sel.dir ? 'The folder and everything in it will be deleted.' : 'The file will be deleted.', 'A copy is kept so you can put it back. Look under "Kept versions".'], 'Delete it'))) return;
   await act(btn, async () => {
     await api(`${base()}/delete`, { method: 'POST', body: { path: sel.path } });
@@ -755,6 +775,38 @@ async function deleteItem(btn) {
     toast(`Deleted "${nameOf(sel.path)}". A copy is kept.`);
     await refreshFolder(dirOf(sel.path));
     renderTabs(); renderViewer();
+  });
+}
+
+/** Several at once: one question for all of them, then each is deleted the way a single one is, with a copy kept. */
+async function deleteItems(btn, items) {
+  const id = st.id, at = base(), lead = st.sel, most = 8;
+  if (!(await confirmBox(`Delete ${plural(items.length, 'item')}?`, [
+    h('ul', { class: 'ws-doomed', translate: 'no' }, items.slice(0, most).map(i => h('li', { text: i.path }))),
+    items.length > most ? `and ${num(items.length - most)} more` : [],
+    items.some(i => i.dir) ? 'Folders are deleted with everything in them.' : [],
+    'A copy of each is kept so you can put them back. Look under "Kept versions".'].flat(), 'Delete them')) || id !== st.id) return;
+  await act(btn, async () => {
+    const gone = []; let first = null;
+    for (const i of outermost(items)) {
+      try { await api(`${at}/delete`, { method: 'POST', body: { path: i.path } }); gone.push(i); } catch (e) {
+        first ??= { path: i.path, why: e.message };
+        if (e.cancelled || !e.status) break;      // no PIN, or Atlas does not answer: the others would fail the same way
+      }
+    }
+    const left = items.filter(i => !goneWith(gone, i.path)), done = items.length - left.length;
+    toast([done ? `Deleted ${plural(done, 'item')}. A copy of each is kept.` : '', first ? `"${nameOf(first.path)}" was not deleted: ${first.why}` : ''].filter(Boolean).join(' '), !!first);
+    if (id !== st.id || !gone.length) return;
+    st.tabs = st.tabs.filter(t => t.type === 'proposal' || !t.path || !goneWith(gone, t.path));
+    if (!st.tabs.some(t => t.key === st.cur)) st.cur = st.tabs[0]?.key || '';
+    for (const p of [...st.tree.keys()]) if (p && goneWith(gone, p)) st.tree.delete(p);
+    for (const p of [...st.open]) if (p && goneWith(gone, p)) st.open.delete(p);
+    // What could not be deleted stays chosen, unless something else was chosen meanwhile.
+    if (st.sel === lead) choose(left, left[0]?.path); else if (st.sel && goneWith(gone, st.sel.path)) st.sel = null;
+    await Promise.all([...new Set(gone.map(i => dirOf(i.path)))].map(loadFolder));
+    if (id !== st.id) return;
+    renderSide(); renderTabs(); renderViewer();
+    loadGit().then(() => renderSide());
   });
 }
 
