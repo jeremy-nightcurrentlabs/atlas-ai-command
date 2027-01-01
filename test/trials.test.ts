@@ -11,7 +11,7 @@ import { execFileSync } from 'node:child_process';
 import { makeRig, sleep, tmpDir, until, type Rig } from './helpers.ts';
 import { at, fill, jsonOf, judge, odd, parseProgram, proves, tell, type Came, type Outcome, type Want } from '../src/core/trials.ts';
 import { LIMITS, copyProject, throwAway } from '../src/core/parts/trials.ts';
-import { bwrapArgs, confineTest, flatpakArgs, macProfile } from '../src/core/confine.ts';
+import { bwrapArgs, confineTest, cutsNetwork, flatpakArgs, macProfile } from '../src/core/confine.ts';
 
 const WIN = process.platform === 'win32';
 delete process.env.NODE_TEST_CONTEXT;
@@ -291,7 +291,9 @@ test('what the person changes in the project while a program is tried is never t
   const b = await bench({ 'slow.mjs': 'console.log("begun"); setTimeout(() => {}, 1500);', 'mine.txt': 'old' }), ctx = { ...b.ctx, jobId: 'jperson' };
   const mark = b.core.answers.mark('jperson', b.w.id), going = b.run(['run node slow.mjs', 'says begun'], {}, ctx); await until(() => b.core.parts.terminal.term.running() > 0); await sleep(300);
   fs.writeFileSync(path.join(b.dir, 'mine.txt'), 'my own words'); fs.writeFileSync(path.join(b.dir, 'new.txt'), 'mine too'); good(await going);
-  assert.deepEqual(b.core.answers.review('jperson', b.w.id).map((f: any) => f.by), ['unsure', 'unsure']);
+  // In a real box the program can only look at the project, so nothing that changed there is noted at all.
+  const box = b.core.parts.terminal.rights(b.w.id, ctx) === 'reduced' && cutsNetwork();
+  assert.deepEqual(b.core.answers.review('jperson', b.w.id).map((f: any) => f.by), box ? [] : ['unsure', 'unsure']);
   assert.deepEqual(b.core.answers.backTo('jperson', b.w.id, mark).undone, []); assert.equal(fs.readFileSync(path.join(b.dir, 'mine.txt'), 'utf8'), 'my own words'); assert.ok(fs.existsSync(path.join(b.dir, 'new.txt')));
 });
 
