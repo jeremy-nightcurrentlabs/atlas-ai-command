@@ -11,7 +11,7 @@
 <li><p>The first answer waits while the model loads. You then see the words arrive as they are written.</p></li>
 <li><p>To go on, just write again. The whole conversation is sent each time, so the brain knows what was said before.</p></li>
 </ol>
-<p><b class="ui">Stop</b> ends an answer and keeps the words so far. <b class="ui">New conversation</b>, at the top, clears the screen. Do that when you change the subject: the brain has less to read, and old talk cannot mislead it.</p>
+<p><b class="ui">Stop</b> ends an answer and keeps the words so far. <b class="ui">New conversation</b>, at the top, clears the screen. The last one is then under <b class="ui">Earlier conversations</b>. {{since:0.1.0-beta.12}} Do that when you change the subject: the brain has less to read, and old talk cannot mislead it.</p>
 <p>A model has a limit to how much it can keep in mind. When a conversation gets close to it, Atlas sums up the older part and says so under the answer.</p>
 <div class="note"><strong>A model can be wrong and sound sure</strong><p>Check anything that matters, such as health, money or law. A model on your PC does not look things up on the internet unless you give it a tool for that.</p></div>
 
@@ -50,4 +50,4 @@
 <details id="no-brain"><summary>"No brain can do this yet"</summary><p>You have no model for that kind of work. A model that writes cannot draw. Add one under <b class="ui">Brains</b>, <b class="ui">Models</b>.</p></details>
 <details><summary>Nothing happens for a while</summary><p>The line under your question says why: the brain is starting, it is waiting for its turn, or Atlas is paused. When it is paused, press <b class="ui">Open</b> on the Dashboard.</p></details>
 <details><summary>A question and a picture take turns</summary><p>That is how it should be. If both models do not fit on the graphics card together, Atlas lets one finish and then loads the other.</p></details>
-<details id="lost"><summary>I closed the window and my conversation is gone</summary><p>Atlas does not store what you ask on this screen. Copy an answer you want to keep.</p></details>
+<details id="lost"><summary>I closed the window and my conversation is gone</summary><p>Look under <b class="ui">Earlier conversations</b>. {{since:0.1.0-beta.12}} If it is not there, it was deleted, or <a href="/guides/privacy-settings.html#conversations">keeping conversations</a> is switched off.</p></details>

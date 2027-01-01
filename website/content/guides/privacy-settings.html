@@ -43,9 +43,10 @@
 <details id="forgot-pin"><summary>I forgot my PIN</summary><p>Close Atlas with <b class="ui">Quit Atlas AI Command</b> in the menu of the icon near the clock. Put an empty file called <code>reset-pin.txt</code> in the Atlas data folder and start Atlas again. The PIN is then gone and you can choose a new one. The <a href="#folder">data folder</a> is named below.</p></details>
 
 <h2 id="kept">What Atlas keeps</h2>
-<p>What you asked and what was answered is not kept once it is done, except on the Proof screen and where you ask Atlas to keep something. Atlas does keep counts, pictures, and the reminders and searches you set.</p>
+<p>Atlas keeps your own conversations on this PC, so that you can go on with them later. You can switch that off. It also keeps counts, pictures, and the reminders and searches you set.</p>
 <div class="table"><table class="stack"><thead><tr><th scope="col">What</th><th scope="col">How long</th><th scope="col">How to delete it</th></tr></thead><tbody>
-<tr><th scope="row">What you asked and the answer</th><td>In the saved records only until it has been answered. The chat on Try it is lost when the screen closes. The conversation on Home stays until Atlas closes or you press <b class="ui">New conversation</b></td><td>By itself</td></tr>
+<tr><th scope="row">Your conversations on Try it, on Home and in the Workspace {{since:0.1.0-beta.12}}</th><td>Until you delete them. Beyond 2,000, or 500 MB, the oldest go first</td><td>One at a time under <b class="ui">Earlier conversations</b>, or all of them under <b class="ui">Clean up</b></td></tr>
+<tr><th scope="row">What people you invited ask</th><td>Only until it has been answered</td><td>By itself</td></tr>
 <tr><th scope="row">Counts: who, when, which model, how long</th><td>Until you delete them</td><td><b class="ui">Clean up</b></td></tr>
 <tr><th scope="row">Pictures and videos</th><td>7 days, or the 1 or 30 you choose. A copy you saved stays</td><td><b class="ui">Clean up</b></td></tr>
 <tr><th scope="row">Proofs: the wish, the plan, the exam and the best results</th><td>Until you delete them</td><td><b class="ui">Delete</b> on the Proof screen</td></tr>
@@ -59,11 +60,21 @@
 </tbody></table></div>
 <p>All of this is on your PC, readable by your own account and by administrators. It is not encrypted there.</p>
 
+<h3 id="conversations">Your conversations</h3>
+<p>Press <b class="ui">Earlier conversations</b> on Try it, on Home or in the Workspace. The list has a search, and you can go on with a conversation, rename it or delete it. {{since:0.1.0-beta.12}}</p>
+<ul>
+<li>They are ordinary files on your PC and are not encrypted. Nobody you invited can open them.</li>
+<li>Of a file you attached, only its name is kept. Atlas blacks out keys and passwords it recognizes, but it cannot recognize all of them.</li>
+<li>When you go on with a conversation, its words go to the model that answers now. If that is a model on the internet, they leave your PC.</li>
+</ul>
+<p>To keep none, open <b class="ui">Settings</b>, <b class="ui">Clean up</b>. At <b class="ui">Should Atlas keep your conversations?</b> press <b class="ui">No</b>. Atlas then asks whether to delete the earlier ones too.</p>
+
 <h2 id="clean-up">Cleaning up</h2>
-<p>You delete pictures, records and sign-ins under <b class="ui">Settings</b>, <b class="ui">Clean up</b>. Each button asks once more, and a deletion cannot be undone.</p>
+<p>You delete conversations, pictures, records and sign-ins under <b class="ui">Settings</b>, <b class="ui">Clean up</b>. Each button asks once more, and a deletion cannot be undone.</p>
 <ul>
 <li><b class="ui">How long should pictures and videos be kept?</b> Choose 1, 7 or 30 days. Older ones are deleted by themselves.</li>
 <li><b class="ui">Delete all saved pictures and videos</b> removes them now. Copies you downloaded stay where they are.</li>
+<li><b class="ui">Delete all conversations</b> removes those of Try it, Home and the Workspace.</li>
 <li><b class="ui">Delete activity records</b> empties Activity and Usage. The short list of tools that were used, on the Tools screen, stays. It holds names and times.</li>
 <li><b class="ui">Delete everything Atlas remembers</b> deletes what you and everybody else here asked it to remember.</li>
 <li><b class="ui">Make a new sign-in key</b> signs out every browser where you opened Atlas. The Atlas window carries on by itself. Press it if you think someone else has opened your screens.</li>
