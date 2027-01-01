@@ -9,8 +9,22 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
-- **Plainer words on every screen:** names of buttons, settings and messages now say what they do, for somebody who never wrote code. "Primary and backup" is "Main model and checker", "Kept versions" is "Older copies of files", "Held" is "Stopped", and many more.
-- **Less to read:** the Workspace shows the button for tests only when a project has tests, and why a model was chosen only when there was a choice. Speed in tokens is shown only in the Detailed view.
+- **Close files with an X:** every open file in the Workspace has an X on its tab, previews too. When something is not saved, Atlas asks first.
+- **Everyday file work in the Workspace:** copy, cut, paste, duplicate and move files, drop files in from your PC, sort the list, see two files side by side, and use a menu with the right mouse button on files and tabs. Files that other programs add show up, and open tabs stay open when you change folders.
+- **A better editor:** undo takes back whole words and still works after you look at another file, long lines can wrap, and there is Replace and "Go to a line". Text you had not saved is offered again after a crash.
+- **See what was made:** open a finished web page in your own browser, or show a file in its folder. When Atlas is done, the preview, the review and Undo are in sight.
+- **Go back to an earlier version:** press a saved version to see what it changed, and go back to it. How the files are now is saved first.
+- **Atlas keeps your conversations:** Try it, Home and the Workspace list your earlier conversations, with names, search and delete. They stay on this PC, and you can switch this off under Settings, Clean up.
+- **Nothing lost when you quit:** Atlas asks before it closes on unsaved text or work that is going on. If its inner part stops, it starts again by itself.
+- **Messages in Windows:** when Atlas is not in front, it tells you that a reminder is due, that it needs your yes, or that a long task has ended, and never what it is about. You can switch this off.
+- **Main model and checker:** the two coding models have plainer names. When both are the same model, Atlas says so and offers a better pair.
+- **Lists:** a to-do list, a shopping list and any other, on Home and by asking the assistant.
+- **Email:** read the newest messages and write an email on the Email page. Nothing that you read there reaches a model by itself.
+- **Try it:** ask again, change a question, add a picture or a text file, see pictures large, and choose square, wide or tall.
+- **Models:** delete the file when you remove a model, pause a download, see its speed and the time left, rename a model, and sort the list.
+- **Charts in paper trading,** and a picked stock fills in the form.
+- **Plainer words on every screen,** a search in Settings that knows ordinary words, a list of keyboard shortcuts (F1), and a message with Undo where something is taken away.
+- **Bug fixes:** what Atlas knows about your files stays up to date, answers about a web page go deeper when you ask for more, and a window that was closed comes back with its size and place.
 
 ## 0.1.0-beta.11 (2027-01-01)
 
@@ -30,10 +44,10 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **Atlas opens the website you name:** it reads the page first and answers from it, and when a page cannot be opened it says the real reason. It no longer says that it looked when it did not.
 - **Atlas asks when something is off:** when tools or the way to the internet are turned off and your request needs them, a question comes in the conversation on Home, on Try it and in the Workspace. After your yes it goes on by itself. "Let Atlas use tools" can also be switched during a live conversation on Try it.
 - **Atlas knows itself:** ask what it can do, or how to set something up, and it answers with the real screens and buttons.
-- **A main model and a checker for coding:** in the Workspace, press "Main model and checker" and choose two models for all your projects. The main model, a fast one, does the work. When a check failed, the work ended early or nobody could check it, Atlas loads the checker, a stronger one, which looks at the work and repairs it. You can also let it look after every task, or only when you press the button, and choose yourself what is repaired. Atlas says whether each model fits your PC, and unloads one before the other when both do not fit on the card. You can undo what the checker changed. The checker is never a model on the internet.
+- **A primary and a backup model for coding:** in the Workspace, press "Primary and backup" and choose two models for all your projects. The primary, a fast one, does the work. When a check failed, the work ended early or nobody could check it, Atlas loads the backup, a stronger one, which looks at the work and repairs it. You can also let it look after every task, or only when you press the button, and choose yourself what is repaired. Atlas says whether each model fits your PC, and unloads one before the other when both do not fit on the card. You can undo what the backup changed. The backup is never a model on the internet.
 - **Second opinion on coding work:** if you set it up for a project, a stronger model, for example one on the internet, looks at finished work once more and names what is wrong. Before anything is sent you see which files go, to which company and about what it costs, and you can take files out. You choose what is repaired, and the model on your PC repairs and checks it. You can also let Atlas send and repair by itself, with a limit in dollars a month. Without this setting, nothing is sent for a second opinion.
-- **Delete several files at once:** in the files of the Workspace, hold Ctrl (Cmd on a Mac) to choose files and folders one by one, or Shift for a whole row of them, and press Delete, the button or the key. Atlas asks once, says how many there are, and keeps a copy of each under "Older copies of files".
-- **Not tried for real yet:** a long spoken answer after the repair with a large model, the pair of a main model and a checker with two real models, and the new right-click menu and Delete key on a Mac. They were tested with stand-ins, or on Windows or Linux only.
+- **Delete several files at once:** in the files of the Workspace, hold Ctrl (Cmd on a Mac) to choose files and folders one by one, or Shift for a whole row of them, and press Delete, the button or the key. Atlas asks once, says how many there are, and keeps a copy of each under "Kept versions".
+- **Not tried for real yet:** a long spoken answer after the repair with a large model, the pair of a primary and a backup model with two real models, and the new right-click menu and Delete key on a Mac. They were tested with stand-ins, or on Windows or Linux only.
 
 ## 0.1.0-beta.10 (2026-12-31)
 

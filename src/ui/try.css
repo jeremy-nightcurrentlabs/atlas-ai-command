@@ -85,7 +85,7 @@
 .pic-words .btn { flex: none; }
 .can-grow { cursor: zoom-in; }
 .can-grow:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
-dialog.confirm:has(> .pic-large) { width: fit-content; max-width: calc(var(--vw) - 32px); max-height: calc(var(--vh) - 32px); padding: 14px; }
+dialog.confirm:has(> .pic-large) { --box-w: 1800px; padding: 14px; }
 dialog.confirm:has(> .pic-large) > .confirm-mark { display: none; }
 .pic-large img { display: block; width: calc(var(--vw) - 64px); height: calc(var(--vh) - 100px); margin-top: 34px; object-fit: contain; }
 .strip { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
