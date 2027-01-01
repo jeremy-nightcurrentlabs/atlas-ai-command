@@ -144,6 +144,10 @@ export class Tools extends EventEmitter {
 
   /** Words of strangers came with the request itself, so its answer is treated as if a tool had read them. given: false when an earlier answer of the conversation had read them. */
   heard(answer: string, given = true) { this.wary.add(answer); this.outside.add(answer); if (given) this.given.add(answer); }
+  /** What this answer counts as having read. */
+  marks(ctx: ToolCtx): { wary: boolean; outside: boolean } { const id = ctx.root ?? ctx.jobId ?? ''; return { wary: this.wary.has(id), outside: this.outside.has(id) }; }
+  /** What an earlier answer of the conversation read goes along, so this one counts as having read the same. */
+  carry(answer: string, m: { wary: boolean; outside: boolean }) { if (m.wary) this.wary.add(answer); if (m.outside) this.outside.add(answer); }
   /** Did words of strangers come with the request itself, such as a file? For tools with questions of their own. */
   wasGiven(answer: string): boolean { return this.given.has(answer); }
   /** Has this answer read words from outside? For the warning beside a question. */

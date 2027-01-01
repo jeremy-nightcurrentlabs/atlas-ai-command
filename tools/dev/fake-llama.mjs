@@ -24,7 +24,8 @@ function toolPlan(j) {
   const first = j.messages.findLast(m => m.role === 'user' && !aside(m));
   const steps = String(first?.content ?? '').split(' then ').flatMap(s => { const m = /^(\d+) times (.*)$/s.exec(s); return m ? Array(Number(m[1])).fill(m[2]) : [s]; }).map(s => /^use (\w+) (\{.*\})$/s.exec(s.trim())).filter(Boolean);
   if (!steps.length) return null;
-  const done = j.messages.filter(m => m.role === 'tool');
+  // What tools said for an earlier question comes along too: it is no step of this one.
+  const done = j.messages.slice(j.messages.lastIndexOf(first)).filter(m => m.role === 'tool');
   // "repair write_file {...}": done when a checker has just named problems.
   const repair = String(first.content).split(' then ').map(s => /^repair (\w+) (\{.*\})$/s.exec(s.trim())).find(Boolean);
   if (repair && done.length && /RESULT: PROBLEMS/.test(done[done.length - 1].content ?? '')) return { call: { name: repair[1], args: repair[2] } };
