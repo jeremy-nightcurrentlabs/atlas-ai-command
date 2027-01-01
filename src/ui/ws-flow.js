@@ -292,6 +292,8 @@ export function flowDesk(o) {
   document.head.append(h('link', { rel: 'stylesheet', href: 'ws-flow.css' }));
   let on = false; // does this core have flows?
   const url = (id, end = '') => `/api/flows/${encodeURIComponent(id)}${end}`;
+  // was: a turn of a kept conversation that was this work.
+  const turnOf = (talk, flow) => talk.turns.find(t => (t.flow?.id || t.was) === flow.id);
   const uiOf = turn => (turn.flowUi ||= {});
 
   /** The job of a step starts, or was found running: from now on its words are the words of this turn. */
@@ -366,7 +368,7 @@ export function flowDesk(o) {
     const talk = flow?.id && o.talk(flow.workspaceId);
     if (!talk) return; // that workspace was not opened here yet: its flows are asked for when it is
     on = true;
-    let turn = talk.turns.find(t => t.flow?.id === flow.id) || talk.turns.find(t => t.starts && t.starts.kind === flow.kind && t.starts.goal === flow.goal);
+    let turn = turnOf(talk, flow) || talk.turns.find(t => t.starts && t.starts.kind === flow.kind && t.starts.goal === flow.goal);
     if (!turn) talk.turns.push((turn = o.newTurn(flow))); // started in another window
     turn.starts = null;
     apply(turn, flow);
@@ -395,7 +397,7 @@ export function flowDesk(o) {
       const at = f => Number(new Date(f.createdAt)) || 0;
       const recent = list.sort((a, b) => at(a) - at(b)).slice(-5);
       for (const flow of recent) {
-        let turn = talk.turns.find(t => t.flow?.id === flow.id);
+        let turn = turnOf(talk, flow);
         if (turn && turn.flowAt >= asked) continue; // told by an event meanwhile, which is newer
         if (!turn) {
           if (flow.state === 'held') continue; // the card tells of it, and it becomes a turn when it goes on

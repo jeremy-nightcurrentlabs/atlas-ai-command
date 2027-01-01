@@ -192,6 +192,8 @@ on private network addresses, and only once the owner opened it for people, link
   `mail/check.ts` looks a draft over without a model. The rules for sending are in `Email.send()`, the only place an email goes out.
   `tools/dev/fake-mail.ts` is a stand-in mail service, and `tools/dev/try-email.ts` gives a real model seven email jobs on it.
 - **Local address** (`api.ts`): the routes the screens use, with the sign-in and request checks.
+- **Conversations** (`talks.ts`, `parts/talks.ts`, `src/ui/talks.js`): the owner's own ones from Try it, Home and each workspace, one file each with a version number, so that they can be
+  found, renamed, gone on with and deleted. Home writes its own in the core; Try it and the Workspace send theirs, and an answer that ends while no screen is open is filled in by the core.
 - **How the screens look** (`parts/screens.ts`, `src/ui/keep.js`): text size, colours, column widths and the like are kept by the core.
   A browser would lose them, because the port, and so the web address, changes at every start. Do not use the browser's own storage.
 - **Store** (`store.ts`): one SQLite file in the data folder for settings, jobs, usage and the
@@ -244,6 +246,7 @@ small index of the code in each workspace that a brain can ask instead.
 |---|---|
 | Settings, jobs, records | the data folder (`atlas.db`) |
 | Sign-in key, engine key, connector keys and sign-ins, pool keys | the data folder, readable by the owner's account only |
+| The owner's own conversations | the data folder, `spaces/conversations/`, readable by the owner's account only |
 | Downloaded models | the data folder, `models/` |
 | Kept earlier versions of workspace files | the data folder, `workspace-kept/` |
 | Code maps (names and lines only) | the data folder, `codemap/` |

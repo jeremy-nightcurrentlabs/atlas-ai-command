@@ -178,6 +178,8 @@ export function chatPicture(live, o = {}) {
     const line = !j ? '' : j.state === 'queued' ? 'It is waiting for its turn.' : j.state === 'paused' ? 'Paused by the owner.' : j.progress?.total ? `Step ${j.progress.done} of ${j.progress.total}` : 'Getting ready...';
     if (p.line !== line) { p.line = line; working(line); }
   };
+  // made: it was made before this screen was opened.
+  if (o.made && !(live.state?.jobs || []).some(j => j.id === o.id)) { finish({ id: o.id, result: 'ok' }); return p; }
   working('');
   look(live.state);
   live.on('state', look);

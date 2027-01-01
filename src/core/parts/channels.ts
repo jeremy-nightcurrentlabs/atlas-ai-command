@@ -4,6 +4,7 @@
 // A channel starts only when the owner has turned it on AND has put its sign-in details in the
 // data folder. Nothing here contacts any server otherwise.
 import fs from 'node:fs';
+import type { Outside } from '../talks.ts';
 import type { Part, PartDeps } from '../parts.ts';
 import type { Core } from '../core.ts';
 import type { Given } from '../home/papers.ts';
@@ -102,6 +103,7 @@ async function install(d: PartDeps) {
     /** The owner writes on a screen of this PC. The same conversation as in a chat room. */
     here: (space: string, text: string, reply: RoomReply, given?: Given[]) => conv.here(space, text, reply, given),
     afresh: (space: string) => conv.afresh(space),
+    resume: (space: string, exchanges: { q: string; a: string }[], outside: Outside) => conv.resume(space, exchanges, outside), outside: (space: string) => conv.outside(space),
     writer: (space: string) => conv.writer(space),
     shorten: (space: string, turn: string, k: { text: string; all: boolean }) => conv.shorten(space, turn, k),
     given: (space: string) => conv.given(space), chosenHere: (space: string) => conv.chosenHere(space),

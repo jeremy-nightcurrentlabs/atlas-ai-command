@@ -16,7 +16,7 @@ export function init(el, l) {
   const refresh = h('button', { type: 'button', class: 'btn small', onclick: e => act(e.currentTarget, load) }, icon('refresh', 15), h('span', { text: 'Look again' }));
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Activity' }),
-      h('p', { class: 'lead', text: 'What Atlas has done, newest first. Only counts and times are kept, never what was asked or answered.' }), refresh),
+      h('p', { class: 'lead', text: 'What Atlas has done, newest first. Only counts and times stand here, never what was asked or answered.' }), refresh),
     filters(), body);
   // A job just finished: refresh soon if this screen is showing.
   live.on('finished', () => { if (!root.hidden) { clearTimeout(timer); timer = setTimeout(load, 600); } });

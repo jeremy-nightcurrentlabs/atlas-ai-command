@@ -48,7 +48,7 @@ export function init(el, l) {
     h('div', { class: 'stack' }, els.master,
       h('div', { class: 'panel', id: 'tools-your-browser' }, browserControl(l)), els.groups, els.given, els.recent,
       h('div', { class: 'panel', id: 'tools-browser' }, chromiumBlock(l)),
-      h('p', { class: 'tools-honest' }, icon('info', 16), h('span', { text: 'A brain only gets tools when you switch on "Let Atlas use tools" for a question. Atlas keeps which tool was used, by whom and when. It never keeps what was asked or answered.' }))));
+      h('p', { class: 'tools-honest' }, icon('info', 16), h('span', { text: 'A brain only gets tools when you switch on "Let Atlas use tools" for a question. Atlas notes which tool was used, by whom and when, and not what was asked or answered.' }))));
   live.on('tool', () => later());
   let seen = '';
   live.on('state', st => { const k = JSON.stringify([st.toolsOn, (st.approvals || []).length]); if (k !== seen) { seen = k; later(); } });

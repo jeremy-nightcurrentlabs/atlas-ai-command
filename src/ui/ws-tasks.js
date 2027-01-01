@@ -394,7 +394,7 @@ export function taskDesk(o) {
         { class: 'ws-task-box' },
         h('h2', { id: 'dialog-title', text: 'Restore an earlier task' }),
         h('p', { text: 'Choose a task to put its files back to how they were before it. You see what would happen first.' }),
-        h('p', { class: 'ws-task-hint', text: 'Atlas does not keep what you asked, so a task is shown by its time.' }),
+        h('p', { class: 'ws-task-hint', text: 'Each task is shown by the time it ended.' }),
         h(
           'ul',
           { class: 'ws-task-old' },

@@ -36,7 +36,7 @@ const ALSO = {
   people: 'phone, mobile, guests, family, account, user, name, invite',
   'people/pool': 'computers, network, link, share',
   'people/limits': 'children, kids, parental control, content, block',
-  'settings/cleanup': 'delete, remove, storage, disk space, history, reset, clear, privacy, backup',
+  'settings/cleanup': 'conversations, chats, delete, remove, storage, disk space, history, reset, clear, privacy, backup',
 };
 // Settings that people look for here and that stand on another screen.
 const ELSEWHERE = [['home/abilities', 'Voice and microphone', 'On the Home screen, under Abilities.', 'microphone, mic, voice, speech, sound, speaker, audio, talk, listen'],

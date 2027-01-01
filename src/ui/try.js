@@ -1,6 +1,6 @@
 // Try it: ask a question, or have a picture or a video made, by the brains through the core. One of the three is on the screen at a
 // time; the switch at the top chooses, and what is under way in the others goes on.
-import { h, swap, api, act, toast, confirmBox, dur, num, cap, plainReason, stepText, stepBar, nameNode, plainBrain } from './util.js';
+import { h, swap, api, act, toast, confirmBox, dur, num, plural, cap, plainReason, stepText, stepBar, nameNode, plainBrain } from './util.js';
 import { need } from './page-settings.js';
 import { icon, mark } from './icons.js';
 import { toolLine, usedLine, toolNow, place } from './approvals.js';
@@ -13,6 +13,7 @@ import { tooSoon, EARLY_WORDS } from './stop-guard.js';
 import { videoPanel, videoState, pickVideo } from './video.js';
 import { planLine } from './plans.js';
 import { liveTalk } from './home-live.js';
+import { keeper, earlierButton, openTalks, whenGone } from './talks.js';
 import { tryFiles, withTexts, sentFiles, JUST } from './try-files.js';
 
 document.head.append(h('link', { rel: 'stylesheet', href: 'handed.css' }));     // the looks of the file cards
@@ -29,6 +30,10 @@ const chat = {
   turns: [],          // { role: 'user'|'assistant', content, shots?, files?, jobId?, status?, meta? }
   jobId: null,        // the answer being written now
 };
+/** What of a turn is kept on this PC: its words, and the names of what went along. */
+const talks = keeper({ place: 'try', turns: () => chat.turns, begun: t => t.role === 'assistant' && !!t.jobId, rows: t => [t.role === 'user'
+  ? { role: 'you', text: t.content, files: (t.files || []).map(f => f.name), lost: t.shots?.length || t.lost }
+  : { role: 'atlas', text: isLive(t) ? '' : t.content, job: t.jobId, state: isLive(t) ? 'running' : t.status, brain: t.brainName, ranOn: t.ranOn, error: t.error, files: (t.files || []).map(f => f.name), pictures: (t.pics || []).map(p => p.jobId).filter(Boolean) }] });
 const streams = new Map();   // jobId -> words so far
 
 // ---- picture state ----
@@ -57,6 +62,7 @@ export function init(el, l) {
   els.send = h('button', { type: 'submit', class: 'btn primary round', title: 'Send' }, h('span', { class: 'sr-only', text: 'Send' }), icon('send', 18));
   els.stop = h('button', { type: 'button', class: 'btn small danger-outline', 'data-key': 'chat-stop', hidden: true, onclick: stopChat }, icon('stop', 14), h('span', { text: 'Stop' }));
   els.clear = h('button', { type: 'button', class: 'btn small', hidden: true, 'data-key': 'chat-new', onclick: newChat }, icon('plus', 16), h('span', { text: 'New conversation' }));
+  els.earlier = earlierButton('chat-earlier', () => openTalks({ place: 'try', current: talks.id, open: goOn }));
   els.pace = paceLine(l);
   els.useTools = h('input', { type: 'checkbox', id: 'chat-tools', 'data-key': 'chat-tools', checked: useTools, onchange: e => setTools(e.target.checked) });
   els.useTools.setAttribute('aria-describedby', 'chat-tools-sub');
@@ -122,7 +128,7 @@ export function init(el, l) {
       h('div', { class: 'make-out' }, els.picView, els.strip)),
     video: videoPanel(l),
   };
-  root.append(h('div', { class: 'page-head' }, h('h1', { text: 'Try it' }), els.modes, els.clear), ...Object.values(els.panes));
+  root.append(h('div', { class: 'page-head' }, h('h1', { text: 'Try it' }), els.modes, els.earlier, els.clear), ...Object.values(els.panes));
   setMode(window.atlasKeep.get(MODE));
 
   live.on('state', onState);
@@ -142,6 +148,35 @@ export function init(el, l) {
   place({ find: id => from(id)?.askEl, has: id => !!from(id), follow: card => chatFollow.show(card), go: () => { setMode('answer'); location.hash = '#/try'; } });
   renderLog();
   renderPicture();
+  // It opens where the person left off.
+  api('/api/talks/now?place=try', { noPin: true }).then(v => { if (v.talk) bringBack(v.talk); }, () => { /* an empty conversation is right too */ });
+  // Deleted: it goes from the screen too. Only what is being answered this moment stays.
+  whenGone(l, gone => { if (!gone(talks.id())) return; chat.turns = chat.jobId ? chat.turns.slice(-2) : []; if (!chat.jobId) els.pace.clear(); renderLog(); });
+}
+
+/** A kept conversation stands on the screen again, before what was asked meanwhile. */
+function bringBack(talk) {
+  const turns = talk.turns.map(t => (t.role === 'you' ? { role: 'user', content: t.text, files: (t.files || []).map(name => ({ name })), lost: t.lost }
+    : { role: 'assistant', content: t.text, old: true, jobId: t.job || null, status: t.state === 'running' ? 'queued' : t.state === 'done' ? 'ok' : t.state || 'ok', brainName: t.brain, ranOn: t.ranOn || '', error: t.error || '', files: (t.files || []).map(name => ({ name })),
+      pics: (t.pictures || []).map(id => chatPicture(live, { space: 'dashboard', id, made: true })) }));
+  // A question that got no answer is not sent along again.
+  for (const [i, t] of turns.entries()) if (t.status === 'failed' && turns[i - 1]) turns[i - 1].refused = true;
+  const now = turns.at(-1); if (now?.status === 'queued' && now.jobId && !chat.jobId) { streams.set(now.jobId, ''); chat.jobId = now.jobId; }
+  talks.opened(talk.id, turns); chat.turns = [...turns, ...chat.turns];
+  renderLog(); chatFollow.jump();
+  if (chat.jobId && chat.jobId === now?.jobId) { now.old = false; setWriting(true); els.pace.start(); els.pace.follow(now.jobId); }
+  // What is still in the memory of Atlas: an answer that goes on, and files it made in the last hour.
+  for (const t of turns.slice(-6)) if (t.jobId && (t.jobId === chat.jobId || t.files.length)) api(`/api/jobs/${encodeURIComponent(t.jobId)}`, { noPin: true }).then(j => {
+    if (j.files?.length) { t.files = j.files; t.extraKey = ''; }
+    if (j.result && t.jobId === chat.jobId) onFinished(j); else if (streams.has(t.jobId) && (j.text || '').length > streams.get(t.jobId).length) { streams.set(t.jobId, j.text); paintWords(t); }
+    renderLog();
+  }, () => { /* it is as it was kept */ });
+}
+/** Goes on with an earlier conversation. The one on the screen stays in the list. */
+async function goOn(id) {
+  if (chat.jobId || asking) throw new Error('Wait for the answer to finish, or press Stop first.');
+  const { talk: t } = await api('/api/talks/now', { method: 'POST', body: { place: 'try', id }, noPin: true });
+  chat.turns = []; els.pace.clear(); bringBack(t); els.input.focus({ preventScroll: true });
 }
 
 export function show(st) {
@@ -170,7 +205,7 @@ function setMode(to, chosen = false) {
   if (mode === 'answer') chatFollow.wrote();
 }
 
-const showClear = () => { els.clear.hidden = els.mode !== 'answer' || !chat.turns.length; };
+const showClear = () => { els.clear.hidden = els.mode !== 'answer' || !chat.turns.length; els.earlier.hidden = els.mode !== 'answer'; };
 
 function setTools(yes) { useTools = els.useTools.checked = yes; window.atlasKeep.set('atlas.tools.try', yes ? '1' : ''); showTools(); }
 /** What the choice "Let Atlas use tools" means, in one line under the box while it is on, or why it cannot be turned on. */
@@ -287,16 +322,17 @@ async function askAgain(q, words = q.content) {
   if (chat.jobId || chat.turns[at] !== q) return false;
   chat.turns.splice(at);
   if (q.back && els.input.value.trim() === q.content) { els.input.value = ''; given.take(); }      // it was put back there when it did not get through
-  send(words, false, { shots: q.shots, files: q.files });
+  send(words, false, { shots: q.shots, files: q.files, lost: q.lost, ...(at ? {} : { was: q }) });
   els.input.focus({ preventScroll: true });
   return true;
 }
 /** The pictures of the newest questions, at most four in all: a model is never shown more. */
 function shotsOf(turns) { const out = new Map(); let left = 4; for (const t of [...turns].reverse()) if (t.shots?.length && left) { const some = t.shots.slice(0, left); left -= some.length; out.set(t, some); } return out; }
 async function send(text, aloud = false, along = {}) {
-  const { shots = [], files = [] } = along, q = { role: 'user', content: text, ...(shots.length ? { shots } : {}), ...(files.length ? { files } : {}) };
+  const { shots = [], files = [], lost = 0 } = along, q = { role: 'user', content: text, ...(lost ? { lost } : {}), ...(shots.length ? { shots } : {}), ...(files.length ? { files } : {}) };
+  if (along.was) talks.renew(along.was, q);
   chat.turns.push(q);
-  const told = chat.turns.filter(t => t.content && !t.refused), withFiles = told.findLast(t => t.role === 'assistant' && t.files?.length), seen = shotsOf(told);
+  const told = chat.turns.filter(t => t.content && !t.refused), withFiles = told.findLast(t => t.role === 'assistant' && t.files?.some(f => f.id)), seen = shotsOf(told);
   const auto = chat.brainId === AUTO.id;
   const turn = { role: 'assistant', content: '', status: 'queued', jobId: null, auto, brainName: auto ? 'Atlas' : (live.state?.brains || []).find(b => b.id === chat.brainId)?.name || 'Brain' };
   chat.turns.push(turn);
@@ -306,7 +342,7 @@ async function send(text, aloud = false, along = {}) {
   els.pace.start();
   try {
     const note = withFiles ? await filesNote(withFiles.jobId, withFiles.files) : '';
-    const messages = told.map(t => ({ role: t.role, content: t.role === 'user' ? withTexts(t.content, t.files) : t === withFiles ? t.content + note : t.content, ...(seen.has(t) ? { images: seen.get(t) } : {}) }));
+    const messages = told.map(t => ({ role: t.role, content: t.role === 'user' ? withTexts(t.content, t.files) + (t.lost ? '\n\n(Pictures went with this. They are not kept, so ask for them again when they are needed.)' : '') : t === withFiles ? t.content + note : t.content, ...(seen.has(t) ? { images: seen.get(t) } : {}) }));
     const job = await api('/api/chat', { method: 'POST', body: { brainId: chat.brainId, messages, ...(useTools && live.state?.toolsOn !== false ? { tools: true } : {}), mayAsk: true, ...(aloud ? { live: true } : {}) }, ...(aloud ? { noPin: true } : {}) });
     turn.jobId = job.id; chat.jobId = job.id; chat.stopSince = Date.now();
     els.pace.follow(job.id);
@@ -340,9 +376,9 @@ async function stopNow() {
 
 function newChat() {
   if (chat.jobId) { toast('Wait for the answer to finish, or press Stop first.', true); return; }
-  const gone = chat.turns;
+  const gone = chat.turns, kept = talks.id();
   chat.turns = []; els.pace.clear(); renderLog(); els.input.focus();
-  toast('A new conversation.', { undo: () => { chat.turns = [...gone, ...chat.turns]; renderLog(); } });
+  toast(kept ? 'A new conversation. The last one is under "Earlier conversations".' : 'A new conversation.', { undo: () => { chat.turns = [...gone, ...chat.turns]; renderLog(); } });
 }
 
 function setWriting(on) {
@@ -395,6 +431,7 @@ function statusNote(t) {
     case 'loading': return 'Starting the brain...';
     case 'paused': return 'Paused by the owner. The words so far are kept. Press Open on the Dashboard to carry on.';
     case 'stopped': return 'Stopped. The words so far are kept.';
+    case 'cut': return 'Atlas was closed before this was finished.';
     default: return '';
   }
 }
@@ -420,14 +457,15 @@ function paintWords(t) {
   if (!t.node || t.node.parentNode !== t.textEl) { t.node = document.createTextNode(''); t.shown = null; t.textEl.classList.remove('rich'); swap(t.textEl, t.node); }
   if (text.startsWith(t.node.data)) { if (text.length > t.node.data.length) t.node.appendData(text.slice(t.node.data.length)); } else t.node.data = text;
   const dots = t.textEl.querySelector('.typing');
-  if (!text && t.status !== 'failed') { if (!dots) t.textEl.append(h('span', { class: 'typing', text: '...' })); } else dots?.remove();
+  if (!text && !['failed', 'stopped', 'cut'].includes(t.status)) { if (!dots) t.textEl.append(h('span', { class: 'typing', text: '...' })); } else dots?.remove();
 }
 
 /** A question, with a way to change it: the box opens in its place, and the answer is written anew. */
 function asked(t) {
   const words = h('div', { class: 'text', text: t.content }), el = h('div', { class: 'msg user' });
   const edit = h('button', { type: 'button', class: 'voice-read chat-change', 'data-key': 'chat-change', title: 'Change this question', 'aria-label': 'Change this question' }, icon('pencil', 15));
-  const plain = () => swap(el, h('div', { class: 'who', text: 'You' }), sentFiles(t.shots, t.files), words, edit);
+  const sent = () => [sentFiles(t.shots, t.files), t.lost ? h('p', { class: 'hint', text: `${plural(t.lost, 'picture')} went with this. Pictures you attach are not kept.` }) : null];
+  const plain = () => swap(el, h('div', { class: 'who', text: 'You' }), sent(), words, edit);
   const close = () => { plain(); edit.focus({ preventScroll: true }); };
   edit.addEventListener('click', () => {
     const box = h('textarea', { rows: 1, 'aria-label': 'Change this question', value: t.content }), go = async () => { const now = box.value.trim(); if (now) await askAgain(t, now); else box.focus(); };
@@ -435,7 +473,7 @@ function asked(t) {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go(); }
     });
-    swap(el, h('div', { class: 'who', text: 'You' }), sentFiles(t.shots, t.files), h('div', { class: 'composer try-change' }, box,
+    swap(el, h('div', { class: 'who', text: 'You' }), sent(), h('div', { class: 'composer try-change' }, box,
       h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn small', text: 'Cancel', onclick: close }), h('button', { type: 'button', class: 'btn small primary', text: 'Ask again', onclick: go }))));
     box.focus(); box.setSelectionRange(box.value.length, box.value.length);
   });
@@ -461,7 +499,7 @@ function bubble(t) {
   if (t.whoKey !== whoKey) { t.whoKey = whoKey; swap(t.whoEl, nameNode(plainBrain(t.brainName || 'Brain', t.ranOn)), ranOnTag(t.ranOn)); }
   paintWords(t);
   const note = statusNote(t);
-  const done = !isLive(t) && !!t.content, over = done || ['failed', 'stopped'].includes(t.status);
+  const done = !isLive(t) && !!t.content, over = done || ['failed', 'stopped', 'cut'].includes(t.status);
   // What stands under the words is redrawn only when it changes, so a selection in the words is not disturbed.
   const key = JSON.stringify([note, t.status, t.toolKey || '', (t.used || []).length, t.error || '', t.meta || '', done, over, t.notes || [], (t.pics || []).length, t.files || [], t.route?.why || '']);
   if (t.extraKey !== key) {
@@ -471,18 +509,18 @@ function bubble(t) {
       toolLine(t.tool),
       usedLine(t.used),
       (t.pics || []).map(p => p.el),
-      fileCards(t.jobId, t.files),
+      t.files?.some(f => f.id) ? fileCards(t.jobId, t.files) : t.files?.length ? sentFiles(null, t.files) : null,
       t.error ? h('div', { class: 'msg-note failed', text: t.error }) : null,
       !isLive(t) ? notesLines(t.notes) : null,
       !isLive(t) ? routeLine(t.route) : null,
-      over ? h('div', { class: 'answer-foot' }, done ? copyAnswer(t.content) : null, againButton(t), done && t.jobId ? voteButtons(t.jobId, t.vote, v => { t.vote = v; }) : null) : null,
+      over ? h('div', { class: 'answer-foot' }, done ? copyAnswer(t.content) : null, againButton(t), done && t.jobId && !t.old ? voteButtons(t.jobId, t.vote, v => { t.vote = v; }) : null) : null,
       t.meta ? h('div', { class: 'meta detail-only', text: t.meta }) : null);
   }
   return t.el;
 }
 
 function renderLog() {
-  showClear();
+  showClear(); talks.save();
   if (!chat.turns.length) {
     const none = !!live.state && !chat.brainId;
     swap(els.log, h('div', { class: 'try-hello' }, mark(44), h('h2', { text: 'What can I do for you?' }),
