@@ -123,7 +123,7 @@ test('with a PIN set, files and version history cannot be changed from the scree
     const call = async (p: string, body: unknown, headers: Record<string, string> = {}) => fetch(rig.core.url + p, { method: 'POST', headers: { Authorization: 'Bearer ' + rig.core.token, ...J, ...headers }, body: JSON.stringify(body) });
     assert.equal((await call('/api/safety/pin', { pin: '4071' })).status, 200);
     const W = `/api/workspaces/${w.id}`;
-    for (const [p, body] of [['/file', { path: 'a.txt', text: 'two\n' }], ['/folder', { path: 'new' }], ['/rename', { from: 'a.txt', to: 'b.txt' }], ['/delete', { path: 'a.txt' }], ['/restore', { kept: 'x' }], ['/git', { action: 'start' }]] as [string, unknown][])
+    for (const [p, body] of [['/file', { path: 'a.txt', text: 'two\n' }], ['/folder', { path: 'new' }], ['/rename', { from: 'a.txt', to: 'b.txt' }], ['/delete', { path: 'a.txt' }], ['/restore', { kept: 'x' }], ['/git', { action: 'start' }], ['/git', { action: 'who', name: 'A', email: 'a@b.c' }], ['/git', { action: 'back', hash: 'a'.repeat(40) }], ['/show', {}], ['/open', { path: 'a.html' }]] as [string, unknown][])
       assert.equal((await call(W + p, body)).status, 423, p);
     assert.equal(fs.readFileSync(path.join(dir, 'a.txt'), 'utf8'), 'one\n');
     assert.deepEqual(fs.readdirSync(dir).filter(f => !f.startsWith('.')), ['a.txt']);

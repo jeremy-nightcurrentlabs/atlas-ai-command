@@ -39,3 +39,8 @@ export function meantBy(chosen, row, out) {
   if (!row || row.path === out || chosen.some(i => i.path === row.path)) return chosen;
   return [row];
 }
+
+/** What the list shows of a folder: git's own folder is the version history, which the Changes tab is for, and nothing in it can be changed by hand. */
+export const shownOf = entries => entries.filter(e => !/^\.git$/i.test(e.name));
+/** The web page that is shown by itself when an answer made one: the start page of a site, or else the first. */
+export const startPage = pages => pages.filter(p => /(^|\/)index\.html?$/i.test(p)).sort((a, b) => a.split('/').length - b.split('/').length)[0] ?? pages[0] ?? '';

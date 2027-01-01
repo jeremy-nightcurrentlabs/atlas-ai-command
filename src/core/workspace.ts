@@ -496,6 +496,19 @@ export class Workspaces {
     return { path: about.path };
   }
 
+  /** What "Show in folder" shows: the real place of a file or folder in the workspace, or the workspace folder itself. */
+  toShow(id: string, rel: unknown): { path: string; folder: boolean } {
+    const real = realPath(this.resolve(this.get(id), rel ?? '', { mustExist: true }));
+    return { path: real, folder: fs.statSync(real).isDirectory() };
+  }
+  /** What "Open in your browser" opens: a web page, by the name asked for and by what it really is when that is a link. */
+  toOpen(id: string, rel: unknown): string {
+    const w = this.get(id), full = this.resolve(w, rel, { mustExist: true }), real = realPath(full);
+    if (![full, real].every(p => /\.html?$/i.test(p)) || !fs.statSync(real).isFile()) throw new WsError(400, 'Only web pages (.html) are opened in the browser');
+    if (Workspaces.inGit(this.rel(w, full)) || Workspaces.inGit(path.relative(realPath(w.path), real))) throw new WsError(403, "Git's own files are not opened from here.");
+    return real;
+  }
+
   /** Saves a text file. If the file changed on disk since it was opened, nothing is written and the screen is told. */
   write(id: string, rel: unknown, text: unknown, o: { expectChangedAt?: unknown; create?: boolean } = {}) {
     const w = this.get(id); let full = this.resolve(w, rel); this.canWrite(w, full);
@@ -648,7 +661,7 @@ export class Workspaces {
     let out: string;
     try { out = await this.gitIn(w, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']); }
     catch (e) { if ((e as WsError).status === 501 || (e as WsError).status === 403) throw e; return { repo: false as const, message: 'This folder has no version history yet.' }; }
-    const info = { repo: true as const, branch: '', upstream: '', ahead: 0, behind: 0, remote: '', github: '', sendsTo: '', sendsToNote: null as string | null, files: [] as { path: string; staged: string; unstaged: string; was?: string }[] };
+    const info = { repo: true as const, branch: '', upstream: '', ahead: 0, behind: 0, remote: '', github: '', sendsTo: '', sendsToNote: null as string | null, who: await this.gitWho(w), files: [] as { path: string; staged: string; unstaged: string; was?: string }[] };
     const parts = out.split('\0');
     for (let i = 0; i < parts.length; i++) {
       const l = parts[i]; if (!l) continue;
@@ -730,6 +743,69 @@ export class Workspaces {
     if (!diff && fs.existsSync(full) && !staged) diff = await this.gitIn(w, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-index', '--', process.platform === 'win32' ? 'NUL' : '/dev/null', this.rel(w, full)], { ok: [1] }).catch(() => '');
     return { path: this.rel(w, full), diff: diff.slice(0, 400_000), cut: diff.length > 400_000 };
   }
+  /** The name and email address git writes into the versions of this folder, as far as it was told them. */
+  private async gitWho(w: Workspace): Promise<{ name: string; email: string }> {
+    const out = await this.gitIn(w, ['config', '--get-regexp', '^user\\.(name|email)$'], { ok: [1] }).catch(() => '');
+    const last = (k: string) => out.split(/\r?\n/).filter(l => l.startsWith(`user.${k} `)).at(-1)?.slice(6 + k.length).trim() ?? '';
+    return { name: last('name'), email: last('email') };
+  }
+  private async setWho(w: Workspace, name: unknown, email: unknown) {
+    const text = (v: unknown, most: number) => (typeof v === 'string' && v.trim().length <= most && !/[\p{Cc}<>]|^-/u.test(v.trim()) ? v.trim() : '');
+    const n = text(name, 100), e = text(email, 200);
+    if (!/[\p{L}\p{N}]/u.test(n)) throw new WsError(400, 'Type a name. It may not have < or > in it.');
+    if (!/^[^\s@]+@[^\s@]+$/.test(e)) throw new WsError(400, 'Type an email address, such as name@example.com.');
+    // In this folder's own settings only. What git knows for the rest of the PC stays as it is.
+    await this.gitIn(w, ['config', '--local', 'user.name', n]); await this.gitIn(w, ['config', '--local', 'user.email', e]);
+  }
+  private commitOf(v: unknown): string { if (typeof v !== 'string' || !/^([0-9a-f]{40}|[0-9a-f]{64})$/.test(v)) throw new WsError(400, 'Choose a saved version'); return v; }
+  /** What one saved version changed, compared with the one before it, file by file. */
+  async gitVersion(id: string, hashIn: unknown) {
+    const w = this.get(id), hash = this.commitOf(hashIn), most = 200, room = 400_000;
+    const show = (...how: string[]) => this.gitIn(w, ['show', '--format=', '--first-parent', '-m', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-color', ...how, hash, '--']);
+    const names = (await show('--name-status', '-z')).split('\0'), all: { path: string; state: string }[] = [];
+    for (let i = 0; i + 1 < names.length; i += 2) all.push({ state: names[i][0], path: names[i + 1] });
+    // A line of a file always begins with a sign or a space, so this only parts the files. A very large version is not shown line by line.
+    const parts = (await show('-p').catch(() => '')).split(/^(?=diff --git )/m).filter(p => p.startsWith('diff --git '));
+    let at = 0, used = 0;
+    const files = all.map(f => {
+      const diff = parts.slice(at, at += f.state === 'T' ? 2 : 1).join(''), cut = !diff || used + diff.length > room;      // T: a file that became a link, told as two
+      used += diff.length;
+      return { path: f.path, change: f.state === 'A' ? 'made' : f.state === 'D' ? 'deleted' : 'changed', diff: cut ? '' : diff, cut };
+    });
+    return { hash, files: files.slice(0, most), more: Math.max(0, files.length - most) };
+  }
+  /**
+   * Makes the files as they were in a saved version, as a new version on top: nothing in the history is changed or taken away.
+   * What is there now is saved as a version first. A file that is not in the history (because git was told to leave it out) and
+   * would be written over is kept under "Kept versions".
+   */
+  private async goBack(w: Workspace, hashIn: unknown) {
+    const hash = this.commitOf(hashIn), r = this.repoOf(w); if (!r.ok) throw new WsError(400, r.message);
+    if (['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply'].some(n => present(path.join(r.gitDir, n)))) throw new WsError(409, 'Something else is being done with the history of this folder in another program. Finish that first.');
+    await this.gitIn(w, ['merge-base', '--is-ancestor', hash, 'HEAD']).catch(e => { if ((e as WsError).status === 400) throw new WsError(404, 'That version is not in this history'); throw e; });
+    const subject = (await this.gitIn(w, ['log', '-1', '--pretty=format:%s', hash])).trim().slice(0, 200);
+    const changed = async () => !!(await this.gitIn(w, ['diff', '--cached', '--name-only', '-z', 'HEAD', '--']));
+    const commit = (words: string) => this.gitIn(w, ['commit', '-m', words], { timeout: 60_000 });
+    await this.gitIn(w, ['add', '-A']);
+    const saved = await changed(); if (saved) await commit(`Before going back to: ${subject}`);
+    const tree = async (of: string) => (await this.gitIn(w, ['ls-tree', '-r', '--name-only', '-z', of])).split('\0').filter(Boolean);
+    const now = new Set(await tree('HEAD')), kept = new Set<string>();
+    for (const f of await tree(hash)) {
+      if (now.has(f)) continue;
+      // What stands at that name, or a file where one of its folders must come.
+      const steps = f.split('/');
+      for (let i = 1; i <= steps.length; i++) {
+        const p = steps.slice(0, i).join('/'), full = path.join(w.path, p), st = fs.lstatSync(full, { throwIfNoEntry: false });
+        if (!st) break;
+        if (i < steps.length && st.isDirectory()) continue;
+        if (!now.has(p) && !kept.has(p)) { kept.add(p); this.keep(w, full, 'changed'); }
+        break;
+      }
+    }
+    const put = (from: string) => this.gitIn(w, ['restore', `--source=${from}`, '--staged', '--worktree', '--no-overlay', '--', ':/'], { timeout: 60_000 });
+    try { await put(hash); if (await changed()) await commit(`Back to: ${subject}`); }
+    catch (e) { await put('HEAD').catch(() => { /* what was there is saved as a version, so nothing is lost */ }); throw e; }
+  }
   async gitLog(id: string, limit = 50) {
     const w = this.get(id);
     const out = await this.gitIn(w, ['log', `-${Math.max(1, Math.min(200, limit))}`, '--pretty=format:%H%x1f%an%x1f%at%x1f%s%x1e']).catch(() => '');
@@ -747,7 +823,7 @@ export class Workspaces {
     const files = (v: unknown) => { if (!Array.isArray(v) || !v.length || v.length > 2000) throw new WsError(400, 'Choose the files'); return v.map(f => this.rel(w, this.resolve(w, f))); };
     const branch = (v: unknown) => { if (typeof v !== 'string' || !/^(?!-)[\w./-]{1,100}$/.test(v) || v.includes('..') || !gitBranchOk(v)) throw new WsError(400, 'A branch name may use letters, numbers, dashes, dots and slashes'); return v; };
     // A folder so wide that Atlas's own data is in it: its keys must never end up in a version that could be sent somewhere.
-    if (inside(realPath(w.path), this.data) && ['start', 'stage', 'stage-all', 'save'].includes(b?.action)) throw new WsError(403, "This folder holds Atlas's own data, with its keys, so Atlas does not save versions of it. Use a smaller folder.");
+    if (inside(realPath(w.path), this.data) && ['start', 'stage', 'stage-all', 'save', 'back'].includes(b?.action)) throw new WsError(403, "This folder holds Atlas's own data, with its keys, so Atlas does not save versions of it. Use a smaller folder.");
     const remote = () => { if (!this.d.allowRemote()) throw new WsError(403, 'Sending to and fetching from GitHub is turned off in Settings.'); };
     switch (b?.action) {
       case 'start': {
@@ -766,6 +842,8 @@ export class Workspaces {
         await this.gitIn(w, ['commit', '-m', b.message.trim()], { timeout: 60_000 });
         return this.gitStatus(id);
       }
+      case 'who': await this.setWho(w, b.name, b.email); return this.gitStatus(id);
+      case 'back': await this.goBack(w, b.hash); return this.gitStatus(id);
       case 'undo-file': {  // back to the last saved point; the present version is kept first
         for (const f of files(b.files)) { const full = this.resolve(w, f); this.keep(w, full, 'changed'); await this.gitIn(w, ['checkout', 'HEAD', '--', f]); }
         return this.gitStatus(id);
