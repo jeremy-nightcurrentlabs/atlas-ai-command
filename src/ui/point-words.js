@@ -4,8 +4,8 @@
 // Nothing here touches the screen: it is plain text in and plain text out.
 
 const MOST_TEXT = 2000;                                  // a longer text in any field, and the whole message is dropped
-const TEXTS = { fault: ['what', 'text', 'tag', 'file'], thing: ['tag', 'id', 'classes', 'text', 'path', 'attr', 'styles'], over: [] };
-const NUMBERS = { fault: ['line'], thing: ['x', 'y', 'w', 'h', 'vw', 'vh', 'nth', 'of', 'px', 'py', 'cw', 'ch'], over: [] };
+const TEXTS = { fault: ['what', 'text', 'tag', 'file'], thing: ['tag', 'id', 'classes', 'text', 'path', 'attr', 'styles'], over: [], found: [], seek: [] };
+const NUMBERS = { fault: ['line'], thing: ['x', 'y', 'w', 'h', 'vw', 'vh', 'nth', 'of', 'px', 'py', 'cw', 'ch'], over: [], found: ['n', 'of'], seek: [] };
 const UNSEEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202f\u2060-\u206f\ufeff\ufff9-\ufffc]+/g;      // line ends, signs that turn text around, and other things nobody sees
 /** One line of plain text, no longer than n. Backticks and square brackets go too, so nothing in it can look like the end of what the page reported. */
 const clean = (s, n) => String(s).replace(UNSEEN, ' ').replace(/`/g, "'").replace(/\[/g, '(').replace(/\]/g, ')').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -29,7 +29,8 @@ export function readMessage(d, root = '') {
   const at = root ? root.replace(/^https?:\/\/[^/]+/, '') : '';
   const own = s => (at ? String(s).split(at).join('') : String(s)).replace(/https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\/?/gi, '').replace(/\/?preview\/[\w-]{43}\/?/g, '');
   const t = (k, n) => clean(own(d[k] ?? ''), n), n = k => Math.round(d[k] ?? 0);
-  if (d.kind === 'over') return { kind: 'over' };
+  if (d.kind === 'over' || d.kind === 'seek') return { kind: d.kind };
+  if (d.kind === 'found') { const of = Math.min(1000, Math.max(0, n('of'))); return { kind: 'found', of, n: Math.min(of, Math.max(0, n('n'))) }; }
   if (d.kind === 'fault') {
     if (!['error', 'load', 'blocked'].includes(d.what)) return null;
     // A file from another address that did not load was refused by the preview: one line says so, not two.

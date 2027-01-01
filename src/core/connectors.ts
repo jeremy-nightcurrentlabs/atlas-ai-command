@@ -26,7 +26,10 @@ export type ConnectorEntry = {
   needs?: 'workspaces';
 };
 type Added = { id: string; enabled: boolean; ask: boolean; addedAt: number; custom?: { name: string; url: string; account?: boolean }; workspaces?: string[] };
-export type Tool = { name: string; description?: string; inputSchema?: unknown };
+/** looks: it only reads, as the connector says itself or as its name says. Nothing is allowed because of it. */
+export type Tool = { name: string; description?: string; inputSchema?: unknown; looks?: boolean };
+const LOOKS = /^(?:\w+[._/-])?(?:get|list|read|search|find|fetch|query|lookup|look|show|view|describe)(?:[._/-]|$|(?=[A-Z]))/;
+export const onlyReads = (name: string, hints: any): boolean => (typeof hints?.readOnlyHint === 'boolean' ? hints.readOnlyHint : LOOKS.test(name) && hints?.destructiveHint !== true);
 class CnError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -321,7 +324,7 @@ export class Connectors extends EventEmitter {
       let cursor: string | undefined;
       for (let page = 0; page < 20; page++) {
         const r = await wire.request('tools/list', cursor ? { cursor } : {});
-        for (const t of Array.isArray(r?.tools) ? r.tools : []) if (typeof t?.name === 'string' && /^[\w.\-/]{1,128}$/.test(t.name) && tools.length < 500) tools.push({ name: t.name, description: typeof t.description === 'string' ? t.description : undefined, inputSchema: t.inputSchema });
+        for (const t of Array.isArray(r?.tools) ? r.tools : []) if (typeof t?.name === 'string' && /^[\w.\-/]{1,128}$/.test(t.name) && tools.length < 500) tools.push({ name: t.name, description: typeof t.description === 'string' ? t.description : undefined, inputSchema: t.inputSchema, ...(onlyReads(t.name, t.annotations) ? { looks: true } : {}) });
         cursor = typeof r?.nextCursor === 'string' ? r.nextCursor : undefined; if (!cursor) break;
       }
       const l = { wire, tools, server: String(init?.serverInfo?.name ?? e.name).slice(0, 100), at: Date.now() };

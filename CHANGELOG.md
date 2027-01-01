@@ -23,8 +23,11 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **Try it:** ask again, change a question, add a picture or a text file, see pictures large, and choose square, wide or tall.
 - **Models:** delete the file when you remove a model, pause a download, see its speed and the time left, rename a model, and sort the list.
 - **Charts in paper trading,** and a picked stock fills in the form.
+- **Which programs use the graphics card:** on the Dashboard, press "Which programs?" to see what else holds its memory.
+- **Find words in a preview:** Ctrl+F in the Workspace also looks inside a web page that is being shown.
+- **Pictures you add in the Workspace or from your phone** now count as content from others, like in Try it. Atlas asks before it runs a command or sends something in that answer.
 - **Plainer words on every screen,** a search in Settings that knows ordinary words, a list of keyboard shortcuts (F1), and a message with Undo where something is taken away.
-- **Bug fixes:** what Atlas knows about your files stays up to date, answers about a web page go deeper when you ask for more, and a window that was closed comes back with its size and place.
+- **Bug fixes:** what Atlas knows about your files stays up to date, answers about a web page, an email, a connector or a page in your browser go deeper when you ask for more, on your phone too where that works, and a window that was closed comes back with its size and place.
 
 ## 0.1.0-beta.11 (2027-01-01)
 

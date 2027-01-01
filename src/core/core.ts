@@ -78,7 +78,7 @@ export type Core = {
   api: Api | null; token: string; url: string; safety: Safety; catalog: Catalog; workspaces: Workspaces; connectors: Connectors; people: People; tools: Tools; guards: Guards; content: Content; handed: Handed; answers: Answers; door: Door; pool: Pool; linking: Linking; mesh: Mesh; split: Split; asks: Asks; heat: Heat;
   /** What each part of the core offers the others (for example parts.reminders), filled in as parts are installed. */
   parts: Record<string, any>; installed: Part[]; updatesOpts?: UpdatesOpts; tuningOpts?: TuningDeps;
-  engineInfo(): Promise<any>;
+  engineInfo(): Promise<any>; enginePids(): Set<number>;
   stop(): Promise<void>;
 };
 
@@ -273,7 +273,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     return { text: one('llama', LLAMA_BUILD), picture: one('sd', SD_BUILD) };
   };
 
-  core = { rigName, paths, store, gpu, brains, governor, jobs, ownerSwitch, api: null, token, url: '', safety, catalog, workspaces, connectors, people, tools, guards, content, handed: new Handed(), answers: new Answers(workspaces, path.join(paths.root, 'answers')), pool, mesh, split, heat, parts: {}, installed: [], updatesOpts: o.updates, tuningOpts: o.tuning, engineInfo, stop: async () => {} } as unknown as Core;
+  core = { enginePids: () => supervisor.pids?.() ?? new Set(), rigName, paths, store, gpu, brains, governor, jobs, ownerSwitch, api: null, token, url: '', safety, catalog, workspaces, connectors, people, tools, guards, content, handed: new Handed(), answers: new Answers(workspaces, path.join(paths.root, 'answers')), pool, mesh, split, heat, parts: {}, installed: [], updatesOpts: o.updates, tuningOpts: o.tuning, engineInfo, stop: async () => {} } as unknown as Core;
   jobs.on('finished', job => core.answers.ended(job));
   core.door = new Door(core, o.doorNets);
   core.linking = new Linking(core);

@@ -245,7 +245,7 @@ function install(d: PartDeps) {
         const required = Array.isArray(schema?.required) ? schema.required.filter((k: unknown) => typeof k === 'string' && k in properties) : [];
         const toolName = tool.name;
         want.set(name, {
-          name, title: `${connector}: ${toolName}`.slice(0, 80), group: 'Connectors', risk: 'outside', usual: ask ? 'ask' : 'allow',
+          name, title: `${connector}: ${toolName}`.slice(0, 80), group: 'Connectors', risk: 'outside', usual: ask ? 'ask' : 'allow', ...(tool.looks ? { reads: () => '' } : {}),
           description: `From the connector "${connector}". ${(tool.description ?? 'No description was given.').slice(0, 1500)}`,
           parameters: { type: 'object', properties, ...(required.length ? { required } : {}) },
           // One short sentence, and under it everything that would be sent, in full, for the owner to read.
@@ -261,7 +261,7 @@ function install(d: PartDeps) {
       }
       for (const name of [...mine.keys()]) if (!want.has(name)) { core.tools.unregister(name); mine.delete(name); }
       for (const [name, def] of want) {
-        const print = JSON.stringify([def.title, def.description, def.parameters, def.usual]);
+        const print = JSON.stringify([def.title, def.description, def.parameters, def.usual, !!def.reads]);
         if (mine.get(name) === print) continue;
         try { core.tools.register(def); mine.set(name, print); } catch { /* a tool that cannot be described is not offered */ }
       }

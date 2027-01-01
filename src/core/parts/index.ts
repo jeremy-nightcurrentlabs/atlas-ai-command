@@ -18,6 +18,7 @@ import { part as helpers } from './helpers.ts';
 import { part as team } from './team.ts';
 import { part as browser } from './browser.ts';
 import { part as plan } from './plan.ts';
+import { part as gpuPrograms } from './gpu-programs.ts';
 import { part as heat } from './heat.ts';
 import { part as proof } from './proof.ts';
 import { part as preview } from './preview.ts';
@@ -54,4 +55,4 @@ import { part as ide } from './ide.ts';
 import { part as tasks } from './tasks.ts';
 import { part as onlineReview } from './online-review.ts';
 
-export const PARTS: Part[] = [fileTools, tuning, together, terminal, browser, browserControl, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, talks, heat, helpers, team, plan, preview, knowHow, solutions, checkProject, ide, adapters, blind, firstLook, proof, plans, online, split, asks, updates, home, files, routines, apps, email, selfCheck, phone, flows, tasks, onlineReview, devices, checkins, memory, lists, homeBrowser, voice, chatApps];
+export const PARTS: Part[] = [fileTools, gpuPrograms, tuning, together, terminal, browser, browserControl, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, talks, heat, helpers, team, plan, preview, knowHow, solutions, checkProject, ide, adapters, blind, firstLook, proof, plans, online, split, asks, updates, home, files, routines, apps, email, selfCheck, phone, flows, tasks, onlineReview, devices, checkins, memory, lists, homeBrowser, voice, chatApps];

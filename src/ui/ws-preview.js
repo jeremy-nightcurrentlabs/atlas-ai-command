@@ -88,5 +88,5 @@ export function makePreview({ base, path, name, alone = false }) {
     if (on) start(); else { turn++; forget(); swap(stage); point.use(null); }
   }).observe(el);
 
-  return { el, above: (banner, unsaved) => swap(top, banner, unsaved ? h('p', { class: 'ws-preview-note' }, icon('pencil', 16), h('span', { text: 'This is the saved file. Save to see your latest changes here.' })) : null) };
+  return { el, finder: point.finder, above: (banner, unsaved) => swap(top, banner, unsaved ? h('p', { class: 'ws-preview-note' }, icon('pencil', 16), h('span', { text: 'This is the saved file. Save to see your latest changes here.' })) : null) };
 }
