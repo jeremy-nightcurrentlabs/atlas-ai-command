@@ -345,7 +345,7 @@ function connect() {
     const key = JSON.stringify([live.state.safety, (live.state.brains || []).map(b => b.id)]);
     if (key !== safetyKey) { safetyKey = key; live.checkSafety(); }
   });
-  for (const ev of ['delta', 'reset', 'pace', 'finished', 'tool', 'plan', 'heard', 'reminder', 'terminal', 'codemap', 'mesh', 'chromium', 'speech', 'talker', 'preview', 'proof', 'home', 'home-live', 'home-news', 'self-check', 'checkins', 'tuning', 'tests', 'flow', 'tasks', 'second-look']) es.addEventListener(ev, e => { lastHeard = Date.now(); live.emit(ev, JSON.parse(e.data)); });
+  for (const ev of ['delta', 'reset', 'pace', 'finished', 'tool', 'plan', 'heard', 'reminder', 'terminal', 'codemap', 'mesh', 'chromium', 'speech', 'talker', 'preview', 'proof', 'home', 'home-live', 'home-news', 'self-check', 'checkins', 'tuning', 'tests', 'flow', 'tasks', 'second-look', 'pictures']) es.addEventListener(ev, e => { lastHeard = Date.now(); live.emit(ev, JSON.parse(e.data)); });
 }
 
 async function start() {

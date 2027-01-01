@@ -138,7 +138,8 @@ export type JobView = Omit<Job, 'after' | 'goal' | 'flowId' | 'under' | 'back' |
 type TextAsk = { aloud?: boolean; opens?: boolean; mayAsk?: boolean; needsTools?: boolean; userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; seed?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; here?: boolean; later?: boolean; heard?: boolean | 'earlier'; think?: false; loaded?: boolean; check?: boolean; after?: unknown; flowId?: string;
   helper?: { of: Job; role: HelperRole; mayChange?: string[]; stay?: boolean } };
 
-type ImageAsk = { userId?: string; space?: string; brainId: string; prompt: string; negative?: string; width?: number; height?: number; steps?: number; cfg?: number; seed?: number; priority?: number };
+type ImageAsk = { userId?: string; space?: string; brainId: string; prompt: string; negative?: string; width?: number; height?: number; steps?: number; cfg?: number; seed?: number; priority?: number;
+  of?: { id: string } };      // the answer that waits for this picture (parts/project-pictures.ts): it ends with it, and stays on this PC
 
 type VideoAsk = { userId?: string; space?: string; brainId: string; prompt: string; negative?: string; width?: number; height?: number; seconds?: number; steps?: number; cfg?: number; seed?: number; priority?: number };
 
@@ -367,6 +368,7 @@ export class Jobs extends EventEmitter {
     const job = this.blank('image', { ...a, brainId: brain.row.id }, brain);
     if (placed) { job.auto = true; job.route = placed.route; job.ask = placed.ask; }
     job.sized = pictureSize(); job.task = 'picture';
+    if (a.of) { job.helperOf = a.of.id; job.awayTried = true; }
     // Every number is checked: a whole number in a sensible range, or the brain's own setting.
     const int = (v: unknown, lo: number, hi: number, d: number) => (Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi ? v as number : d);
     const size = (v: unknown, d: number) => Math.round(int(v, 64, 4096, d) / 8) * 8;

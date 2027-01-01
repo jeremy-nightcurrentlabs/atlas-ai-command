@@ -248,7 +248,7 @@ function draw(list, a = shown, asleep = false) {
   const buttons = [
     btn('approval-no', 'approval-no', 'cross', 'No', () => answer(a, false)),
     // Yes is an outline, in the risk colour for a program or the internet. It is never the filled main button.
-    btn(strong ? `approval-yes outline-${risk}` : 'approval-yes', 'approval-once', 'check', a.reads ? 'Yes, for this answer' : a.tool === ACCESS ? 'Yes, turn it on' : 'Yes, once', () => answer(a, true)),
+    btn(strong ? `approval-yes outline-${risk}` : 'approval-yes', 'approval-once', 'check', a.reads ? 'Yes, for this answer' : a.yes ? a.yes : a.tool === ACCESS ? 'Yes, turn it on' : 'Yes, once', () => answer(a, true)),
     ...scopes.map(s => {
       const b = btn('approval-more', `approval-${s.id}`, '', MORE[s.id].button, () => { if (!strong || b.dataset.sure) answer(a, true, s.id); else makeSure(b, s); });
       b.setAttribute('aria-describedby', `approval-what-${s.id}`);

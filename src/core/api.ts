@@ -579,8 +579,8 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       if (url.pathname.startsWith('/api/') && typeof site === 'string' && !['same-origin', 'none'].includes(site)) throw new HttpError(403, 'Not allowed from another site');
       if (req.method !== 'GET') {
         const hasBody = Number(req.headers['content-length'] ?? 0) > 0 || !!req.headers['transfer-encoding'];
-        // One address takes a file. Its type is no more open to other sites than JSON is.
-        const file = /^\/api\/adapters\/import\/[\w-]+$/.test(url.pathname) && req.headers['content-type'] === 'application/octet-stream';
+        // Two addresses take a file. Its type is no more open to other sites than JSON is.
+        const file = /^\/api\/(?:adapters\/import|project-pictures\/own)\/[\w-]+$/.test(url.pathname) && req.headers['content-type'] === 'application/octet-stream';
         if (hasBody && !file && !/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw new HttpError(415, 'Send JSON');
       }
 

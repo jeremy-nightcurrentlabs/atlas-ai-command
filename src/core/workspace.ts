@@ -29,6 +29,8 @@ const realPath = fs.realpathSync.native;
 class WsError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
 
 const MAX_TEXT = 2 * 1024 * 1024;          // the largest file opened as text
+/** The largest picture that is put into a project. */
+const MAX_PICTURE = 20 * 1024 * 1024;
 const SKIP = new Set(['.git', 'node_modules', '.venv', 'venv', '__pycache__', 'dist', 'build', 'target', '.next', '.cache']);   // not searched; still shown
 // Files that usually hold passwords or keys. They can be opened by the owner, but are never handed to a brain.
 const PRIVATE_NAMES = ['\\.env([._-].*)?', '.*\\.env', '\\.envrc', '.*\\.(pem|key|pfx|p12|p8|kdbx|ppk|jks|keystore|tfvars|tfstate)', '.*\\.tfvars\\.json', 'id_(rsa|ed25519|ecdsa|dsa)(_sk)?',
@@ -498,8 +500,16 @@ export class Workspaces {
 
   /** Saves a text file. If the file changed on disk since it was opened, nothing is written and the screen is told. */
   write(id: string, rel: unknown, text: unknown, o: { expectChangedAt?: unknown; create?: boolean } = {}) {
+    if (typeof text !== 'string' || Buffer.byteLength(text) > MAX_TEXT) { const w = this.get(id); this.canWrite(w, this.resolve(w, rel)); throw new WsError(400, 'That is too large to save from here (over 2 MB)'); }
+    return this.put(id, rel, text, o);
+  }
+  /** Saves a picture Atlas made, or one the person chose, under the same rules as a text file. */
+  writePicture(id: string, rel: unknown, bytes: Buffer) {
+    if (typeof rel !== 'string' || !/\.png$/i.test(rel) || bytes.length > MAX_PICTURE) throw new WsError(400, 'That picture cannot be saved here');
+    return this.put(id, rel, bytes);
+  }
+  private put(id: string, rel: unknown, text: string | Buffer, o: { expectChangedAt?: unknown; create?: boolean } = {}) {
     const w = this.get(id); let full = this.resolve(w, rel); this.canWrite(w, full);
-    if (typeof text !== 'string' || Buffer.byteLength(text) > MAX_TEXT) throw new WsError(400, 'That is too large to save from here (over 2 MB)');
     const exists = fs.existsSync(full), there = present(full);       // there and not exists: a link that leads nowhere
     if (exists && fs.statSync(full).isDirectory()) throw new WsError(400, 'That is a folder');
     if (o.create && there) throw new WsError(409, 'A file with that name is already there');
