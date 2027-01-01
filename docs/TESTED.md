@@ -1,6 +1,6 @@
 # What has been tried
 
-How far each part of Atlas AI Command has been tested, as of version 0.1.0-beta.9. A stand-in is a pretend model, graphics card or service
+How far each part of Atlas AI Command has been tested, as of version 0.1.0-beta.12. A stand-in is a pretend model, graphics card or service
 that behaves like the real one, so that a test can run anywhere. It finds many mistakes, and it cannot show that the real thing works.
 
 The website has [a shorter version](https://atlasaicommand.com/tested.html).
@@ -20,6 +20,7 @@ The website has [a shorter version](https://atlasaicommand.com/tested.html).
 | Workspace with files, version history and a live preview | Working |
 | Home assistant: reminders in plain words, searches for things and cars, games | New; tested with stand-ins for the search services and the shops, not yet with real keys |
 | Home assistant: using your browser, remembering, routines, a summary of the day, photos and documents | New; tested with pretend pages and stand-in models, not yet in daily use |
+| Home assistant: about 20 questions that set it up for your day | New; tested with stand-in models, by typing. Not yet with a person and a real microphone |
 | Home assistant: smart home through Home Assistant | New; tested with stand-ins, not yet with real lights |
 | Speech to text in the Home chat and in the Workspace | The real model was downloaded and used on Linux x64, with sentences spoken by a computer in place of a microphone. Not yet with a person and a real microphone, and not yet on Windows or a Mac |
 | A live spoken conversation on Home, on Try it and in the Workspace | On Linux x64 in Chromium with the real models for listening and speaking, recorded voices in place of a microphone, and a scripted program in place of the chat model: asking, talking over the answer, adding to work that is going on, a quiet and a silent microphone, and web addresses that were said and spelled. All 54 voices were heard by the speech to text and understood. An earlier form, on Home only, was used by a person with a real microphone on Windows. Not yet on a Mac |
@@ -37,7 +38,7 @@ The website has [a shorter version](https://atlasaicommand.com/tested.html).
 | GitHub: repositories, issues, pull requests | Built; tested against a stand-in, not yet with a real account |
 | Files a model writes, as downloads for invited people | Working; not yet tried from a second device |
 | Helpers in a workspace (builder, looker, checker), and the check of changed code | Working; tried with a real model on one PC, and with stand-ins between two copies of Atlas |
-| Pictures for a project in the Workspace, made while a coding model works | New; tested with stand-in models only. Not yet with two real models that take turns on one graphics card |
+| Pictures for a project in the Workspace, made while a coding model works | New; on a Windows 11 PC with an RTX 4080, a real coding model built a website of five pages with seven real pictures in 43 minutes, and the two models took turns on the card. Stopping the pictures halfway was tried there too. Not yet on other cards |
 | A second opinion on coding work, and a primary and a backup model for coding | New; tested with stand-in models only. Not yet with two real models that take turns on one graphics card |
 | The coding agent: a list of what was asked for, project notes (AGENTS.md), adding something while it works, undo for a whole answer | New; an earlier version was tried with a real model, the newest repairs only with stand-ins |
 | The mesh: live queues, automatic choice of model and PC, rankings, node map | Built; tested with stand-in models on one PC, on Windows and Linux; not yet tried between real PCs or with real models |
