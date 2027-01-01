@@ -1,6 +1,7 @@
 // The primary and the backup model for coding: the primary works, the backup of this PC looks at it and repairs what it finds, and who decides what.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -102,7 +103,10 @@ test('what the owner chose: two models, none on the internet, each project its o
 test('two models that do not fit together take turns on the card', async () => {
   const b = await bench();
   try {
-    const file = path.join(tmpDir('backup-file'), 'large.gguf'); fs.writeFileSync(file, ''); fs.truncateSync(file, 900 * 1024 ** 3);       // it takes no room on the disk
+    const file = path.join(tmpDir('backup-file'), 'large.gguf'); fs.writeFileSync(file, '');
+    // It takes no room on the disk. Windows has to be told so first, or it sets all of it aside.
+    if (process.platform === 'win32') execFileSync('fsutil', ['sparse', 'setflag', file]);
+    fs.truncateSync(file, 900 * 1024 ** 3);
     const big = b.core.brains.add({ name: 'Large', kind: 'builtin-text', config: { ...textCfg(6000, ['--delay', '5', '--words', '10']), ctx: 32_768, modelPath: file } }).row.id;
     await b.ok('PUT', 'coding-models', { primary: b.main, backup: big }); const page = await b.ok('GET', 'coding-models'), of = (id: string) => page.choices.find((c: any) => c.id === id); assert.match(pairWords(of(b.main), of(big), page.roomMb), /unloads one/); assert.equal(of(big).fit, 'no'); assert.match(of(big).fitWords, /^Too big for this computer/, 'a model that cannot run here is called that before it is chosen');
     const r = await b.end((await b.work()).id); assert.equal(r.state, 'done', r.note); assert.equal(r.opinion.verdict, 'unclear');
