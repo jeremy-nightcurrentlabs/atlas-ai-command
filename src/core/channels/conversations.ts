@@ -2,8 +2,9 @@
 // may they be answered, is it a command or a question, and every question goes into the same
 // queue the screens use.
 //
-// Nothing that is said is kept: the short conversation memory lives in this process only, is
-// never written to disk or to the log, and is forgotten after half an hour of silence.
+// Nothing that is said is kept here: the short conversation memory lives in this process only, is
+// never written to disk or to the log, and is forgotten after half an hour of silence. The owner's own
+// conversation on the Home screen is kept by that screen (parts/home.ts), which brings it back with resume().
 import fs from 'node:fs';
 import type { Core } from '../core.ts';
 import type { Job } from '../jobs.ts';
@@ -13,6 +14,7 @@ import type { Incoming, Mention, Reply } from './types.ts';
 import { canSee } from '../shown.ts';
 import { MOST_GIVEN, type Given } from '../home/papers.ts';
 import { log } from '../log.ts';
+import type { Outside } from '../talks.ts';
 import { APP_VERSION } from '../app.ts';
 import { voiceWords, type Rooms } from './rooms.ts';
 import { CHAT_TOPIC, CHAT_TOPICS, helpAsk, isMenuAsk, menu, nearest, onlyWorking, unnamed } from './help.ts';
@@ -269,6 +271,13 @@ export class Conversations {
       if (kept && !this.kept.has(key)) this.kept.set(key, kept);
     };
   }
+  /** The owner goes on with a conversation of their own screen that was kept, when it is not known here any more. outside: how words of strangers came into it. */
+  resume(space: string, exchanges: { q: string; a: string }[], outside: Outside) {
+    const key = this.talkKey(space, 'owner'); if (!exchanges.length || this.talk(key)) return;
+    this.talks.set(key, { exchanges: exchanges.slice(-MAX_EXCHANGES).map(x => ({ q: x.q, a: x.a, ...(outside ? { heard: true } : {}) })), lastAt: this.o.now(), ...(outside === 'given' ? { theirs: true } : {}) });
+  }
+  /** Did words of strangers come into this conversation of the owner? */
+  outside(space: string): Outside { const t = this.talk(this.talkKey(space, 'owner')); return t?.theirs ? 'given' : t?.exchanges.some(x => x.heard) ? 'read' : ''; }
   /** What the person really heard of a spoken answer is what the conversation goes on from. */
   shorten(space: string, turn: string, k: { text: string; all: boolean }) {
     const x = this.talk(this.talkKey(space, 'owner'))?.exchanges.find(e => e.turn === turn); if (!x || k.all) return;

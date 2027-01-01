@@ -7,11 +7,12 @@ import { icon, mark } from './icons.js';
 import { follow, keepNodes } from './follow.js';
 import { codeBar, copyText, downloadText, saveCopy } from './answer-tools.js';
 import { renderMarkdown } from './ws-markdown.js';
-import { enlarges, pictureActions } from './picture-keep.js';
+import { enlarges, pictureActions, pictureImg } from './picture-keep.js';
 import { drawn } from './ask-pictures.js';
 import { place, sync as showQuestion, toolLine, toolNow } from './approvals.js';
 import { readButton, talkBox } from './home-voice.js';
 import { liveTalk } from './home-live.js';
+import { earlierButton, openTalks, whenGone } from './talks.js';
 import { openReminder, plainText, plainWhen } from './reminders.js';
 
 let live = null;
@@ -49,6 +50,7 @@ function wire(l) {
     notice(mine ? n.title : `${n.title}, for ${view?.people.find(p => p.id === n.userId)?.name || who(n.userId)}`, [...n.lines, n.more ? `And ${n.more} more. They are on the Home screen, under Searches.` : 'See it on the Home screen, under Searches.'], { ico: icon('search', 20), key: 'find-' + n.id });
   });
   live.on('reminder', later);
+  whenGone(live, later);
   live.on('connection', on => { if (on) later(); });      // what was said in the meantime
   live.on('look', draw);
 }
@@ -117,8 +119,9 @@ export const assistant = {
     a.input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); a.form.requestSubmit(); } });
     a.send = h('button', { type: 'submit', class: 'btn primary round', 'data-key': 'home-send', title: 'Send' }, h('span', { class: 'sr-only', text: 'Send' }), icon('send', 18));
     a.clear = h('button', { type: 'button', class: 'btn small', 'data-key': 'home-clear', hidden: true }, icon('plus', 16), h('span', { text: 'New conversation' }));
-    a.clear.addEventListener('click', () => act(a.clear, async () => { await api('/api/home/clear', { method: 'POST', body: {} }); if (view) { view.talk = []; view.typing = false; } draw(); load(); a.input.focus({ preventScroll: true });
-      toast('A new conversation.', { undo: async () => { try { await api('/api/home/clear/undo', { method: 'POST', body: {} }); await load(); a.follow.jump(); } catch (e) { toast(e.message, true); } } }); }));
+    a.clear.addEventListener('click', () => act(a.clear, async () => { const kept = view?.conversation; await api('/api/home/clear', { method: 'POST', body: {} }); if (view) { view.conversation = ''; view.talk = []; view.typing = false; } draw(); load(); a.input.focus({ preventScroll: true });
+      toast(kept ? 'A new conversation. The last one is under "Earlier conversations".' : 'A new conversation.', { undo: async () => { try { await api('/api/home/clear/undo', { method: 'POST', body: {} }); await load(); a.follow.jump(); } catch (e) { toast(e.message, true); } } }); }));
+    a.earlier = earlierButton('home-earlier', () => openTalks({ place: 'home', current: () => view?.conversation || '', open: async id => { await api('/api/home/go-on', { method: 'POST', body: { id } }); await load(); a.follow.jump(); } }));
     a.chips = h('div', { class: 'home-chips try-examples', id: 'home-chips', role: 'group' });
     a.more = h('button', { type: 'button', class: 'pick-pill', 'data-key': 'home-examples', 'aria-controls': 'home-chips', onclick: () => { a.wide = !a.wide; drawChips(); a.follow.wrote(); } }, icon('wand', 16), h('span', { text: 'Examples' }));
     a.now = h('div', { class: 'home-now' });
@@ -143,7 +146,7 @@ export const assistant = {
     a.watch = h('section', { id: 'home-watch' });
     a.phone = h('section', { id: 'home-phone' });
     el.append(
-      h('div', { class: 'page-head' }, h('h1', { text: 'Home assistant' }), a.clear),
+      h('div', { class: 'page-head' }, h('h1', { text: 'Home assistant' }), a.earlier, a.clear),
       h('div', { class: 'home-ask' },
         h('div', { class: 'home-talk' }, a.log, h('div', { class: 'home-foot' }, a.trouble, a.now, a.live.panel, a.voice.bar, a.form)),
         h('div', { class: 'home-side' }, a.soon, a.watch, a.phone)));
@@ -163,6 +166,7 @@ async function send(text, btn = a.send) {
   try {
     if (files.length) { await api('/api/home-files/say', { method: 'POST', body: { text, files: files.map(f => f.id) } }); held = held.filter(f => !files.includes(f)); drawFiles(); }
     else await say(text, btn === a.send && a.voice.heard());
+    if (!view?.conversation) later();
     if (a.input.value.trim() === text) { a.input.value = ''; a.voice.sent(); }
   }
   // The box says already why a picture cannot be looked at. It is asked again each time, because a model that can see may have been added.
@@ -229,7 +233,8 @@ function bubble(t) {
     el = h('div', { class: `msg ${t.from === 'you' ? 'user' : 'brain'}` },
       h('div', { class: 'who' }, t.from === 'you' ? 'You' : 'Atlas', h('span', { class: 'home-at', text: new Date(t.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) }), t.from === 'atlas' && t.text ? [readButton(t), copyButton(t)] : null),
       t.given ? h('div', { class: 'home-given' }, t.given.map(givenOf)) : null,
-      t.picture ? [enlarges(h('img', { class: 'home-pic', src: t.picture, alt: t.text || 'A picture Atlas made' })), t.made ? pictureActions(t.made) : null] : null,
+      t.names ? h('div', { class: 'home-given' }, t.names.map(name => h('span', { class: 'home-file', title: 'Only the name of this file was kept.' }, icon('file', 18), h('span', { class: 'home-file-name', translate: 'no', text: name })))) : null,
+      t.picture ? [t.made && !t.picture.startsWith('data:') ? pictureImg(t.made, 'home-pic', t.text || 'A picture Atlas made') : enlarges(h('img', { class: 'home-pic', src: t.picture, alt: t.text || 'A picture Atlas made' })), t.made ? pictureActions(t.made) : null] : null,
       t.file ? h('div', { class: 'text' }, h('button', { type: 'button', class: 'btn small', 'data-key': 'home-file-' + t.id, onclick: () => downloadText(t.file.name, t.file.text) }, icon('download', 16), h('span', { text: t.file.name }))) : null,
       t.text ? t.from === 'you' ? h('div', { class: 'text', text: t.text }) : h('div', { class: 'text rich' }, laidOut(t)) : null);
     bubbles.set(t.id, el);

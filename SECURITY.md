@@ -17,11 +17,23 @@ you choose to share with. This is what it does and does not defend against today
 | A web page open in your browser | Yes | Every request needs a sign-in; requests that come from any other site or port are refused; the page cannot read anything. |
 | A model server you added that misbehaves | Mostly | Its replies are shown as plain text, never run. It cannot redirect your request elsewhere. |
 | A download that was tampered with | Yes, at install | Each engine download must match a fingerprint written in the source code, or it is refused. |
-| Your questions and answers being kept | Yes | Atlas records counts (who, when, how much), never the words. A request is saved only until it has been answered, then wiped. A plan that waits for your yes in the Workspace is saved only until that work has ended. Work in the Workspace that was cut off when Atlas closed is saved until you resume, restore or leave it, with no time limit. The Proof screen is the exception: it keeps what you asked for, the plan, the exam, the best few results with their pictures, and the card in `proofs` in the data folder, for your account only and not encrypted, until you delete that proof. `proof-key.pem` beside it signs the cards: whoever can read that file can sign cards as this Atlas. The second exception is what Atlas learned, described under Models from the internet, and your folders. |
+| Your questions and answers being kept | Your choice | Your own conversations in Try it, Home and the Workspace are kept until you delete them, in `spaces/conversations` in the data folder, for your account only and not encrypted. Settings, Clean up turns this off and deletes one or all of them. What is kept is described under "Your conversations". What people you invited ask, and what is said in chat apps, is not kept this way. The records of activity hold counts (who, when, how much), never the words. A request is saved only until it has been answered, then wiped. A plan that waits for your yes in the Workspace is saved only until that work has ended. Work in the Workspace that was cut off when Atlas closed is saved until you resume, restore or leave it, with no time limit. The Proof screen keeps its work too: what you asked for, the plan, the exam, the best few results with their pictures, and the card in `proofs` in the data folder, for your account only and not encrypted, until you delete that proof. `proof-key.pem` beside it signs the cards: whoever can read that file can sign cards as this Atlas. Kept as well is what Atlas learned, described under Models from the internet, and your folders. |
 | Work leaving your computer without you knowing | Yes | "Where may Atlas send your work?" starts at "This PC only" and is checked every time a brain is used. |
 | Another person using your Windows account at the keyboard | Partly | An optional PIN stops casual or accidental changes. It is not a strong lock. |
 | Another program running as you | **No** | Anything running under your own account can read Atlas's files. This is true of almost every desktop program. |
 | Another account on the same computer | Depends where Atlas is installed | Atlas's data folder is locked to your account. The program folder must also be one that other accounts cannot write to; the Safety screen checks this and tells you. |
+
+## Your conversations
+
+- Atlas keeps the words of your own conversations in Try it, Home and Ask Atlas, the names of files you attached, and which files an answer changed. It is on until you turn it
+  off in Settings, under Clean up.
+- Never kept: what stands in a file you attached or had open, pictures you attached, and what Atlas recognizes as a key, a password, a card or account number, an email
+  address or a phone number. Those are blacked out. Atlas goes by the shape, so a name, a street or an odd password is not recognized.
+- An answer may repeat what stood in a file, a web page or an email, and then those words are kept with the answer.
+- When words of strangers were read in a conversation on the Home screen, that is kept with it, so Atlas asks as often after a restart as before.
+- Atlas keeps up to 2,000 conversations, or 500 MB. Only beyond that the oldest are deleted.
+- A deleted conversation can be brought back for ten minutes, from memory only. With a PIN set, renaming, deleting and the choice itself ask for it.
+- Whoever can read your files can read them, as with almost every desktop program.
 
 ## New versions of Atlas
 
@@ -91,7 +103,7 @@ you choose to share with. This is what it does and does not defend against today
   handed over marked as other people's words, and a forged sender or a link that lies about where it goes is named. A brain can still be
   fooled. So for the rest of an answer in which it read email, everything that goes out or runs is asked about, also what you allowed otherwise,
   except where you lifted the safeguard for asking or trusted that exact command.
-- Reading leaves no trace in the mailbox. Emails are not stored by Atlas; drafts are, until they are sent or deleted.
+- Reading leaves no trace in the mailbox. Atlas stores no emails; drafts are kept until they are sent or deleted. What an answer says about an email is kept with your conversation.
 - Only you have these tools, and only on this PC's own screens: not people you invited, chat rooms, or models on other PCs under the stricter rules.
   **A brain that runs on the internet sees every email it reads.**
 - Files that usually hold passwords (such as `.env` and key files) are never handed to a brain.
@@ -150,8 +162,8 @@ you choose to share with. This is what it does and does not defend against today
 - Atlas stops at a number of searches a month that you can change (900 and 450 to begin with), so a search that repeats cannot run up a bill unnoticed.
   Other people can start 20 a day each.
 - A model may start a search only as a tool, and that asks you first until you decide otherwise. What it found is given to it as text, not as instructions.
-- Searches Atlas keeps looking for, what it found for them and the points of games are kept on this PC. The conversation on the Home screen is kept only while
-  Atlas runs.
+- Searches Atlas keeps looking for, what it found for them and the points of games are kept on this PC. The conversation on the Home screen is kept
+  as described under "Your conversations".
 - The links to eBay, Facebook and Google send nothing until you press them. They open in your own browser.
 
 - With keys for eBay (an App ID and a Cert ID), the words, the price limits and the ZIP code also go to api.ebay.com. The pass eBay gives in return is kept in memory only. What sellers write never reaches a model.
@@ -666,7 +678,8 @@ Limits to know about:
 ## Design rules contributors must keep
 
 1. Nothing listens anywhere but 127.0.0.1 unless the owner has chosen otherwise: the door for people, a PC they linked, or ten minutes after pressing "Link another PC".
-2. No message content in logs, the database (beyond the saved place of unfinished work), or usage records. Proof keeps its
+2. No message content in logs, the database (beyond the saved place of unfinished work), or usage records. The owner's own conversations stand only in
+   `spaces/conversations`, and only while the owner wants them kept. Proof keeps its
    content only in its own folder, `proofs`, and removes all of it with the proof.
    `logs/ai.log` follows this too: it says how each request to a model went (sizes, times, why it stopped, which tools were
    used and why one did not work), never what was asked, answered or read, and no file names. Deleting the records of activity empties it.

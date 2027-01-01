@@ -29,6 +29,7 @@ import { tooSoon, EARLY_WORDS } from './stop-guard.js';
 import { openList, isOpen as listOpen } from './ws-palette.js';
 import { makeTests } from './ws-tests.js';
 import { makeReview } from './ws-review.js';
+import { lostLine, talksDesk } from './ws-talks.js';
 import { talkBox } from './home-voice.js';
 import { liveTalk } from './home-live.js';
 import { isNod } from './home-live-turns.js';
@@ -300,7 +301,8 @@ async function openWorkspace(id, force) {
   els.pace?.clear(); if (st.ask.jobId && st.ask.jobId !== 'starting') els.pace?.follow(st.ask.jobId);
   if (!id) return;
   if (isShut(ws())) { renderSide(); return; }
-  loadMap(); loadAsk(id);
+  loadMap(); await kept.load(id); if (id !== st.id) return;
+  loadAsk(id);
   await Promise.all([loadFolder(''), loadGit(), other ? openAgain(id) : null]);
   renderSide();
 }
@@ -1806,7 +1808,7 @@ function usePrimary(id, first) {
 
 const FRESH = 'atlas.ws.fresh';      // when the conversation of a workspace was last begun anew: what was done before that is not brought back
 const freshAt = () => { try { return JSON.parse(window.atlasKeep.get(FRESH) || '{}') || {}; } catch { return {}; } };
-let flows = null, team = null, tasks = null, second = null, askFor = '';
+let flows = null, team = null, tasks = null, second = null, kept = null, askFor = '';
 
 function startAsk() {
   const redraw = id => { if (id !== st.id || !els.askForm) return; renderAskHead(); renderAskLog(); renderAskForm(); };
@@ -1817,6 +1819,7 @@ function startAsk() {
     reload: () => loaded ? loadList() : null, reveal: () => { if (cols.askShut) setCols({ askShut: false }); },
     write: canWrite, model: () => st.ask.brainId, review: openReview, changed: () => { lookAtDisk(0); loadGit().then(() => renderSide()); }, unsaved: paths => st.tabs.filter(t => t.dirty && paths.includes(t.path)).map(t => t.title) });
   els.body.before(tasks.notice);
+  kept = talksDesk({ live, redraw, here: () => st.id, talk: id => id === st.id ? st.ask : talks.get(id), places: () => [st.id, ...talks.keys()].filter(Boolean), waitFor, answered: onAnswer, follow: id => { els.pace?.start(); els.pace?.follow(id); }, jump: () => askFollow?.jump() });
   second = secondDesk({ live, redraw, here: () => st.id, talk: id => id === st.id ? st.ask : talks.get(id), waitFor, answered: onAnswer, follow: id => { els.pace?.start(); els.pace?.follow(id); }, write: canWrite, model: () => st.ask.brainId, primary: usePrimary, open: openFile, jump: () => askFollow.jump() });
 }
 
@@ -2281,6 +2284,7 @@ function proposalOf(turn) {
 }
 
 function renderAskLog() {
+  kept?.save();
   if (!els.askLog) return;
   if (!st.ask.turns.length) {
     const steps = flows.ready();
@@ -2289,7 +2293,7 @@ function renderAskLog() {
       steps ? waysList(canWrite(), pickWay) : null,
       h('p', { text: steps ? canWrite() ? 'Or type a question below.' : 'This folder is look only. To let Atlas build here, press Change at the top.'
         : canWrite() ? 'Ask what something does, what is wrong with it, or say what you want made. For example: Make a web page called index.html that shows our opening hours.' : 'Open a file and ask what it does or what is wrong with it. This folder is look only, so nothing in it is changed.' }),
-      team.online(st.id) === false ? noOnline() : null, tasks.link()));
+      team.online(st.id) === false ? noOnline() : null, kept.link(st.id), tasks.link()));
     return;
   }
   // Each turn's element is made once and then only brought up to date, so selected text stays selected
@@ -2298,7 +2302,7 @@ function renderAskLog() {
   keepNodes(els.askLog, st.ask.turns.flatMap(t => {
     t.meEl ||= h('div', { class: 'ws-turn me' }, h('div', { class: 'who', text: 'You' }), h('div', { class: 'text', text: t.question }),
       t.kind ? h('div', { class: 'ws-turn-file' }, icon(wayOf(t.kind)?.ico || 'try', 13), h('span', { text: wayOf(t.kind)?.name || '' })) : null,
-      t.withFile ? h('div', { class: 'ws-turn-file' }, icon('file', 13), h('span', { text: `with ${t.withFile}` })) : null, seenLines(t.seen), thumbs(t.shots));
+      t.withFile ? h('div', { class: 'ws-turn-file' }, icon('file', 13), h('span', { text: `with ${t.withFile}` })) : null, seenLines(t.seen), thumbs(t.shots), lostLine(t));
     if (!t.el) { t.whoEl = h('div', { class: 'who' }); t.bodyEl = h('div', { class: 'ws-turn-body' }); t.extraEl = h('div', { class: 'ws-turn-extra' }); t.askEl = h('div', { class: 'approval-slot' }); second.draw(t); t.flowEl = t.kind ? h('div', { class: 'ws-turn-flow' }) : null; t.el = h('div', { class: 'ws-turn' }, t.whoEl, t.flowEl, t.bodyEl, t.extraEl, t.secondEl, t.askEl); }
     const whoKey = t.brain + '|' + (t.ranOn || '');
     if (t.whoKey !== whoKey) { t.whoKey = whoKey; swap(t.whoEl, h('span', { text: plainBrain(t.brain, t.ranOn) }), t.ranOn ? h('span', { class: 'ran-on' }, icon('server', 13), h('span', { text: `Ran on ${t.ranOn}` })) : null); }
@@ -2339,7 +2343,7 @@ function renderAskLog() {
         t.done ? notesLines(t.notes, !!rep) : null,
         t.note ? h('p', { class: 'hint', text: t.note }) : null,
         t.done ? routeLine(t.route) : null,
-        t.done && !t.error && t.text ? h('div', { class: 'answer-foot' }, copyAnswer(t.text), t.jobId ? voteButtons(t.jobId, t.vote, v => { t.vote = v; }) : null) : null,
+        t.done && !t.error && t.text ? h('div', { class: 'answer-foot' }, copyAnswer(t.text), t.jobId && !t.old ? voteButtons(t.jobId, t.vote, v => { t.vote = v; }) : null) : null,
         prop !== null ? h('div', { class: 'ws-prop' },
           h('p', { class: 'ws-prop-line', text: `This answer has a new version of ${nameOf(t.filePath)}. Look at the change before you use it.` }),
           h('div', { class: 'row wrap' },

@@ -4,6 +4,7 @@
 // the choices themselves (settings.js); what is refused to other people stands under People. The first says how things stand and leads to the others. They share one picture of the core, read here.
 // A title and a state are always in sight; the explanation is one press away ("Show more").
 import { h, s, swap, api, act, toast, notice, confirmBox, modal, pinField, keepTicket, forgetTicket, isUnlocked, lockNow, when, plural, cap } from './util.js';
+import { deleteAll, setKeep } from './talks.js';
 import { icon } from './icons.js';
 import { remember, loadGuards, guardGroups, fixedPanel, inLine } from './guards.js';
 import { loadContent, contentPanels } from './content.js';
@@ -25,7 +26,7 @@ export const WIDER = {
 const WHERE = { pc: 'on this PC', home: 'on your home network', internet: 'on the internet', unknown: 'somewhere Atlas could not work out' };
 const SIGN = { good: ['check', 'go', 'Good'], attention: ['warn', 'pause', 'Needs attention'], info: ['info', 'info', 'For your information'] };
 
-const ALL = ['glance', 'checks', 'reach', 'pin', 'start', 'modelDownloads', 'gitRemote', 'connectors', 'updates', 'guards', 'fixed', 'content', 'stricter', 'keep', 'tidy', 'changes'];
+const ALL = ['glance', 'checks', 'reach', 'pin', 'start', 'modelDownloads', 'gitRemote', 'connectors', 'updates', 'guards', 'fixed', 'content', 'stricter', 'keep', 'talks', 'tidy', 'changes'];
 const head = (title, lead) => h('div', { class: 'page-head' }, h('h1', { text: title }), h('p', { class: 'lead', text: lead }));
 const panel = (key, cls = 'panel') => (els[key] = h('div', { class: cls, id: 'safety-' + key }));
 
@@ -62,7 +63,7 @@ export const others = tab('Other people', 'What this PC refuses to make for them
   h('p', { class: 'safety-intro', text: 'This is for requests from other people, other PCs and chat rooms. Who asks is told that this PC does not permit it. Your PC decides, so they cannot switch it off.' }),
   h('div', { class: 'safety-two' }, panel('content'), panel('stricter'))], loadGuardList);
 export const cleanup = tab('Clean up', 'What Atlas keeps on this PC, and how to delete it.', () => [
-  h('div', { class: 'panel choice-rows' }, panel('keep', ''), panel('tidy', '')), panel('changes', 'panel safety-next detail-only')]);
+  h('div', { class: 'panel choice-rows' }, panel('talks', ''), panel('keep', ''), panel('tidy', '')), panel('changes', 'panel safety-next detail-only')]);
 
 // ---------------- safeguards that can be lifted ----------------
 
@@ -147,7 +148,7 @@ function render() {
   swap(els.verdict, h('div', { class: `panel verdict ${w.state === 'good' ? 'go' : 'pause'}`, role: 'status' },
     seal(w.state),
     h('div', { class: 'grow' }, h('h2', { class: 'verdict-line', text: w.line }), h('p', { class: 'verdict-sub', text: w.sub }))));
-  renderGlance(); renderChecks(); renderGuards(); renderContent(); renderReach(); renderPin(); renderStart(); renderKeep(); renderNet(); renderTidy(); renderChanges();
+  renderGlance(); renderChecks(); renderGuards(); renderContent(); renderReach(); renderPin(); renderStart(); renderKeep(); renderTalks(); renderNet(); renderTidy(); renderChanges();
 }
 
 // ---------------- at a glance: how each thing stands, and the way to change it ----------------
@@ -385,6 +386,14 @@ function renderKeep() {
     choiceSwitch('q-keep', (view.settings.keepChoices || [1, 7, 30]).map(d => [now === d, d === 1 ? '1 day' : `${d} days`, 'keep-' + d, btn => pick(d, btn)]))));
 }
 
+function renderTalks() {
+  const { on, count } = view.talks;
+  swap(els.talks, choiceRow('q-talks', 'Should Atlas keep your conversations?', `Those of Try it, Home and the Workspace, on this PC only. What you attach is not kept, and keys, passwords and the like are blacked out.${count ? ` ${plural(count, 'conversation')} now. Beyond 2,000 the oldest go first.` : ''}`,
+    choiceSwitch('q-talks', [
+      [on, 'Yes, keep them', 'talks-yes', btn => setKeep(true, btn, load)],
+      [!on, 'No', 'talks-no', btn => setKeep(false, btn, load)]])));
+}
+
 // ---------------- going to the internet: model downloads, and sending projects to GitHub ----------------
 
 export const NET = [
@@ -428,15 +437,19 @@ function renderNet() {
 // ---------------- tidy up, recent changes ----------------
 
 function renderTidy() {
+  // ask: the question and its answer, or what asks by itself, with the words of the button after it.
   const row = (key, label, explain, ask, run) => {
-    const btn = h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': key, 'aria-describedby': 'q-' + key, 'aria-haspopup': 'dialog' }, h('span', { text: ask[2] }));
-    btn.addEventListener('click', async () => { if (await confirmBox(...ask)) act(btn, run); });
+    const own = typeof ask === 'function';
+    const btn = h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': key, 'aria-describedby': 'q-' + key, 'aria-haspopup': 'dialog' }, h('span', { text: own ? run : ask[2] }));
+    btn.addEventListener('click', async () => { if (own) act(btn, ask); else if (await confirmBox(...ask)) act(btn, run); });
     return choiceRow('q-' + key, label, explain, btn);
   };
   swap(els.tidy,
     row('tidy-pictures', 'Delete all saved pictures and videos', view.pictures ? `${plural(view.pictures, 'picture or video', 'pictures and videos')} saved on this PC now.` : 'No pictures or videos are saved now.',
       ['Delete all saved pictures and videos?', `${plural(view.pictures, 'picture or video', 'pictures and videos')} will be deleted from this PC. This cannot be undone.`, 'Delete them'],
       async () => { const out = await api('/api/safety/delete-pictures', { method: 'POST' }); toast(`Deleted ${plural(out.deleted, 'picture or video', 'pictures and videos')}.`); await load(); }),
+    row('tidy-talks', 'Delete all conversations', view.talks.count ? `${plural(view.talks.count, 'conversation')} from Try it, Home and the Workspace on this PC now.` : 'No conversations are kept now.',
+      () => deleteAll(view.talks.count, load), 'Delete them'),
     row('tidy-records', 'Delete activity records', view.records ? `${plural(view.records, 'record')} of what was done and when, shown on the Activity screen.` : 'There are no activity records now.',
       ['Delete activity records?', `${plural(view.records, 'record')} will be deleted. Activity and Usage will start again from empty. This cannot be undone.`, 'Delete the records'],
       async () => { const out = await api('/api/safety/delete-records', { method: 'POST' }); toast(`Deleted ${plural(out.deleted, 'record')}.`); await load(); }),

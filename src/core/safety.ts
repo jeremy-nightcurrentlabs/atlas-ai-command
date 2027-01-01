@@ -69,7 +69,7 @@ export type Check = { id: string; state: 'good' | 'attention' | 'info'; title: s
 
 /** What a setting is called on the screens. Settings that only record where Atlas is (not a choice of the owner's) are left out of the list of changes. */
 const SETTING_WORDS: Record<string, string> = {
-  'safety.reach': 'Where work may be sent was changed', 'safety.modelDownloads': 'Model downloads were turned on or off', 'safety.updates': 'Looking for new versions of Atlas once a day was turned on or off', 'safety.keepPicturesDays': 'How long pictures are kept was changed',
+  'talks.keep': 'Keeping your conversations was turned on or off', 'safety.reach': 'Where work may be sent was changed', 'safety.modelDownloads': 'Model downloads were turned on or off', 'safety.updates': 'Looking for new versions of Atlas once a day was turned on or off', 'safety.keepPicturesDays': 'How long pictures are kept was changed',
   'safety.gitRemote': 'Sending and fetching project versions was turned on or off', 'safety.connectors': 'Connectors were turned on or off', 'others.allowed': 'Requests from other people were turned on or off',
   'models.runMode': 'How models run (graphics card only, or shared with the processor) was changed', 'governor.marginMb': 'The spare room kept on the graphics card was changed', 'governor.idleUnloadMs': 'How soon idle models are unloaded was changed',
   'models.together': 'Which models stay loaded was changed',
@@ -105,6 +105,8 @@ export class Safety {
   chat: (() => string) | null = null;
   /** Set by parts/chat-apps.ts: the other chat apps that are switched on. */
   chatApps: (() => string[]) | null = null;
+  /** Does Atlas keep the owner's conversations, and how many are there (parts/talks.ts)? */
+  talks: (() => { on: boolean; count: number }) | null = null;
   /** Set by the email part: the mailboxes in Atlas, and what it may send. */
   mail: (() => { mailboxes: string[]; sends: boolean; trusted: number }) | null = null;
   /** Set by the core: what else is forgotten when the owner deletes the records. */
@@ -418,6 +420,7 @@ export class Safety {
       try { const w = await reachOfUrl(b.row.config.url, this.d.lookup); brains.push({ id: b.row.id, name: b.row.name, where: w, allowed: WIDTH[w] <= WIDTH[allowed] }); }
       catch { brains.push({ id: b.row.id, name: b.row.name, where: 'unknown', allowed: false }); }
     }
+    const talks = this.talks?.() ?? { on: false, count: 0 };
     const away = brains.filter(b => b.where !== 'pc');
     const blocked = brains.filter(b => !b.allowed);
     const listening = this.d.listening();
@@ -448,8 +451,8 @@ export class Safety {
         detail: priv === 'yes' ? 'Only your Windows account, and this PC\'s administrators, can open the data folder.' : priv === 'no' ? 'The data folder can be opened by other accounts on this PC. Quit Atlas and start it again; if this stays, ask for help.' : 'This could not be checked just now.' } as Check]),
       { id: 'program', state: prog === 'yes' ? 'good' : prog === 'no' ? 'attention' : 'info', title: prog === 'no' ? 'Other accounts on this PC can change the Atlas program' : 'The Atlas program can only be changed by you',
         detail: prog === 'yes' ? 'Other accounts on this PC cannot alter the program files.' : prog === 'no' ? 'The folder Atlas runs from can be written to by other accounts on this PC. Someone using another account could alter Atlas. Keep Atlas in a folder inside your own user folder, or ask for help.' : 'This could not be checked just now.' },
-      { id: 'content', state: 'good', title: 'What you ask and what Atlas answers is not kept, except in Proof',
-        detail: 'Atlas keeps counts (who, when, how much), never the words. A question is saved only until it has been answered, then wiped. The Proof screen is different: it keeps what you asked for, the plan, the checks and the best results in a folder of Atlas on this PC, until you delete that proof. Reminders keep their words too, and finished pictures and videos are files.' + (waiting ? ` Right now ${waiting} unanswered request${waiting === 1 ? ' is' : 's are'} saved, waiting to be answered.` : ' Right now none are saved.') },
+      { id: 'content', state: 'good', title: talks.on ? 'Your conversations stay on this PC' : talks.count ? 'New conversations are not kept' : 'Your conversations are not kept',
+        detail: `${talks.on ? 'Your conversations in Try it, Home and the Workspace are kept on this PC, until you delete them. Files you attach are not kept with them.' : 'You turned off keeping conversations.'}${talks.count ? ` ${talks.count} ${talks.count === 1 ? 'is' : 'are'} on this PC now. You can delete ${talks.count === 1 ? 'it' : 'them'} in Settings, under Clean up.` : ''} What people you invited ask is not kept. Activity holds counts and times, never the words. The Proof screen keeps its own work until you delete that proof. Reminders keep their words too, and finished pictures and videos are files.` + (waiting ? ` Right now ${waiting} unanswered request${waiting === 1 ? ' is' : 's are'} saved, waiting to be answered.` : '') },
       { id: 'reach', state: blocked.length ? 'attention' : 'good', title: blocked.length ? (blocked.length === 1 ? 'One brain is outside what you allow' : `${blocked.length} brains are outside what you allow`) : allowed === 'pc' ? 'Your work stays on this PC' : `Work may be sent to ${REACH_WORDS[allowed]}`,
         detail: blocked.length ? `${blocked.map(b => '"' + b.name + '"').join(', ')} ${blocked.length === 1 ? 'is' : 'are'} outside what you allow, so Atlas will not use ${blocked.length === 1 ? 'it' : 'them'}.`
           : away.length ? `${away.map(b => '"' + b.name + '"').join(', ')} ${away.length === 1 ? 'is' : 'are'} not on this PC. What you ask ${away.length === 1 ? 'that brain' : 'those brains'} is sent there.`
@@ -468,6 +471,7 @@ export class Safety {
     return {
       overall: checks.some(c => c.state === 'attention') ? 'attention' : 'good',
       checks,
+      talks,
       settings: { reach: allowed, keepPicturesDays: this.keepDays(), keepChoices: KEEP_DAYS, modelDownloads: this.modelDownloads(), gitRemote: this.gitRemote(), connectors: this.connectors(), updates: this.updates(), pinSet: this.pinSet(), locked: this.locked(ticket), unlockedUntil: (ticket && this.tickets.get(ticket)) || 0 },
       brains,
       engineCheck: eng,
