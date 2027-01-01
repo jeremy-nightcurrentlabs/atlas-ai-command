@@ -127,6 +127,9 @@ test('changes are only made where allowed, and an earlier version is always kept
     assert.equal(gone.status, 200); assert.ok(!fs.existsSync(path.join(dir, 'src')));
     const kept = (await call(base + '/kept')).body;
     assert.deepEqual(kept.map((k: any) => `${k.why} ${k.path}`), ['deleted src', 'changed README.md']);
+    // A copy can be looked at first. Nothing else can be read that way.
+    assert.equal(typeof (await call(`${base}/kept/text?kept=${kept[1].id}`)).body.text, 'string');
+    for (const no of [kept[0].id, '../../token', '']) assert.deepEqual((await call(`${base}/kept/text?kept=${encodeURIComponent(no)}`)).body, { text: null });
     assert.equal((await call(base + '/restore', { kept: gone.body.kept })).status, 200);
     assert.match(fs.readFileSync(path.join(dir, 'src', 'app.js'), 'utf8'), /light/);
     assert.equal((await call(base + '/restore', { kept: '../../token' })).status, 400);

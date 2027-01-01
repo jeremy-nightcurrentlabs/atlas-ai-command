@@ -10,6 +10,7 @@ const langOf = word => { const w = (word || '').trim().toLowerCase().split(/\s+/
 /**
  * Inline text: `code`, **bold**, *italic*, [links](https://...), ![pictures](in-this-folder.png).
  * o.image(src) may return an address for a picture inside the workspace, or null.
+ * o.link(href) may return { path, open } for a link to a file inside the workspace, or null.
  * o.code(block, pre) may wrap a piece of code, for example to put Copy above it.
  * o.said: a line of a chat. The ends of its lines and the numbers of its lists stay as written, and a bare web address is a link.
  */
@@ -24,8 +25,8 @@ function inline(text, o) {
       const src = o.image ? o.image(m[4]) : null;
       out.push(src ? h('img', { src, alt: m[3], loading: 'lazy' }) : h('span', { class: 'md-missing', text: `[Picture: ${m[3] || m[4]}]` }));
     } else if (m[5] !== undefined) {
-      const safe = /^https?:\/\//i.test(m[6]);
-      out.push(safe ? h('a', { href: m[6], target: '_blank', rel: 'noopener noreferrer' }, inline(m[5], { ...o, said: false })) : h('span', { class: 'md-link', title: m[6] }, inline(m[5], o)));
+      const safe = /^https?:\/\//i.test(m[6]), there = safe ? null : o.link?.(m[6]);
+      out.push(safe ? h('a', { href: m[6], target: '_blank', rel: 'noopener noreferrer' }, inline(m[5], { ...o, said: false })) : there ? h('a', { href: location.hash || '#', role: 'button', title: there.path, onclick: e => { e.preventDefault(); there.open(); }, onauxclick: e => e.preventDefault() }, inline(m[5], o)) : h('span', { class: 'md-link', title: m[6] }, inline(m[5], o)));
     } else if (m[7]) out.push(h('strong', {}, inline(m[8], o)));
     else if (m[9]) out.push(h('em', {}, inline(m[10], o)));
     else if (m[11]) out.push(h('a', { href: m[11], target: '_blank', rel: 'noopener noreferrer', text: m[11] }));
