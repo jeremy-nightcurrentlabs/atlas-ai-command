@@ -139,10 +139,10 @@ export const part: Part = {
       available: ctx => !!room && mine(ctx),
       // What a yes counts for is said as it is: the registry asks each time where others' words came into the answer, or where no yes can last.
       summary(args, ctx) {
-        const u = address(args.address), once = `Open ${u.href} in a closed browser.`;
-        if (runsScript(args)) return `${once} It runs a script of the model there, and Atlas asks you about each one.`;
-        if (core.tools.marks(ctx).wary) return `${once} This answer has read words that others wrote, so Atlas asks you each time.`;
-        return !answerOf(ctx) || !core.guards.mayBeFree(ctx) ? `${once} Atlas asks you each time.` : `${once} Your yes counts for ${u.host} for the rest of this answer. Only for a script, or after an email was read, does Atlas ask again.`;
+        const u = address(args.address), say = (...rest: string[]) => [`Open ${u.href} in a closed browser.`, ...rest].join(' '); // whole sentences, so each can be translated
+        if (runsScript(args)) return say('It runs a script of the model there, and Atlas asks you about each one.');
+        if (core.tools.marks(ctx).wary) return say('This answer has read words that others wrote, so Atlas asks you each time.');
+        return !answerOf(ctx) || !core.guards.mayBeFree(ctx) ? say('Atlas asks you each time.') : say(`Your yes counts for ${u.host} for the rest of this answer.`, 'Only for a script, or after an email was read, does Atlas ask again.');
       },
       detail: args => Array.isArray(args.steps) && args.steps.length ? `What it does there. Whatever it types is sent to that site:\n\n${args.steps.map(String).join('\n')}` : 'It only opens the page and reads it.',
       free: (args, ctx) => !!answerOf(ctx) && !runsScript(args) && !!yes.get(answerOf(ctx))?.has(address(args.address).host),

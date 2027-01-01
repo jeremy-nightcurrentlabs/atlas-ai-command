@@ -39,6 +39,7 @@ const NOT_THESE = new Set(JSON.parse(fs.readFileSync(at('tools/words-left-out.js
 /** These are mostly for a model or for a chat. Only what fits here stands on a screen: answers to a press, and what Atlas asks a yes for. */
 const PICKED: Record<string, RegExp> = {
   'home/paper': /^(?:I need the stock symbol|That does not look like a key|Paper trading needs|That was a lot|Alpaca |I found no price|You have (?:started already|no \{|not started)|Give an amount|That (?:is too little|costs)|Up to )/,
+  'parts/browser': /^(?:Open \{1\} in a closed|It runs a script of|This answer has read words|Atlas asks you each time|Your yes counts|Only for a script)/,
   'parts/code-map': /is no longer there$/,
   'parts/email': /^(?:Save an email draft|Send (?:this email|a draft)|Mark as|Take the star|Move to|Sort: )/,
   'parts/github': /^(?:Atlas may only read|This workspace is already connected|The project was made at|Make |Write a comment in|Merge pull request|Careful: |Send (?:the )?saved versions|Get the latest versions|Move "|Switch the branch|an address that is not set)|^It is set to look only/,

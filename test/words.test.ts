@@ -31,6 +31,15 @@ test('the first language of the computer that Atlas speaks is taken', () => {
   assert.equal(bestLang(['el', 'fr-CA', 'de']), 'fr'); assert.equal(bestLang(['el']), 'en'); assert.equal(bestLang([]), 'en');
 });
 
+test('the question before a website is opened is there in every language, with the address as it is', () => {
+  for (const c of CODES) for (const rest of ['It runs a script of the model there, and Atlas asks you about each one.', 'This answer has read words that others wrote, so Atlas asks you each time.', 'Atlas asks you each time.',
+    'Your yes counts for atlasaicommand.com for the rest of this answer. Only for a script, or after an email was read, does Atlas ask again.']) {
+    const said = own(c)(`Open https://atlasaicommand.com/open/Settings?q=Models,Files in a closed browser. ${rest}`) ?? '';
+    assert.ok(said.includes('https://atlasaicommand.com/open/Settings?q=Models,Files'), `${c}: ${said}`); assert.doesNotMatch(said, /closed browser|asks you|script of|Your yes|ask again/, c);
+    if (rest.startsWith('Your')) assert.ok(said.replace('https://atlasaicommand.com', '').includes('atlasaicommand.com'), c);
+  }
+});
+
 test('numbers, names and lists find their place in a sentence', () => {
   const say = translator({
     '{1} tool': '{1} Werkzeug', '{1} tools': '{1} Werkzeuge', '{1} allowed without asking': '{1} ohne Fragen erlaubt', '{1} ask you first': '{1} fragen zuerst', 'Saved: "{1}" is off.': 'Gespeichert: „{1}“ ist aus.',
