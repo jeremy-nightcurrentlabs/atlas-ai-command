@@ -3,9 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { makeRig, tmpDir, until, type Rig } from './helpers.ts';
+import { makeRig, tmpDir, until, type Rig, finished } from './helpers.ts';
 import { extract, isTest, MAX_ANSWER } from '../src/core/codemap.ts';
-import { mapsOf, warmUp } from '../src/core/parts/code-map.ts';
+import { keepUp, mapsOf, warmUp } from '../src/core/parts/code-map.ts';
 
 const J = { 'Content-Type': 'application/json' };
 const api = (rig: Rig) => async (p: string, body?: unknown, ticket?: string) => {
@@ -386,4 +386,21 @@ test('a build still running when the core stops is stopped cleanly', async () =>
   await rig.close();
   await assert.rejects(going, /Stopped/);
   assert.ok(!fs.existsSync(path.join(rig.dir, 'codemap', `${w.id}.json`)), 'nothing half-made is kept');
+});
+
+test('the map follows the files: after a tool, after the owner, and in a very large folder when the work is done', async () => {
+  const was = { ...keepUp }; keepUp.delayMs = 60; const rig = await makeRig({ delay: 5 }), { core } = rig;
+  try {
+    const dir = tmpDir('codemap-follow'), w = core.workspaces.add(dir, true, 'new'), maps = mapsOf(core)!, files = () => Object.keys(maps.peek(w.id)?.files ?? {}).sort();
+    const call = async (at: string, body: object) => { const r = await fetch(`${core.url}/api/workspaces/${w.id}/${at}`, { method: 'POST', headers: { Authorization: 'Bearer ' + core.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); assert.equal(r.status, 200, await r.text()); };
+    const write = (p: string) => `use write_file ${JSON.stringify({ path: p, content: 'function go() {}\n' })}`, ask = (content: string) => core.jobs.submitText({ brainId: rig.text, messages: [{ role: 'user', content }], tools: true, workspaceId: w.id, space: 'workspace' }).id;
+    core.tools.setPolicy('write_file', 'allow'); await maps.get(w); assert.deepEqual(files(), []);
+    await finished(core, ask(write('a.js'))); await until(() => files().join() === 'a.js', 3000, 'the file the tool made');
+    await call('file', { path: 'b.js', text: 'let b;\n', create: true }); await until(() => files().join() === 'a.js,b.js', 3000, 'the saved file');
+    await call('rename', { from: 'b.js', to: 'c.js' }); await until(() => files().join() === 'a.js,c.js', 3000, 'the new name');
+    await call('delete', { path: 'c.js' }); await until(() => files().join() === 'a.js', 3000, 'the deleted file');
+    keepUp.large = 1; let builds = 0; const get = maps.get.bind(maps); maps.get = (...a) => { builds++; return get(...a); };
+    let within = -1; core.tools.on('used', () => { within = builds; }); await finished(core, ask(`${write('d.js')} then ${write('e.js')}`)); assert.equal(within, 0, 'not while the work goes on');
+    await until(() => files().join() === 'a.js,d.js,e.js', 3000, 'the map after the work'); assert.equal(builds, 1, 'once');
+  } finally { Object.assign(keepUp, was); await rig.close(); }
 });

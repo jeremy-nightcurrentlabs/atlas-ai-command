@@ -20,6 +20,9 @@ export const mapsOf = (core: Core) => live.get(core);
 /** How long after the core starts the maps are brought up to date in the background. Tests may shorten it. */
 export const warmUp = { delayMs: 5000 };
 const timers = new Map<Core, NodeJS.Timeout>();
+/** How long after files changed the map is brought up to date, and from how many files of code on this waits for the end of the work. Tests may change both. */
+export const keepUp = { delayMs: 1500, large: 3000 };
+const soonOf = new Map<Core, Map<string, NodeJS.Timeout>>();
 
 const WORKSPACE = { type: 'string', description: 'Workspace name or id. Leave out for the one this request is about.' };
 const PRIVATE = 'That file usually holds passwords or keys. Files like that are never handed to a brain, and are not in the code map.';
@@ -104,7 +107,7 @@ export const part: Part = {
     maps.prune();
 
     /** Builds a map in the background unless it is already being built. A tool asking meanwhile waits for that same build. */
-    const quietly = (w: { id: string }) => { const ws = core.workspaces.list().find(x => x.id === w.id && x.exists); if (ws && !maps.stopped) return maps.get(ws).catch(() => null); return Promise.resolve(null); };
+    const quietly = (w: { id: string }, since?: number) => { const ws = core.workspaces.list().find(x => x.id === w.id && x.exists); if (ws && !maps.stopped) return maps.get(ws, { since }).catch(() => null); return Promise.resolve(null); };
     // Shortly after starting, every workspace's map is built or refreshed, one workspace at a time.
     const timer = setTimeout(async () => {
       timers.delete(core);
@@ -112,6 +115,26 @@ export const part: Part = {
     }, warmUp.delayMs);
     timer.unref?.();
     timers.set(core, timer);
+
+    // Once files changed, the map follows a moment later: one timer for each workspace, so that many changes are one look.
+    const soon = new Map<string, NodeJS.Timeout>(), late = new Set<string>(); soonOf.set(core, soon);
+    const arm = (id: string) => {
+      if (soon.has(id) || maps.stopped || core.jobs.closing) return;
+      const t = setTimeout(() => {
+        soon.delete(id);
+        // One that is being made already may have passed the file that changed.
+        if (maps.building(id)) arm(id); else void quietly({ id }, Date.now());
+      }, keepUp.delayMs);
+      t.unref?.(); soon.set(id, t);
+    };
+    const large = (id: string) => { const m = maps.peek(id); return !!core.workspaces.list().find(w => w.id === id)?.wide || !!m && (m.capped || Object.keys(m.files).length >= keepUp.large); };
+    const changed = (id: string) => { if (large(id) && [...core.jobs.live.values()].some(j => j.workspaceId === id)) late.add(id); else arm(id); };
+    core.workspaces.onFiles = changed;
+    core.tools.on('used', (u: { tool: string; ok: boolean; jobId?: string; root?: string }) => {
+      const id = core.jobs.live.get(u.root ?? u.jobId ?? '')?.workspaceId;
+      if (u.ok && id && core.tools.get(u.tool)?.risk !== 'look') changed(id);
+    });
+    core.jobs.on('finished', (job: Job) => { const id = job.workspaceId; if (!id || job.helperOf) return; if (late.delete(id) || !large(id)) arm(id); });
 
     const overview = () => core.workspaces.list().map(w => {
       const m = maps.peek(w.id);
@@ -177,6 +200,8 @@ export const part: Part = {
   async stop() {
     // The core that is closing has marked itself as closing: stop that one's map building and leave any other alone.
     const closing = [...live].filter(([c]) => c.jobs.closing);
-    for (const [c, m] of closing.length ? closing : [...live]) { clearTimeout(timers.get(c)); timers.delete(c); live.delete(c); await m.stop(); }
+    for (const [c, m] of closing.length ? closing : [...live]) {
+      for (const t of soonOf.get(c)?.values() ?? []) clearTimeout(t); soonOf.delete(c);
+      clearTimeout(timers.get(c)); timers.delete(c); live.delete(c); await m.stop(); }
   },
 };

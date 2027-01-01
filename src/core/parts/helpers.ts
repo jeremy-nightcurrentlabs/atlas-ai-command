@@ -63,17 +63,19 @@ export function wantsFrom(v: unknown): Want[] {
   if (!Array.isArray(v) || !v.length) throw new Error('"helpers" must be a list with at least one helper, each with a role and a task.');
   if (v.length > AT_ONCE) throw new Error(`At most ${AT_ONCE} helpers can be started in one go.`);
   const out = v.map((h: any, i): Want => {
-    if (!Object.hasOwn(TOOLS, String(h?.role)) || h.role === 'tester') throw new Error(`Helper ${i + 1} needs a role: builder, looker or checker.`);
+    const role = String(h?.role).trim().toLowerCase() as HelperRole;
+    if (!Object.hasOwn(TOOLS, role) || role === 'tester') throw new Error(`Helper ${i + 1} needs a role: builder, looker or checker.`);
     if (typeof h.task !== 'string' || h.task.trim().length < 10) throw new Error(`Helper ${i + 1} needs a task in full sentences. It knows nothing of this conversation.`);
-    const files = Array.isArray(h.files) ? h.files.filter((f: unknown): f is string => typeof f === 'string' && !!f.trim() && f.length <= 400).slice(0, 40) : [];
-    return { role: h.role, task: h.task.trim().slice(0, 20_000), files };
+    const files = (Array.isArray(h.files) ? h.files : [h.files]).filter((f: unknown): f is string => typeof f === 'string' && !!f.trim() && f.length <= 400).slice(0, 40);
+    return { role, task: h.task.trim().slice(0, 20_000), files };
   });
   // Two builders may be at work at the same moment: each needs files of its own.
   const builders = out.filter(h => h.role === 'builder');
   if (builders.length > 1) {
-    const taken = new Set<string>();
+    const taken = new Set<string>(), without = out.flatMap((h, i) => (h.role === 'builder' && !h.files.length ? [`Helper ${i + 1}`] : []));
+    // forLog: only fixed words and numbers, nothing of the project, so the log may keep it.
+    if (without.length) throw Object.assign(new Error(`With more than one builder, each needs "files": the files it alone will make or change. ${without.join(', ')} ${without.length === 1 ? 'has' : 'have'} none. Give each its files, or start one builder with all the files.`), { forLog: true });
     for (const b of builders) {
-      if (!b.files.length) throw new Error('With more than one builder, each needs "files": the files it alone will make or change.');
       const own = new Set(b.files.map(plainPath));
       for (const f of own) { if (taken.has(f)) throw new Error(`Two builders cannot both change ${f}. Give each its own files, or start one after the other.`); taken.add(f); }
     }

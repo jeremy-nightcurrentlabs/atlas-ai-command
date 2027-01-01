@@ -118,7 +118,7 @@ export function init(el, l) {
   live.on('finished', onFinished);
   live.on('tool', u => {
     const turn = chat.jobId && chat.turns.find(t => t.jobId === chat.jobId);
-    if (!turn || (u.userId && u.userId !== 'owner')) return;
+    if (!turn || u.stopped || (u.userId && u.userId !== 'owner')) return;
     (turn.used ||= []).push({ title: u.title || u.tool, ok: u.ok !== false, reason: u.reason || '' });
     // A picture the brain asked for: a card under the answer follows it until it is there.
     if (u.tool === 'make_picture' && u.ok !== false) (turn.pics ||= []).push(chatPicture(live, { space: 'dashboard', id: u.pictureJobId, skip: id => id === pic.jobId, wrote: () => chatFollow.wrote() }));

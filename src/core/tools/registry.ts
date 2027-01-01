@@ -350,7 +350,7 @@ export class Tools extends EventEmitter {
     const began = Date.now(), out = await this.use(c, ctx), def = this.defs.get(c.name);
     // Atlas's own words say why. What a connector, a command or an own tool says is theirs, so it stays out of the log.
     const own = !def || ['Files', 'Code map', 'Everyday'].includes(def.group);
-    aiLog(ctx.jobId ?? '--------', out.ok ? 'used a tool' : 'A TOOL DID NOT WORK', { tool: def ? def.name : 'unknown', ms: Date.now() - began, ...(out.ok ? { answerLetters: out.text.length } : { why: def ? own ? plainReason(out.why ?? out.text, c.args ?? {}, Object.keys(def.parameters.properties)) : 'not kept: these are not Atlas\'s own words' : 'there is no such tool here' }) });
+    aiLog(ctx.jobId ?? '--------', out.ok ? 'used a tool' : 'A TOOL DID NOT WORK', { tool: def ? def.name : 'unknown', ms: Date.now() - began, ...(out.ok ? { answerLetters: out.text.length } : { why: def ? out.forLog ? out.why : own ? plainReason(out.why ?? out.text, c.args ?? {}, Object.keys(def.parameters.properties)) : 'not kept: these are not Atlas\'s own words' : 'there is no such tool here' }) });
     return out;
   }
   /** Would the owner be asked first? Also true when it may not be used at all. */
@@ -361,7 +361,7 @@ export class Tools extends EventEmitter {
     if (!this.mustAsk(def, ctx, args) || (ctx.jobId && this.yes.has(ctx.root ?? ctx.jobId) && this.canJob(def, ctx))) return false;
     try { const key = this.strict(ctx) || this.mayLookOnly(def, ctx) ? null : def.trustKey?.(args, ctx) ?? null; return key === null || !this.trustedList().some(t => t.print === this.print(def.name, key)); } catch { return true; }
   }
-  private async use(c: ToolCall, ctx: ToolCtx): Promise<{ ok: boolean; text: string; why?: string; path?: string }> {
+  private async use(c: ToolCall, ctx: ToolCtx): Promise<{ ok: boolean; text: string; why?: string; forLog?: boolean; path?: string }> {
     const def = this.defs.get(c.name);
     if (!def || !this.offered(def, ctx)) return { ok: false, text: `There is no tool called "${String(c.name).slice(0, 60)}" available here.` };
     const args = c.args && typeof c.args === 'object' && !Array.isArray(c.args) ? { ...c.args } : {};
@@ -422,15 +422,17 @@ export class Tools extends EventEmitter {
       this.record(def, ctx, true, Date.now() - started, pic ? { pictureJobId: pic } : {});
       return { ok: true, text: (text.length > MAX_RESULT ? text.slice(0, MAX_RESULT) + '\n[The rest was left out because it is too long.]' : text) + taken, ...(path === undefined ? {} : { path }) };
     } catch (e) {
-      this.record(def, ctx, false, Date.now() - started, { reason: String((e as Error).message ?? '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').slice(0, 300) });
+      this.record(def, ctx, false, Date.now() - started, { ...(ctx.signal.aborted ? { stopped: true } : {}), reason: String((e as Error).message ?? '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').slice(0, 300) });
       // forModel: more for the model's eyes, such as the lines of a file. It is not part of the reason that is logged and shown.
       const why = `That did not work: ${String((e as Error).message ?? e).slice(0, 500)}`, more = (e as any).forModel;
-      return { ok: false, text: typeof more === 'string' ? `${why}${taken}\n${more.slice(0, 7000)}` : why + taken, why };
+      // forLog: a fixed sentence of Atlas, with at most numbers in it. It may stand in the log as it is.
+      const forLog = (e as any).forLog === true && !def.theirs && !FOREIGN.has(def.group);
+      return { ok: false, text: typeof more === 'string' ? `${why}${taken}\n${more.slice(0, 7000)}` : why + taken, why, ...(forLog ? { forLog } : {}) };
     }
   }
   /** Counts only: which tool, for whom, whether it worked. Never what was asked or answered. */
-  /** more: told to the owner's screens at that moment and not kept: why it did not work, and a picture it started. */
-  private record(def: ToolDef, ctx: ToolCtx, ok: boolean, ms: number, more: { reason?: string; pictureJobId?: string } = {}) {
+  /** more: told to the owner's screens at that moment and not kept: why it did not work, that it was only stopped or paused, and a picture it started. */
+  private record(def: ToolDef, ctx: ToolCtx, ok: boolean, ms: number, more: { reason?: string; stopped?: boolean; pictureJobId?: string } = {}) {
     try { this.d.store.run('INSERT INTO tool_use (at, tool, user_id, space, ok, ms) VALUES (?,?,?,?,?,?)', Date.now(), def.name, ctx.userId, ctx.space.slice(0, 80), ok ? 1 : 0, Math.round(ms)); } catch { /* the record is not worth failing for */ }
     this.emit('used', { tool: def.name, title: def.title, userId: ctx.userId, jobId: ctx.jobId, ...(ctx.root ? { root: ctx.root } : {}), space: ctx.space, ok, ...more });
   }
