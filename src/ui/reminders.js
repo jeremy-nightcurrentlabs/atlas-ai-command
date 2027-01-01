@@ -157,7 +157,7 @@ function fields(v, idp) {
   const read = () => ({ ...v, text: text.value, date: date.value, time: time.value, minutes: minutes.value, repeat: repeat.value, userId: whoSel ? whoSel.value : v.userId, brainId: brain.value });
   const pick = (patch, redraw) => { Object.assign(v, read(), patch); redraw(); };
   const build = redraw => [
-    either('What should happen at that time', v.kind, [['remind', 'Just remind me', idp + 'kind-remind'], ['ask', 'Ask Atlas this', idp + 'kind-ask']], kind => pick({ kind }, redraw)),
+    either('What should happen at that time', v.kind, [['remind', 'Just remind me', idp + 'kind-remind'], ['ask', 'Have Atlas answer a question', idp + 'kind-ask']], kind => pick({ kind }, redraw)),
     h('div', { class: 'field' }, h('label', { for: idp + 'text', text: v.kind === 'ask' ? 'What should Atlas be asked?' : 'What should Atlas remind you about?' }), text,
       h('span', { class: 'hint', text: v.kind === 'ask' ? 'A brain answers these words then, and you get the answer.' : 'Atlas shows you these words.' })),
     either('When', v.mode, [['when', 'On a day, at a time', idp + 'mode-when'], ['minutes', 'In a number of minutes', idp + 'mode-minutes']], mode => pick({ mode }, redraw)),
@@ -166,7 +166,7 @@ function fields(v, idp) {
         h('div', { class: 'field' }, h('label', { for: idp + 'date', text: 'Day' }), date),
         h('div', { class: 'field' }, h('label', { for: idp + 'time', text: 'Time' }), time))
       : h('div', { class: 'field rem-min' }, h('label', { for: idp + 'minutes', text: 'How many minutes from now?' }), h('div', { class: 'row' }, minutes, h('span', { text: 'minutes' }))),
-    h('div', { class: 'field' }, h('label', { for: idp + 'repeat', text: 'Should it come back?' }), repeat),
+    h('div', { class: 'field' }, h('label', { for: idp + 'repeat', text: 'Repeat' }), repeat),
     whoSel ? h('div', { class: 'field' }, h('label', { for: idp + 'who', text: 'Who is it for?' }), whoSel) : null,
     v.kind === 'ask' && detailed ? h('div', { class: 'field' }, h('label', { for: idp + 'brain', text: 'Answered by' }), brain) : null,
   ];

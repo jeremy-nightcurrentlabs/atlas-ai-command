@@ -49,7 +49,7 @@ test('a plan, a yes, the work and its check: the work is the request the Workspa
     const r = await b.go(f.id, { plan: `My own plan ${write('steps.js', 'let n = 1;')} then say so` });
     assert.equal(r.status, 200, r.b.error); assert.equal(r.b.steps[0].state, 'done');
     const done = await b.at(f.id, 'done');
-    assert.equal(states(done), 'plan done, build done, check done'); assert.equal(done.steps[2].note, 'A helper read the work and found nothing wrong, but did not try it.'); assert.equal(done.steps[2].model, 'Coder');
+    assert.equal(states(done), 'plan done, build done, check done'); assert.equal(done.steps[2].note, 'Checked by reading only. Try it to see if it works.'); assert.equal(done.steps[2].model, 'Coder');
     assert.match(done.answer!, /^done: /); assert.ok(b.has('steps.js')); assert.match(done.plan!, /^My own plan/);
     const work = sent[1];
     assert.deepEqual([work.tools, work.check, work.space, work.workspaceId], [true, true, 'workspace', b.ws]);
@@ -178,7 +178,7 @@ test('a workspace that is look only, becomes look only, or is removed', async ()
   const b = await bench();
   try {
     const f = await b.planned(); b.core.workspaces.update(b.ws, { write: false });
-    const no = await b.go(f.id, { plan: 'My plan' }); assert.equal(no.status, 403); assert.match(no.b.error, /look only/); assert.equal((await b.get(f.id)).state, 'waiting', 'the plan is not lost');
+    const no = await b.go(f.id, { plan: 'My plan' }); assert.equal(no.status, 403); assert.match(no.b.error, /may only read/); assert.equal((await b.get(f.id)).state, 'waiting', 'the plan is not lost');
     await b.stop(f.id); assert.equal((await b.start('tests', '')).status, 403);
     const look = await b.start('explain', ''); assert.equal(look.status, 200, look.b.error); const done = await b.at(look.b.id, 'done'); assert.equal(states(done), 'look done'); assert.match(done.answer!, /^w1/);
     b.core.workspaces.update(b.ws, { write: true });
@@ -231,7 +231,7 @@ test('with a team each part has its own model; an online one only after a yes, a
     let_go(); await sleep(50); assert.equal(b.core.jobs.live.size, 0); assert.equal((await b.get(h.id)).state, 'stopped');
     // Look only while the question waited.
     gate = new Promise(res => { let_go = res; }); const i = (await b.start('build', 'A page that counts my steps for each day of the week')).b; b.core.workspaces.update(b.ws, { write: false }); let_go();
-    assert.match((await b.at(i.id, 'failed')).steps[0].note!, /look only/); b.core.workspaces.update(b.ws, { write: true });
+    assert.match((await b.at(i.id, 'failed')).steps[0].note!, /may only read/); b.core.workspaces.update(b.ws, { write: true });
     b.core.parts.team.brainFor = () => { throw new Error('broken'); }; gate = null; const k = await b.planned(); assert.equal(k.steps[0].model, 'Coder');
   } finally { await b.close(); }
 });

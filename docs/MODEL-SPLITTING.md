@@ -66,7 +66,7 @@ The RTX 4090 tester calls the cached result a best case, because the test repeat
 - **Expert models only.** An ordinary model that doesn't fit on the card is still split by layers and still slows down a lot.
 - **RAM still matters.** The engine keeps a full copy of the experts in RAM, including those on the card. On a 32 GB PC, other big programs should be closed first.
 - **Speed depends on the work.** The cache helps most when the same experts keep being used. It [helps with writing answers more than with reading long prompts](https://www.developersdigest.tech/blog/llama-cpp-moe-offload-n-cpu-moe-vs-moe-cache-2026).
-- **It has to be allowed.** "Graphics card and memory together" must be chosen on the Models screen.
+- **It has to be allowed.** "Graphics card and the PC's memory" must be chosen on the Models screen.
 
 The next step is a timed comparison on one PC: the same model, prompts and chat length, with the old layer split and each of the three new splits. The details, sums and references are in the [technical paper](papers/model-splitting/model-splitting.pdf).
 

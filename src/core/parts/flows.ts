@@ -25,7 +25,7 @@ const MOST_KEPT = 20;
 const AUTO = 'auto', ASK_SHOWS = 200;
 const PAUSED = 'Atlas is paused, so this waits. Press Open on the Dashboard to carry on.';
 const AGAIN = 'Atlas was closed since this plan was made. Read it again before you say go.';
-const LOOK_ONLY = 'This workspace is look only, so nothing can be changed in it. Allow changes first, or choose "Review my changes" or "Explain this project".';
+const LOOK_ONLY = 'Atlas may only read here, so nothing can be changed. Allow changes first, or choose "Review my changes" or "Explain this project".';
 
 /** held: its job waits because the owner paused Atlas. far: a model on another PC wrote the plan, so the stricter rules hold for the work too. by: the model of the running step, when it is another one than was chosen for the whole. cut: why that step was stopped. aloud: the wish was spoken, see jobs.ts. turn: grows with every start and stop, so that what comes late is known as late. */
 type Flow = FlowView & { aloud?: true; brainId: string; context?: string; after?: string[]; far?: string; turn: number; jobId?: string; held?: boolean; ac?: AbortController; by?: string; cut?: string };

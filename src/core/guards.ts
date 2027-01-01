@@ -23,7 +23,7 @@ export const GUARDS: Guard[] = [
   { id: 'askRun', title: 'Asking before a command is run',
     words: 'A model must ask you every time before it runs a command on this PC, or plans work for later.',
     risk: 'A model can then run any command it likes in your workspaces, one after the other, without asking first. A wrong command can delete work, install programs or send files away, and there may be no way to undo it.' },
-  { id: 'careful', title: 'Reduced rights for commands',
+  { id: 'careful', title: 'Commands cannot change the whole PC',
     words: 'Commands a model runs may change files only in their own workspace, not in the rest of your PC.',
     risk: 'Commands a model runs then have the same rights as you: they can change or delete any of your files, install programs and change settings of this PC.' },
   { id: 'apart', title: 'Keeping workspaces apart',

@@ -13,7 +13,7 @@ export function init(el, l) {
   root = el; live = l;
   onKept(() => { if (rows) render(); });
   body = h('div', { class: 'panel flush' });
-  const refresh = h('button', { type: 'button', class: 'btn small', onclick: e => act(e.currentTarget, load) }, icon('refresh', 15), h('span', { text: 'Look again' }));
+  const refresh = h('button', { type: 'button', class: 'btn small', onclick: e => act(e.currentTarget, load) }, icon('refresh', 15), h('span', { text: 'Refresh' }));
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Activity' }),
       h('p', { class: 'lead', text: 'What Atlas has done, newest first. Only counts and times stand here, never what was asked or answered.' }), refresh),
@@ -130,7 +130,7 @@ function render() {
     const d = dayOf(r.at);
     if (d !== day) {
       day = d;
-      lines.push(h('tr', { class: 'day-row' }, h('th', { colspan: cols.length, scope: 'colgroup' }, d, h('span', { class: 'day-count', text: plural(info.days[dayKey(r.at)] || 1, 'job') }))));
+      lines.push(h('tr', { class: 'day-row' }, h('th', { colspan: cols.length, scope: 'colgroup' }, d, h('span', { class: 'day-count', text: plural(info.days[dayKey(r.at)] || 1, 'request') }))));
     }
     lines.push(h('tr', {}, cols.map(([, c, f]) => h('td', { class: c }, f(r)))));
   }

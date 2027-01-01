@@ -74,7 +74,7 @@ export function beginNotes(write) {
     h('p', {text: 'This project has no notes yet. Notes are a few short lines about how you want things done here. Atlas reads them before every task, so you need not say them again.'}),
     h('p', {text: 'For example:'}),
     examples(),
-    h('p', {class: 'hint', text: write ? `They are kept in the file ${NEW} in this folder, so they stay with the project.` : 'This folder is look only. Allow changes first, then you can begin them.'}),
+    h('p', {class: 'hint', text: write ? `They are kept in the file ${NEW} in this folder, so they stay with the project.` : 'Atlas may only read here. Allow changes first, then you can begin them.'}),
     h('div', {class: 'row end'}, h('button', {type: 'button', class: 'btn', onclick: () => done(false), text: write ? 'Not now' : 'Close'}),
       write ? h('button', {type: 'button', class: 'btn primary', 'data-key': 'notes-begin', onclick: () => done(true), text: 'Begin the notes'}) : null),
   ], {calm: true});

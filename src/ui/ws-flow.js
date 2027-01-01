@@ -90,6 +90,7 @@ export const helpersOf = (id, helpers) =>
 
 const STATE = {
   running: 'Working on it',
+  asking: 'Waiting for your yes',
   waiting: 'Waiting for you',
   done: 'Done',
   failed: 'Did not work',
@@ -105,8 +106,8 @@ const toldAlready = (p, step) => p.state === 'done' && p.found !== 'problems' &&
 /** A checker that found nothing wrong: the report under the answer says so. One on the internet stays named. */
 export const checkTold = p => p.role === 'checker' && toldAlready(p, {});
 
-/** The steps with their state, their model and who helps. companyOf(name): the company behind an online model. planOpen: { open }. reported: the report under the answer says how the check stands. */
-export function stepsView(flow, helpers, { companyOf = () => '', planOpen = {}, reported = false } = {}) {
+/** The steps with their state, their model and who helps. companyOf(name): the company behind an online model. planOpen: { open }. reported: the report under the answer says how the check stands. asking: a question about what Atlas may do is open. */
+export function stepsView(flow, helpers, { companyOf = () => '', planOpen = {}, reported = false, asking = false } = {}) {
   const steps = (flow.steps || []).filter(s => s.state !== 'skipped' || s.note);
   // The core skips what was stopped too, and says why in its note. A plan that was not needed comes before it.
   const last = flow.state === 'stopped' ? steps.findLast(s => s.state === 'skipped') : null;
@@ -140,7 +141,7 @@ export function stepsView(flow, helpers, { companyOf = () => '', planOpen = {}, 
             'div',
             { class: 'ws-step-head' },
             h('strong', { text: s.title || s.id }),
-            h('span', { class: 'ws-step-state', text: STATE[state] || (state === 'todo' && !isEnded(flow) ? 'Later' : '') }),
+            h('span', { class: 'ws-step-state', text: STATE[state === 'running' && asking ? 'asking' : state] || (state === 'todo' && !isEnded(flow) ? 'Later' : '') }),
           ),
           s.model && !told
             ? h(
@@ -295,6 +296,8 @@ export function flowDesk(o) {
   // was: a turn of a kept conversation that was this work.
   const turnOf = (talk, flow) => talk.turns.find(t => (t.flow?.id || t.was) === flow.id);
   const uiOf = turn => (turn.flowUi ||= {});
+  /** Does a question about what Atlas may do hold this work up? */
+  const asking = turn => !!turn.jobId && (o.live.state?.approvals || []).some(a => (a.root || a.jobId) === turn.jobId);
 
   /** The job of a step starts, or was found running: from now on its words are the words of this turn. */
   async function take(turn, wsId, jobId) {
@@ -462,12 +465,12 @@ export function flowDesk(o) {
       const { flow } = turn;
       const ui = uiOf(turn);
       if (!flow) return;
-      const steps = JSON.stringify([flow, turn.helpers || [], !!turn.report]);
+      const steps = JSON.stringify([flow, turn.helpers || [], !!turn.report, asking(turn)]);
       if (ui.stepsKey !== steps) {
         ui.stepsKey = steps;
         ui.steps ||= h('div');
         ui.planOpen ||= {};
-        swap(ui.steps, stepsView(flow, turn.helpers, { companyOf, planOpen: ui.planOpen, reported: !!turn.report && isEnded(flow) }));
+        swap(ui.steps, stepsView(flow, turn.helpers, { companyOf, planOpen: ui.planOpen, reported: !!turn.report && isEnded(flow), asking: asking(turn) }));
       }
       const plan = JSON.stringify([flow.state, flow.plan, !!ui.edit, ui.busy || '']);
       if (ui.planKey !== plan) {

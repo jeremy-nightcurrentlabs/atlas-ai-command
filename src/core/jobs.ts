@@ -191,7 +191,7 @@ const PACE_MS = 500;             // how often the screens hear how fast an answe
 /** The longest video that can be asked for. */
 export const MOST_SECONDS = 10;
 const PAUSE = 'pause', STOP = 'stop';
-const MOVED = 'moved to another PC in the pool';
+const MOVED = 'moved to a linked PC';
 const HOME = 'home';             // a job the pool sent away is called back to this PC
 const MAX_HOPS = 4;              // how often a request that was left to Atlas may be sent somewhere
 const MOST_AFTER = 4;            // of how many earlier answers a model is told what they did
@@ -668,7 +668,7 @@ export class Jobs extends EventEmitter {
         }
         // A brain on another PC that the owner picked, and that is not on offer any more: say whose it was.
         if (job.brainId.startsWith('pool-') && !(e as any).cancelled && /no longer exists/.test(msg))
-          return this.finish(job, 'failed', `"${job.brainName}" is not on offer any more: the pool was turned off, or that PC was removed or stopped lending it`);
+          return this.finish(job, 'failed', `"${job.brainName}" is not on offer any more: sharing work was turned off, or that PC was removed or stopped lending it`);
         return this.finish(job, (e as any).cancelled ? 'stopped' : 'failed', (e as any).cancelled ? 'stopped with the Stop button before it started' : (e as Error).message);
       }
       job.ticketLive = false;

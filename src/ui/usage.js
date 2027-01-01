@@ -16,9 +16,9 @@ export function init(el) {
   chartEl = h('div', { class: 'panel chart-card', id: 'usage-panel', role: 'tabpanel' });
   tableEl = h('div', { class: 'panel flush usage-table' });
   root.append(
-    h('div', { class: 'page-head' }, h('h1', { text: 'Usage' }), h('p', { class: 'lead', text: 'Who used Atlas, which brains they used, and how much, over time. A job is one question answered or one picture or video made.' })),
+    h('div', { class: 'page-head' }, h('h1', { text: 'Usage' }), h('p', { class: 'lead', text: 'Who used Atlas, which brains they used, and how much, over time. A request is one question answered or one picture or video made.' })),
     h('div', { class: 'row wrap between usage-controls' }, tabsEl, rangeEl),
-    rigNote = h('p', { class: 'hint', hidden: true, text: 'The computer that did the work. Work that the pool sent to another PC is counted under that PC\'s name.' }),
+    rigNote = h('p', { class: 'hint', hidden: true, text: 'The computer that did the work. Work that was sent to a linked PC is counted under that PC\'s name.' }),
     h('div', { class: 'usage-grid' }, chartEl, tableEl));
   renderControls();
   // Draw again when the window changes width, so the chart always fits its card.
@@ -110,7 +110,7 @@ function render() {
   const every = Math.max(1, Math.ceil(76 / cw));
   bs.forEach((b, i) => { b.show = (bs.length - 1 - i) % every === 0; });
   const y = v => T + (H - T - B) * (1 - v / top);
-  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': `Jobs per ${data.unit === 'hour' ? 'hour' : 'day'}, coloured by ${KEY_HEAD[by].toLowerCase()}` });
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': `Requests per ${data.unit === 'hour' ? 'hour' : 'day'}, coloured by ${KEY_HEAD[by].toLowerCase()}` });
   for (let v = 0; v <= top; v += step) {
     svg.append(s('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: v === 0 ? 'axis' : 'grid' }));
     svg.append(s('text', { x: L - 6, y: y(v) + 4, 'text-anchor': 'end', class: 'tick' }, String(v)));
@@ -123,7 +123,7 @@ function render() {
       if (!v) continue;
       const y0 = y(acc), y1 = y(acc + v);
       svg.append(s('rect', { x, y: y1, width: bw, height: Math.max(1, y0 - y1 - 2), rx: 3, style: `fill: ${color(k)}` },
-        s('title', {}, `${b.label}: ${k}, ${v} ${v === 1 ? 'job' : 'jobs'}`)));
+        s('title', {}, `${b.label}: ${k}, ${v} ${v === 1 ? 'request' : 'requests'}`)));
       acc += v;
     }
     if (b.show) svg.append(s('text', { x: L + i * cw + cw / 2, y: H - 8, 'text-anchor': 'middle', class: 'tick' }, b.label));
@@ -132,12 +132,12 @@ function render() {
   const totalJobs = data.totals.reduce((a, t) => a + t.jobs, 0);
   swap(chartEl,
     h('div', { class: 'panel-head' },
-      h('h2', { text: `Jobs per ${data.unit === 'hour' ? 'hour' : 'day'}` }),
+      h('h2', { text: `Requests per ${data.unit === 'hour' ? 'hour' : 'day'}` }),
       h('span', { class: 'panel-meta', text: `${num(totalJobs)} in ${data.days === 1 ? 'the last 24 hours' : `the last ${data.days} days`}` })),
     totalJobs ? svg : h('p', { class: 'empty', text: 'Nothing was done in this time.' }),
     keys.length ? h('ul', { class: 'legend' }, keys.map(k => h('li', {}, sw(k), k))) : null);
 
-  const cols = [KEY_HEAD[by], 'Jobs', 'Tokens in', 'Tokens out', 'Pictures', 'Time running', 'Time waiting', 'Failed', 'Stopped by you'];
+  const cols = [KEY_HEAD[by], 'Requests', 'Tokens in', 'Tokens out', 'Pictures', 'Time running', 'Time waiting', 'Failed', 'Stopped by you'];
   const DETAIL = new Set(['Tokens in', 'Tokens out', 'Time waiting', 'Failed', 'Stopped by you']);
   const dc = (name, base) => `${base}${DETAIL.has(name) ? ' detail-only' : ''}`.trim();
   swap(tableEl, data.totals.length ? [h('p', { class: 'muted small pad-tight detail-only', text: TOKENS_HINT }), h('div', { class: 'table-wrap' }, h('table', { class: 'table' },

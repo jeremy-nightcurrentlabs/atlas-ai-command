@@ -128,7 +128,7 @@ export function verifyCard(file: ProofFile): Verdict {
   let signed = false; try { signed = crypto.verify(null, Buffer.from(canonical(rest)), publicKey(file.card.key), Buffer.from(sig, 'base64url')); } catch { /* not a key */ }
   const sameWork = print(file.work) === file.card.workPrint;
   const sameExam = print(file.card.exam) === file.card.examPrint && print(file.card.plan) === file.card.exam.planPrint && file.card.examSealedAt <= file.card.firstTryAt;
-  const why = [!signed && 'The card was changed after it was signed.', !sameWork && 'The work is not the work this card was made for.', !sameExam && 'The exam is not the one that was sealed before the first try.'].filter(Boolean).join(' ');
+  const why = [!signed && 'The card was changed after it was signed.', !sameWork && 'The work is not the work this card was made for.', !sameExam && 'The exam is not the one that was locked before the first try.'].filter(Boolean).join(' ');
   return { signed, sameWork, sameExam, ...(why ? { why } : {}) };
 }
 /** The same checks once more, in the test room of this PC. */

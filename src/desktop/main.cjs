@@ -77,7 +77,7 @@ function png(size, rgb) {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 const COLOURS = { open: [52, 199, 89], paused: [255, 179, 0], draining: [64, 156, 255], held: [255, 69, 58], off: [142, 142, 147] };
-const WORDS = { open: 'Open: working normally', paused: 'Paused: graphics memory is free', draining: 'Finishing, then holding', held: 'Held: nothing is running', off: 'Not running' };
+const WORDS = { open: 'Running normally', paused: 'Paused: the graphics card is free', draining: 'Finishing, then stopping', held: 'Stopped: nothing is running', off: 'Not running' };
 const BRAND = path.join(ROOT, 'src', 'ui', 'brand');
 const iconCache = new Map();
 function pictures(key, files, fallback) {
@@ -364,8 +364,8 @@ function refreshTray() {
     { label: say(refreshState.summary || ''), enabled: false, visible: !!refreshState.summary },
     { type: 'separator' },
     item('Open (work normally)', 'resume', s === 'open'),
-    item('Pause (save place, free the graphics card)', 'pause', s === 'paused'),
-    item('Finish, then hold', 'drain', s === 'draining'),
+    item('Pause (stop for now and free the graphics card)', 'pause', s === 'paused'),
+    item('Finish this, then stop', 'drain', s === 'draining'),
     item('Stop (end running work now)', 'stop', s === 'held'),
     { type: 'separator' },
     ...(core && core.service ? [{ label: say('Folders waiting for permission'), click: () => checkFolders(true) }] : []),

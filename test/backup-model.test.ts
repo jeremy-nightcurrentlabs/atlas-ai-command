@@ -57,7 +57,7 @@ test('the primary works, the backup finds the fault and repairs it itself, once,
     b.core.answers.undo(fix.id, b.ws); assert.match(fs.readFileSync(path.join(b.dir, 'a.js'), 'utf8'), /return a - b;[\s\S]*\/\/ two/);
     // Work that the owner gave to the backup itself is not sent back to it, and that is said.
     await b.ok('PUT', 'coding-models', { primary: '', backup: b.main }); await b.work(b.write('b.js', 'let b = 1;\n')); await sleep(200);
-    const left = (await b.reviews()).filter(x => x.model === 'Quick'); assert.deepEqual(left.map(x => x.state), ['skipped']); assert.match(left[0].note, /also your backup model, so nobody else has checked it/);
+    const left = (await b.reviews()).filter(x => x.model === 'Quick'); assert.deepEqual(left.map(x => x.state), ['skipped']); assert.match(left[0].note, /also your checker, so nobody else has checked it/);
   } finally { await b.close(); }
 });
 
@@ -139,6 +139,6 @@ test('two models that do not fit together take turns on the card', async () => {
 
 test('the words: what the two share, what the button says, and what the repair is told', () => {
   assert.equal(pairWords({ needMb: 1 }, undefined, 9), ''); assert.match(pairWords({ needMb: 5000 }, { needMb: 2000 }, 8000), /at the same time, so/); assert.match(pairWords(undefined, { needMb: 2000 }, 8000), /^Where both do not fit/);
-  assert.equal(askWords(true, false), 'Let the backup look at it'); assert.equal(askWords(false, false), 'Get a second opinion');
+  assert.equal(askWords(true, false), 'Let the checker look at it'); assert.equal(askWords(false, false), 'Get a second opinion');
   const ask = repairAsk('Make add work', [], [], ['1 test failed. adds']); assert.ok(ask.startsWith('Make add work')); assert.match(ask, /It is not right yet[\s\S]*never in the check[\s\S]*1 test failed\. adds/); assert.doesNotMatch(ask, /second model/);
 });

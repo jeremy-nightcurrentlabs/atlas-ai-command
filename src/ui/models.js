@@ -33,7 +33,7 @@ const FIT = {
 };
 const RUN = [
   { key: 'gpu', name: 'Graphics card only', sub: 'Recommended. A model must fit on the graphics card, and it answers quickly.' },
-  { key: 'mixed', name: 'Graphics card and memory together', sub: 'Lets bigger models run by using the computer\'s memory too. Models made for sharing keep much of their speed. Others are noticeably slower.' },
+  { key: 'mixed', name: 'Graphics card and the PC\'s memory', sub: 'Lets bigger models run by using the computer\'s memory too. Models made for sharing keep much of their speed. Others are noticeably slower.' },
 ];
 const BUSY = ['waiting', 'downloading', 'checking'];
 
@@ -232,7 +232,7 @@ function action(m, v, { main = false, label = 'Download' } = {}) {
         icon('download', 15), h('span', { text: d?.keptBytes ? carryOnWords(d) : label }));
       b.addEventListener('click', () => startDownload(b, m, v));
       swap(el, b, d && whole(d) && d.keptBytes ? discardButton(d) : null,
-        off ? h('span', { class: 'model-why', text: 'Downloads are off' }) : !v.usable ? h('span', { class: 'model-why', text: v.fit === 'no' ? 'Too big for this computer' : 'To use it, choose "Graphics card and memory together" at the top' }) : null,
+        off ? h('span', { class: 'model-why', text: 'Downloads are off' }) : !v.usable ? h('span', { class: 'model-why', text: v.fit === 'no' ? 'Too big for this computer' : 'To use it, choose "Graphics card and the PC\'s memory" at the top' }) : null,
         d?.state === 'failed' ? h('span', { class: 'dl-words failed', role: 'alert' }, icon('warn', 16), h('span', { text: stateWords(d) })) : null);
     }
   });
@@ -332,7 +332,7 @@ function renderGood() {
     rows.length ? rows.map((r, i) => h('section', { class: 'good-row', 'aria-label': r.label },
       h('h3', { class: 'good-task', text: r.label }),
       h('ul', { class: 'picks' }, r.models.map((x, j) => pickRow(x, i + j === 0)))))
-      : h('p', { class: 'empty', text: cat.runMode === 'mixed' || cat.hardware?.gpu?.found === false ? 'Nothing in the list suits this computer as it is now.' : 'Nothing in the list suits this computer as it is set now. Try "Graphics card and memory together" above.' }));
+      : h('p', { class: 'empty', text: cat.runMode === 'mixed' || cat.hardware?.gpu?.found === false ? 'Nothing in the list suits this computer as it is now.' : 'Nothing in the list suits this computer as it is set now. Try "Graphics card and the PC\'s memory" above.' }));
 }
 
 const taskMatch = (m, t) => t === 'all' || (t === 'pictures' ? m.kind === 'picture' : t === 'videos' ? m.kind === 'video' : m.tasks.includes(t) || (t === 'coding' && m.tasks.includes('coding-general')));
@@ -427,7 +427,7 @@ function renderAll() {
   const abl = h('input', { type: 'checkbox', id: 'models-abliterated', checked: showAbliterated, 'aria-describedby': 'models-abliterated-about' });
   abl.addEventListener('change', () => { showAbliterated = abl.checked; window.atlasKeep.set(ABLITERATED, showAbliterated ? '1' : ''); shown = 24; about.hidden = !showAbliterated; renderList(); });
   const about = h('p', { class: 'model-note models-about', id: 'models-abliterated-about', hidden: !showAbliterated,
-    text: 'Abliterated models are known models whose built-in refusals were taken out. Listed here: ones from four long-standing publishers, made from a known maker\'s model, with at least 5,000 downloads in the last month and 50 likes. Atlas has not tested them. What this PC refuses to other people stays the same, whichever model is used. These are text models.' });
+    text: 'Most models refuse some requests. In these copies of known models that was taken out ("abliterated"). Listed here: ones from four long-standing publishers, made from a known maker\'s model, with at least 5,000 downloads in the last month and 50 likes. Atlas has not tested them. What this PC refuses to other people stays the same, whichever model is used. These are text models.' });
   swap(els.all,
     h('div', { class: 'panel-head' }, h('h2', { text: 'All models' }), els.count),
     h('div', { class: 'chips', role: 'group', 'aria-label': 'Show models for' }, chip('all', 'Everything'), (cat.tasks || []).map(([id, label]) => chip(id, label))),
@@ -436,7 +436,7 @@ function renderAll() {
       h('div', { class: 'field models-sort' }, h('label', { for: 'models-sort', text: 'Order' }), order),
       h('label', { class: 'tick', for: 'models-only' }, only, h('span', { text: 'Show only what runs on this computer' })),
       onlyWide || cat.models.some(m => m.wide) ? h('label', { class: 'tick', for: 'models-wide' }, wide, h('span', { text: 'Show only what runs on several PCs together' })) : null,
-      h('label', { class: 'tick', for: 'models-abliterated' }, abl, h('span', { text: 'Show abliterated models' }))),
+      h('label', { class: 'tick', for: 'models-abliterated' }, abl, h('span', { text: 'Show models with their refusals removed' }))),
     about,
     els.list, els.more);
   renderList();

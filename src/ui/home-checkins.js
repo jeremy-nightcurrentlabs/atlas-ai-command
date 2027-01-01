@@ -1,4 +1,4 @@
-// Home, Abilities, "By itself": the summary of the day, and the list Atlas keeps an eye on.
+// Home, Abilities, "Automatic updates": the summary of the day, and the list Atlas keeps an eye on.
 import { h, swap, api, act, toast, notice, confirmBox, plural } from './util.js';
 import { locale } from './words.js';
 import { icon } from './icons.js';
@@ -109,7 +109,7 @@ export const panel = {
     el.body = h('div', { hidden: true }, h('div', { class: 'ck-two' },
       h('div', {}, el.briefTop, h('div', { class: 'ck-fields ck-when' }, h('div', { class: 'field' }, h('label', { for: 'ck-time', text: 'At' }), el.time), h('div', { class: 'field' }, h('label', { text: 'On' }), el.days)), el.briefMore),
       h('div', {}, el.eyeTop, el.add, el.eyeMore)), el.where);
-    el.root = h('section', { class: 'panel', id: 'home-checkins' }, h('div', { class: 'panel-head' }, h('h2', { text: 'By itself' }), el.meta), el.wait, el.body);
+    el.root = h('section', { class: 'panel', id: 'home-checkins' }, h('div', { class: 'panel-head' }, h('h2', { text: 'Automatic updates' }), el.meta), el.wait, el.body);
     let seen = '';
     live.on('state', st => { const k = JSON.stringify([st.parts?.checkins, st.parts?.home?.watching, st.parts?.email, st.parts?.channels, (st.brains || []).length]); if (k !== seen) { seen = k; if (el.root.offsetParent) load(); } });
     live.on('checkins', n => notice(n.title, [...n.lines, n.more ? `And ${n.more} more.` : '', 'All of it stands on the Home screen, in the chat.'], { ico: icon('bell', 20), key: 'checkins' }));

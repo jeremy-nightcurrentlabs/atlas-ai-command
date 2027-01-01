@@ -37,17 +37,17 @@ const TONE = { running: 'star', done: 'go', failed: 'stop', stopped: 'grey', 'ti
 // ---------------- careful commands: commands that run with reduced rights ----------------
 
 const CAREFUL = [
-  { mode: 'brains', name: 'Commands a brain asks for run with reduced rights', sub: 'Commands you type yourself here run with full rights.', tag: 'Recommended' },
-  { mode: 'all', name: 'Every command runs with reduced rights, also the ones I type', sub: 'The most careful choice. A few tools may not work this way.', tag: 'Safest' },
-  { mode: 'off', name: 'Every command runs with full rights', sub: 'A command can do anything you can do on this PC.' },
+  { mode: 'brains', name: 'Commands a model asks for cannot change the whole PC', sub: 'They run with reduced rights. Commands you type yourself here run with full rights.', tag: 'Recommended' },
+  { mode: 'all', name: 'No command can change the whole PC, also not the ones I type', sub: 'The most careful choice. A few tools may not work this way.', tag: 'Safest' },
+  { mode: 'off', name: 'Every command can change the whole PC', sub: 'A command can do anything you can do on this PC.' },
 ];
 /** The core's note on a run, said to the owner. Its sentence after a careful command reported a problem is written for a brain. */
 const noteWords = (n, how) => (!n ? '' : /^This command ran with reduced rights/.test(n)
   ? (how !== 'bubblewrap' && how !== 'flatpak'
     ? 'This ran with reduced rights, so it could not change most files outside this folder.'
-    : 'This ran with reduced rights, so it could change files only in this folder.') + ' If it needed more than that, you can give this folder full rights under "How commands run" below.'
+    : 'This ran with reduced rights, so it could change files only in this folder.') + ' If it needed more than that, you can give this folder full rights under "Safety" below.'
   : n);
-const CAREFUL_SHORT = { brains: 'Commands a brain asks for run with reduced rights.', all: 'Every command runs with reduced rights.', off: 'Every command runs with full rights.' };
+const CAREFUL_SHORT = { brains: 'Commands a model asks for cannot change the whole PC.', all: 'No command can change the whole PC.', off: 'Every command can change the whole PC.' };
 
 /** What reduced rights do on this kind of computer, in plain words. */
 export function carefulWords(how) {
@@ -97,8 +97,8 @@ export function makeTerminal({ live, get, onOpen, allowChanges, ask }) {
 
   function drawHead() {
     const running = mine().filter(r => r.state === 'running').length;
-    swap(head, icon('terminal', 18), h('span', { class: 'ws-term-title', text: 'Commands' }),
-      h('span', { class: 'ws-term-sum', text: running ? `${running} running now` : st.open ? '' : 'Run a program in this folder' }),
+    swap(head, icon('terminal', 18), h('span', { class: 'ws-term-title', text: 'Command window' }),
+      h('span', { class: 'ws-term-sum', text: running ? `${running} running now` : st.open ? '' : 'For typed commands' }),
       h('span', { class: 'ws-term-show', text: st.open ? 'Hide' : 'Show' }), icon(st.open ? 'down' : 'right', 16));
     head.setAttribute('aria-expanded', st.open ? 'true' : 'false');
   }
@@ -180,7 +180,7 @@ export function makeTerminal({ live, get, onOpen, allowChanges, ask }) {
   }
 
   // ---- reduced rights: the setting for every workspace, and full rights for this one ----
-  let carefulOpen = null;            // null: open only when something needs reading
+  let carefulOpen = false;
   function carefulPart(w) {
     const c = st.over?.careful;
     if (!c) return null;
@@ -212,10 +212,9 @@ export function makeTerminal({ live, get, onOpen, allowChanges, ask }) {
       save({ workspaceId: w.id, fullRights: want }, tick, want ? `Saved: commands in ${w.name} run with full rights.` : `Saved: commands in ${w.name} run with reduced rights again.`);
     });
     const words = carefulWords(c.how);
-    const needsReading = !c.can || !!blocked;
-    const d = h('details', { class: 'ws-careful', 'data-key': 'careful', open: carefulOpen ?? needsReading },
-      h('summary', {}, icon('lock', 16), h('span', { class: 'ws-careful-title', text: 'How commands run' }),
-        h('span', { class: 'ws-careful-now', text: isLifted('careful') && mode !== 'off' && c.can && !full && !blocked ? 'Commands a brain on this PC runs have full rights for now.' : !c.can ? 'Full rights, because reduced rights are not possible here.' : (full || blocked) && mode !== 'off' ? 'Full rights in this folder.' : CAREFUL_SHORT[mode] })),
+    const d = h('details', { class: 'ws-careful', 'data-key': 'careful', open: carefulOpen },
+      h('summary', {}, icon('lock', 16), h('span', { class: 'ws-careful-title', text: 'Safety' }),
+        h('span', { class: 'ws-careful-now', text: isLifted('careful') && mode !== 'off' && c.can && !full && !blocked ? 'Commands a model on this PC runs can change the whole PC for now.' : !c.can ? 'Commands can change the whole PC, because this PC cannot limit them.' : (full || blocked) && mode !== 'off' ? 'Commands in this folder can change the whole PC.' : CAREFUL_SHORT[mode] })),
       h('div', { class: 'ws-careful-in' },
         !c.can && c.why ? h('p', { class: 'note warn', role: 'status' }, icon('warn', 17), h('span', { text: `${c.why} Until then, commands run with full rights.` })) : null,
         c.can && blocked ? h('p', { class: 'note warn', role: 'status' }, icon('warn', 17), h('span', { text: blocked.why })) : null,
@@ -254,7 +253,7 @@ export function makeTerminal({ live, get, onOpen, allowChanges, ask }) {
         await act(go, async () => { st.over = await api('/api/terminal/allow', { method: 'POST', body: { workspaceId: w.id, allow: true } }); toast(`Commands are allowed in ${w.name}.`); draw(); });
       });
       swap(body, what,
-        h('p', { class: 'ws-term-off' }, icon('lock', 17), h('span', { text: w.write ? ' Commands are not allowed in this workspace yet.' : ' Commands are not allowed here, because this workspace is set to look only.' })),
+        h('p', { class: 'ws-term-off' }, icon('lock', 17), h('span', { text: w.write ? ' Commands are not allowed in this workspace yet.' : ' Commands are not allowed here, because Atlas may only read this folder.' })),
         h('p', { class: 'hint detail-only', text: st.over.note || '' }),
         h('div', { class: 'row wrap' }, go));
       outEl = null;
@@ -269,7 +268,7 @@ export function makeTerminal({ live, get, onOpen, allowChanges, ask }) {
     const input = h('input', { type: 'text', id: 'term-command', class: 'ws-term-input', value: st.typed, autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off', maxlength: 8000, 'aria-describedby': 'term-example', 'data-key': 'term-command' });
     const run = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'term-run' }, icon('open', 16), h('span', { text: 'Run' }));
     const problem = h('p', { class: 'note bad ws-term-problem', role: 'alert', hidden: true });
-    const form = h('form', { class: 'ws-term-form' }, h('label', { for: 'term-command', text: 'Command' }), h('div', { class: 'ws-term-line' }, input, run), h('span', { class: 'hint', id: 'term-example', text: 'For example: node --version' }));
+    const form = h('form', { class: 'ws-term-form' }, h('label', { for: 'term-command', text: 'Command' }), h('div', { class: 'ws-term-line' }, input, run), h('span', { class: 'hint', id: 'term-example', text: /Windows/.test(navigator.userAgent) ? 'For example, dir shows what is in this folder.' : 'For example, ls shows what is in this folder.' }));
     // Up and Down bring back earlier commands, as in any terminal. What was being typed comes back at the end.
     input.addEventListener('input', () => { st.back = -1; });
     input.addEventListener('keydown', e => {

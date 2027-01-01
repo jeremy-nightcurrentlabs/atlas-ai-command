@@ -30,6 +30,8 @@ const GROUP = {
   'Browser control': 'Use websites in a browser window you can watch. You turn it on under "Your browser".',
   Connectors: 'What the connectors you added can do. Each one is listed on the Connectors tab.',
 };
+/** The names of groups that say too little by themselves. The core keeps its own: models and the choices of the owner go by them. */
+const CALLED = { 'Code map': 'What Atlas knows about your files', Browser: 'Test my own website', 'Browser control': 'Use websites for me' };
 const POLICY = [['ask', 'Ask first'], ['allow', 'Allow'], ['off', 'Off']];
 
 /** The first sentence of a description written for a brain: enough for a person to know what the tool is. */
@@ -135,12 +137,12 @@ function toolRow(t, off) {
 }
 
 function groupRow(name, list) {
-  const off = !view.enabled;
+  const off = !view.enabled, called = CALLED[name] || name;
   const live = list.filter(t => t.policy !== 'off');
   const state = !live.length ? 'off' : live.length === list.length ? 'on' : 'some';
   const setGroup = (to, btn) => stay(btn, async () => {
     for (const t of list) { if (to && t.policy === 'off') await api(`/api/tools/${t.name}/policy`, { method: 'POST', body: { policy: 'default' } }); if (!to && t.policy !== 'off') await api(`/api/tools/${t.name}/policy`, { method: 'POST', body: { policy: 'off' } }); }
-    toast(to ? `Saved: the ${name} tools are on, each with its usual choice.` : `Saved: the ${name} tools are off.`);
+    toast(to ? `Saved: the ${called} tools are on, each with its usual choice.` : `Saved: the ${called} tools are off.`);
     await load();
   });
   const sw = (to, word) => {
@@ -155,7 +157,7 @@ function groupRow(name, list) {
   const fold = h('div', { class: 'fold-part', id, hidden: !open }), head = h('button', { type: 'button', class: 'fold-open', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': id, 'data-key': `grp-open-${name}` },
     icon('down', 16),
     h('span', { class: 'fold-text' },
-      h('span', { class: 'fold-name' }, h('span', { class: 'strong', text: name }),
+      h('span', { class: 'fold-name' }, h('span', { class: 'strong', text: called }),
         h('span', { class: 'fold-count', text: plural(list.length, 'tool') }),
         state === 'some' ? h('span', { class: 'pill grey', text: `${plural(list.length - live.length, 'tool')} off` }) : null),
       h('span', { class: 'fold-sub', text: GROUP[name] || 'Tools that came with something you added.' })));
@@ -166,9 +168,9 @@ function groupRow(name, list) {
     if (now) { opened.add(name); fill(); } else opened.delete(name);
     fold.hidden = !now; head.setAttribute('aria-expanded', now ? 'true' : 'false');
   });
-  return h('li', { class: `fold-row${off || state === 'off' ? ' is-off' : ''}`, 'aria-label': `${name} tools` },
+  return h('li', { class: `fold-row${off || state === 'off' ? ' is-off' : ''}`, 'aria-label': `${called} tools` },
     h('div', { class: 'fold-head' }, head,
-      h('div', { class: 'seg-buttons on-off', role: 'group', 'aria-label': `${name} tools on or off` }, sw(true, 'On'), sw(false, 'Off'))),
+      h('div', { class: 'seg-buttons on-off', role: 'group', 'aria-label': `${called} tools on or off` }, sw(true, 'On'), sw(false, 'Off'))),
     fold);
 }
 

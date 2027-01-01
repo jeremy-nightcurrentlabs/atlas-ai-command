@@ -15,7 +15,7 @@ export const LINK = {
   off: 'Off',
 };
 export const linkOf = n => (LINK[n?.link] ? n.link : 'checking');
-export const POSITION = { open: 'Open', paused: 'Paused', draining: 'Finishing', held: 'Held' };
+export const POSITION = { open: 'Running', paused: 'Paused', draining: 'Finishing', held: 'Stopped' };
 /** Is what this PC last said about itself still worth showing as a figure? */
 export const known = n => n.key === 'me' || ['live', 'late', 'older', 'paused'].includes(linkOf(n));
 // A PC that keeps its queue to itself, or runs an older Atlas, still says how many are waiting and running.

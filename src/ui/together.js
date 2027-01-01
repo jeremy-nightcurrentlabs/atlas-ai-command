@@ -1,10 +1,10 @@
 // Several models on one graphics card: the window where the owner chooses which ones stay loaded. The rules are in the core
 // (core/parts/together.ts). keepLoaded() opens it from any screen.
-import { h, swap, api, act, modal, toast, mem, num, nameNode } from './util.js';
+import { h, swap, api, act, modal, toast, mem, num, nameNode, wordsOf } from './util.js';
 import { icon } from './icons.js';
 
 const KIND = { text: 'Answers', picture: 'Pictures', video: 'Videos' };
-const STATE = { busy: ['go', 'Working'], idle: ['go', 'Loaded'], loading: ['finish', 'Loading'] };
+const STATE = { busy: ['go', 'Working'], idle: ['go', 'Ready'], loading: ['finish', 'Starting'] };
 
 let opening = false;              // a second press while the list is being read must not open a second window
 
@@ -34,7 +34,7 @@ export async function keepLoaded() {
       return h('li', { class: 'row-item' }, box,
         h('label', { class: 'grow', for: id },
           h('span', { class: 'strong' }, nameNode(m.name)),
-          h('span', { class: 'row-sub' }, h('span', { text: KIND[m.kind] }), h('span', { text: `About ${mem(m.needMb)}` }), m.ctx ? h('span', { text: `Keeps ${num(m.ctx)} tokens in mind` }) : null, pill ? h('span', { class: `pill ${pill[0]}`, text: pill[1] }) : null),
+          h('span', { class: 'row-sub' }, h('span', { text: KIND[m.kind] }), h('span', { text: `About ${mem(m.needMb)}` }), m.ctx ? h('span', { text: `Remembers about ${num(wordsOf(m.ctx))} words at a time` }) : null, pill ? h('span', { class: `pill ${pill[0]}`, text: pill[1] }) : null),
           m.why ? h('span', { class: 'row-sub', text: m.why }) : null));
     }));
     /** What the choice would take. Nothing is changed yet. */

@@ -126,7 +126,7 @@ export class Door extends EventEmitter {
     if (m === 'off') return {};
     if (m === 'tailscale') {
       const t = all.find(a => a.kind === 'tailscale');
-      return t ? { address: t.address } : { why: 'Tailscale is not running on this PC. Start Tailscale, and the door opens by itself.' };
+      return t ? { address: t.address } : { why: 'Tailscale is not running on this PC. Start Tailscale, and people can connect.' };
     }
     const want = this.core.store.getSetting('door.address', '');
     return all.some(a => a.address === want) ? { address: want } : { why: 'The network address you chose is not there right now. It may have changed: choose again.' };
@@ -227,7 +227,7 @@ export class Door extends EventEmitter {
     this.problem = why ?? '';
     let cert: DoorCert | null = null;
     // Without the certificate the owner asked for, the door for people stays shut. It never falls back to plain by itself.
-    if (address) try { cert = this.certFor(address, nets); want.set(address, 'full'); } catch (e) { this.problem = 'The key for encryption could not be saved on this PC, so the door for people stays closed. Is the disk full?'; log('door', 'no certificate: ' + (e as Error).message); }
+    if (address) try { cert = this.certFor(address, nets); want.set(address, 'full'); } catch (e) { this.problem = 'The key for encryption could not be saved on this PC, so people cannot connect yet. Is the disk full?'; log('door', 'no certificate: ' + (e as Error).message); }
     // An address that may offer more than before just does. One that must offer less is closed first, with every line it has.
     for (const o of [...this.openings.values()]) { const w = want.get(o.address); if (!w || o.port !== port || WIDTH[w] < WIDTH[o.level]) await this.close(o); else o.level = w; }
     for (const o of this.openings.values()) this.certify(o, o.level === 'full' ? cert : null);
@@ -255,7 +255,7 @@ export class Door extends EventEmitter {
     const drop = takeSealed(server, id => (at.level === 'ear' ? null : this.core.people.lineSecret(id)), () => at.cert);
     const at: Opening = { address, port, level, server, drop, cert };
     try { await new Promise<void>((ok, no) => { server.once('error', no); server.listen(port, address, () => ok()); }); }
-    catch (e) { return (e as any).code === 'EADDRINUSE' ? `Another program is already using port ${port}. Choose a different port.` : `The door could not open on ${address}.`; }
+    catch (e) { return (e as any).code === 'EADDRINUSE' ? `Another program is already using port ${port}. Choose a different port.` : `Nobody can connect at ${address}.`; }
     server.on('error', () => { /* one connection that failed is not the end of the door */ });
     this.openings.set(address, at);
     return '';
@@ -436,7 +436,7 @@ export class Door extends EventEmitter {
       }
       // The mesh: another PC keeps a line open for news, and asks before it sends work.
       if (p === '/api/mesh' && method === 'GET') {
-        if (!me.pc) throw new DoorError(403, 'This is for PCs in a pool');
+        if (!me.pc) throw new DoorError(403, 'This is for linked PCs');
         res.writeHead(200, { ...HEADERS, 'Content-Type': 'text/event-stream', Connection: 'keep-alive' });
         if (!this.core.mesh.listen(res, me.id, people.mark(this.keyOf(req)), req.headers['x-atlas-node'])) res.end();
         return;
@@ -444,14 +444,14 @@ export class Door extends EventEmitter {
       // Shared Model Split: this PC lends its card for a part of a model of theirs.
       const loan = /^\/api\/split\/(borrow|beat|return)$/.exec(p);
       if (loan && method === 'POST') {
-        if (!me.pc || !isSealed(req)) throw new DoorError(403, 'This is for PCs in a pool');
+        if (!me.pc || !isSealed(req)) throw new DoorError(403, 'This is for linked PCs');
         const b = await this.body(req), { split } = this.core;
         return json(200, loan[1] === 'borrow' ? await split.lend(me.id, b) : loan[1] === 'beat' ? split.beat(me.id, b.id) : await split.giveBack(me.id, b.id));
       }
       // A linked PC asks this one to share: the owner here answers on the screen (asks.ts).
       const share = /^\/api\/share\/(ask|see|end)$/.exec(p);
       if (share && method === 'POST') {
-        if (!me.pc || !isSealed(req)) throw new DoorError(403, 'This is for PCs in a pool');
+        if (!me.pc || !isSealed(req)) throw new DoorError(403, 'This is for linked PCs');
         return json(200, this.core.asks.answer(me.id, share[1], await this.body(req, 4000)));
       }
       if (p === '/api/mesh/offer' && method === 'POST') return json(200, this.core.mesh.offer(me.id, await this.body(req)));
@@ -536,12 +536,12 @@ export const DOOR_HELP = {
   tailscale: [
     'Install Tailscale (tailscale.com) on this PC and sign in. It is free for personal use.',
     'In Tailscale, share this PC with each person: open the Tailscale admin page, choose this machine, press Share, and send them the link. They install Tailscale and accept.',
-    'Here in Atlas, choose "Through Tailscale". The door opens on this PC\'s Tailscale address by itself.',
+    'Here in Atlas, choose "From anywhere, with the free app Tailscale".',
     'Make an invitation for each person above and send them the link and the code. They open the link in a browser while Tailscale is on.',
   ],
   other: [
-    'If you and the people you are sharing with are already on the same VPN or the same home network, choose "Another private network" and pick the address they can reach.',
-    'Other PCs in your pool are always encrypted by Atlas itself, on any network. For a person who opens the link in a browser, a VPN does that. On a home network Atlas can do it: when you invite someone, press "Encrypt the link".',
+    'If you and the people you are sharing with are already on the same VPN or the same home network, choose "Only at home, or through your own VPN" and pick the address they can reach.',
+    'Your linked PCs are always encrypted by Atlas itself, on any network. For a person who opens the link in a browser, a VPN does that. On a home network Atlas can do it: when you invite someone, press "Encrypt the link".',
     'Never forward this port on your router to the internet. Atlas will not listen on a public address.',
   ],
 };

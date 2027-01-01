@@ -1,5 +1,5 @@
 // Adding a model on the internet as a brain, with a key the owner makes at the company. The key goes to the core once and is never shown again.
-import { h, api, act, toast, confirmBox } from './util.js';
+import { h, api, act, toast, confirmBox, wordsOf } from './util.js';
 import { icon } from './icons.js';
 
 const MANY = 12;             // from here on a list gets a box to search in
@@ -54,7 +54,7 @@ function modelForm(p, { live, run, redraw }) {
     if (!(await confirmBox(`Remove the key for ${p.company}?`, ['Atlas deletes it from this PC. Your brains from there stay in the list, but cannot answer until you add a key again.', 'To make the key useless everywhere, delete it at the company too.'], 'Remove it'))) return;
     act(leave, async () => { mem.view = await api(`/api/online/${p.id}/key`, { method: 'DELETE', pinFor: `remove the key for ${p.company}` }); mem.models[p.id] = undefined; toast(`The key for ${p.company} was removed.`); redraw(); });
   });
-  const again = h('button', { type: 'button', class: 'btn small', 'data-key': 'online-again', onclick: () => { mem.models[p.id] = undefined; mem.wrong[p.id] = ''; redraw(); } }, icon('refresh', 13), h('span', { text: 'Look again' }));
+  const again = h('button', { type: 'button', class: 'btn small', 'data-key': 'online-again', onclick: () => { mem.models[p.id] = undefined; mem.wrong[p.id] = ''; redraw(); } }, icon('refresh', 13), h('span', { text: 'Refresh' }));
   const top = h('div', { class: 'row wrap' }, h('span', { class: 'pill go' }, icon('check', 11), 'Key saved'), leave, again);
   if (mem.wrong[p.id]) return h('div', { class: 'stack' }, top, h('p', { class: 'note warn', role: 'alert', text: mem.wrong[p.id] }));
   if (!all) { list(p.id, redraw); return h('div', { class: 'stack' }, top, h('p', { class: 'muted', text: `Asking ${p.company} for its models...` })); }
@@ -66,7 +66,7 @@ function modelForm(p, { live, run, redraw }) {
   nameIn.addEventListener('input', () => { mem.name = nameIn.value; });
   const price = h('p', { class: 'hint', role: 'status' }), size = Math.min(8, Math.max(3, all.length));
   const pick = h('select', { id: 'online-model', size });
-  const tell = () => { const m = chosen(); price.textContent = `${cost(m)}${m.ctx ? ` It can keep about ${words(m.ctx)} tokens in mind.` : ''}`; if (!mem.name) nameIn.value = m.name.slice(0, 80); };
+  const tell = () => { const m = chosen(); price.textContent = `${cost(m)}${m.ctx ? ` It remembers about ${words(wordsOf(m.ctx))} words at a time.` : ''}`; if (!mem.name) nameIn.value = m.name.slice(0, 80); };
   const fill = () => {
     const q = mem.find.toLowerCase().split(/\s+/).filter(Boolean), some = all.filter(m => q.every(w => `${m.name} ${m.id}`.toLowerCase().includes(w)));
     if (some.length && !some.some(m => m.id === mem.pick[p.id])) mem.pick[p.id] = some[0].id;
@@ -105,7 +105,7 @@ function modelForm(p, { live, run, redraw }) {
 export function onlineForm({ live, run, redraw }) {
   const v = mem.view;
   if (!v && !mem.loading && !mem.error) look(redraw);
-  const again = h('button', { type: 'button', class: 'btn small', 'data-key': 'online-look', onclick: () => { mem.view = null; mem.error = ''; redraw(); } }, icon('refresh', 13), h('span', { text: 'Look again' }));
+  const again = h('button', { type: 'button', class: 'btn small', 'data-key': 'online-look', onclick: () => { mem.view = null; mem.error = ''; redraw(); } }, icon('refresh', 13), h('span', { text: 'Refresh' }));
   if (mem.error) return h('div', { class: 'stack' }, h('p', { class: 'note bad', text: mem.error }), h('div', {}, again));
   if (!v) return h('p', { class: 'muted', text: 'Looking...' });
   if (!v.allowed) return h('div', { class: 'stack' }, h('div', { class: 'note warn', role: 'status' }, icon('safety', 20), h('div', {},

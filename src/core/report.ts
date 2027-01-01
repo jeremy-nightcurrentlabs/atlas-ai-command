@@ -94,7 +94,7 @@ export function reportOf(job: Of, everyFile: readonly Reviewed[]): Report | null
   if (job.verdict === 'problems') failed.push({ text: 'The last check by a helper found problems that may still be there.' });
   const tried = job.verdict === 'good' && !!job.byTrying;
   if (tried) { passed.push({ text: 'A helper tried the work and found nothing wrong.' }); strong.push('A helper tried the work and found nothing wrong.'); }
-  else if (job.verdict === 'good') { passed.push({ text: 'A helper read the work and found nothing wrong.' }); unchecked.push({ text: 'The helper only read the work, and did not try it.' }); part ||= 'A helper read the work and found nothing wrong, but did not try it.'; }
+  else if (job.verdict === 'good') { passed.push({ text: 'A helper read the work and found nothing wrong.' }); unchecked.push({ text: 'The helper only read the work, and did not try it.' }); part ||= code.some(f => PAGE.test(f.path) && f.change !== 'deleted') ? 'Checked by reading only. Open the page to see if it works.' : 'Checked by reading only. Try it to see if it works.'; }
   if (said(/it also passed tests written from your request/)) passed.push({ text: 'It also passed tests that a helper wrote from your request alone.' });
   if (said(/check of the work did not finish/)) unchecked.push({ text: 'A helper was to check the work, but did not finish.' });
 

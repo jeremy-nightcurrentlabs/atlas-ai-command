@@ -1,6 +1,6 @@
 // Before and after, side by side. Used for the Changes tab (from git's own diff) and for a
 // change a brain suggests (worked out here, line by line). Written for Atlas: no library.
-import { h } from './util.js';
+import { h, plural } from './util.js';
 
 /** Rows from git's unified diff text: { kind: 'same'|'gone'|'new'|'both'|'skip', a, b, an, bn }. */
 export function rowsFromUnified(diff) {
@@ -76,9 +76,12 @@ export function rowsFromTexts(before, after) {
 
 export const countChanges = rows => ({ gone: rows.filter(r => r.kind === 'gone' || r.kind === 'both').length, added: rows.filter(r => r.kind === 'new' || r.kind === 'both').length });
 
+/** "2 lines added", and nothing about what did not happen. */
+export const linesWords = n => [n.gone && `${plural(n.gone, 'line')} removed`, n.added && `${plural(n.added, 'line')} added`].filter(Boolean).join(', ') || 'Nothing is different';
+
 /**
  * The rows as a table. Wide: Before on the left, After on the right. Narrow (stacked): one column,
- * with the lines taken out above the lines put in. Signs and words, never colour alone.
+ * with the lines removed above the lines added. Signs and words, never colour alone.
  */
 export function diffTable(rows, { before = 'Before', after = 'After', stacked = false } = {}) {
   if (!rows.length) return h('p', { class: 'empty', text: 'Nothing is different.' });
@@ -88,8 +91,8 @@ export function diffTable(rows, { before = 'Before', after = 'After', stacked = 
     const body = [];
     let block = [];
     const flush = () => {
-      for (const r of block) if (r.a !== undefined) body.push(h('tr', {}, h('td', { class: 'df-n', text: r.an ?? '' }), h('td', { class: 'df-n' }), sign('gone', '\u2212', 'Taken out: '), h('td', { class: 'df-t gone', text: r.a })));
-      for (const r of block) if (r.b !== undefined) body.push(h('tr', {}, h('td', { class: 'df-n' }), h('td', { class: 'df-n', text: r.bn ?? '' }), sign('added', '+', 'Put in: '), h('td', { class: 'df-t added', text: r.b })));
+      for (const r of block) if (r.a !== undefined) body.push(h('tr', {}, h('td', { class: 'df-n', text: r.an ?? '' }), h('td', { class: 'df-n' }), sign('gone', '\u2212', 'Removed: '), h('td', { class: 'df-t gone', text: r.a })));
+      for (const r of block) if (r.b !== undefined) body.push(h('tr', {}, h('td', { class: 'df-n' }), h('td', { class: 'df-n', text: r.bn ?? '' }), sign('added', '+', 'Added: '), h('td', { class: 'df-t added', text: r.b })));
       block = [];
     };
     for (const r of rows) {
@@ -98,7 +101,7 @@ export function diffTable(rows, { before = 'Before', after = 'After', stacked = 
     }
     flush();
     return h('div', { class: 'df-wrap', tabindex: 0, role: 'group', 'aria-label': 'Before and after' },
-      h('p', { class: 'df-key' }, h('span', { class: 'df-key-item gone' }, h('b', { 'aria-hidden': 'true', text: '\u2212' }), ` ${before}: taken out`), h('span', { class: 'df-key-item added' }, h('b', { 'aria-hidden': 'true', text: '+' }), ` ${after}: put in`)),
+      h('p', { class: 'df-key' }, h('span', { class: 'df-key-item gone' }, h('b', { 'aria-hidden': 'true', text: '\u2212' }), ` ${before}: removed`), h('span', { class: 'df-key-item added' }, h('b', { 'aria-hidden': 'true', text: '+' }), ` ${after}: added`)),
       h('table', { class: 'df stacked' },
         h('colgroup', {}, h('col', { class: 'c-n' }), h('col', { class: 'c-n' }), h('col', { class: 'c-s' }), h('col')),
         h('tbody', {}, body)));
@@ -110,6 +113,6 @@ export function diffTable(rows, { before = 'Before', after = 'After', stacked = 
       h('thead', {}, h('tr', {}, h('th', { colspan: 3, text: before }), h('th', { colspan: 3, text: after }))),
       h('tbody', {}, rows.map(r => r.kind === 'skip' ? skip(6)
         : h('tr', {},
-          side(r.a, r.an, r.kind === 'gone' || r.kind === 'both' ? 'gone' : r.kind === 'new' ? 'none' : '', r.kind === 'gone' || r.kind === 'both' ? '\u2212' : '', 'Taken out: '),
-          side(r.b, r.bn, r.kind === 'new' || r.kind === 'both' ? 'added' : r.kind === 'gone' ? 'none' : '', r.kind === 'new' || r.kind === 'both' ? '+' : '', 'Put in: '))))));
+          side(r.a, r.an, r.kind === 'gone' || r.kind === 'both' ? 'gone' : r.kind === 'new' ? 'none' : '', r.kind === 'gone' || r.kind === 'both' ? '\u2212' : '', 'Removed: '),
+          side(r.b, r.bn, r.kind === 'new' || r.kind === 'both' ? 'added' : r.kind === 'gone' ? 'none' : '', r.kind === 'new' || r.kind === 'both' ? '+' : '', 'Added: '))))));
 }

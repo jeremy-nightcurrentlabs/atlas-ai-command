@@ -107,11 +107,11 @@ test('on the screen a refused call for helpers is a fault only when no other fol
 });
 async function refused() {
   const { noteUse, usedLine } = await import('../src/ui/approvals.js'), text = (e: any): string => (typeof e === 'string' ? e : e.textContent + e.kids.map(text).join('')), red = (e: any): boolean => e.className === 'bad' || !!e.kids?.some(red), line = () => usedLine(t.used) as any;
-  const t: any = { done: false, helpers: [{ id: 'a' }] }, no = { tool: 'use_helpers', title: 'Work with helpers', ok: false, reason: 'x' }, stands = () => t.used.map((u: any) => u.stand?.() ?? u.ok);
-  noteUse(t, { tool: 'write_file', title: 'Write', ok: true }); noteUse(t, no); assert.deepEqual(stands(), [true, 'open']); assert.match(text(line()), /Work with helpers \(not started yet\)/); assert.equal(red(line()), false);
+  const t: any = { done: false, helpers: [{ id: 'a' }] }, no = { tool: 'use_helpers', title: 'Splitting up the work', ok: false, reason: 'x' }, stands = () => t.used.map((u: any) => u.stand?.() ?? u.ok);
+  noteUse(t, { tool: 'write_file', title: 'Write', ok: true }); noteUse(t, no); assert.deepEqual(stands(), [true, 'open']); assert.match(text(line()), /Splitting up the work \(not started yet\)/); assert.equal(red(line()), false);
   noteUse(t, no); assert.deepEqual(stands(), [true, 'open'], 'only the last one counts');
   t.helpers = [{ id: 'a' }, { id: 'b' }]; assert.deepEqual(stands(), [true, 'over']); assert.doesNotMatch(text(line()), /helpers/);
-  noteUse(t, no); t.done = true; assert.deepEqual(stands(), [true, 'failed']); assert.match(text(line()), /Work with helpers \(did not work\)/); assert.equal(red(line()), true);
+  noteUse(t, no); t.done = true; assert.deepEqual(stands(), [true, 'failed']); assert.match(text(line()), /Splitting up the work \(did not work\)/); assert.equal(red(line()), true);
   noteUse(t, { ...no, ok: true }); noteUse(t, { tool: 'write_file', ok: false, stopped: true, reason: 'Stopped.' }); assert.deepEqual(stands(), [true]);
 }
 

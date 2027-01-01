@@ -78,7 +78,7 @@ function draw() {
     swap(p.trade, head('Buy or sell'), said ? h('p', { class: 'note home-said', role: 'status', text: said }) : null, trouble ? bad(trouble) : null,
       h('form', { onsubmit: e => { e.preventDefault(); const n = Number(p.amount.value); if (!p.symbol.value.trim()) { p.symbol.focus(); return; } if (!(n > 0)) { p.amount.focus(); return; } go(e.submitter, 'order', { side: order.side, symbol: p.symbol.value, [order.by]: n }, sold); } },
         h('div', { class: 'row wrap home-segs' }, seg('What do you want to do?', 'side', [['buy', 'Buy'], ['sell', 'Sell']]), seg('How do you count?', 'by', [['money', 'In dollars'], ['shares', 'In shares']])),
-        h('div', { class: 'row wrap pt-fields' }, h('div', { class: 'field' }, h('label', { for: 'pt-symbol', text: 'Short name of the stock' }), p.symbol), h('div', { class: 'field' }, h('label', { for: 'pt-amount', text: money ? 'How many dollars?' : 'How many shares?' }), p.amount)),
+        h('div', { class: 'row wrap pt-fields' }, h('div', { class: 'field' }, h('label', { for: 'pt-symbol', text: 'Stock symbol, such as AAPL' }), p.symbol), h('div', { class: 'field' }, h('label', { for: 'pt-amount', text: money ? 'How many dollars?' : 'How many shares?' }), p.amount)),
         h('p', { class: 'hint', text: 'Every trade happens at the last price paid. When the market is closed, that is the last one of the day.' }),
         h('div', { class: 'row end' }, h('button', { type: 'submit', class: 'btn primary', 'data-key': 'pt-go' }, h('span', { text: buy ? 'Buy' : 'Sell' })))), p.chart);
     drawWorth(v); drawPast(v, a);
@@ -91,9 +91,9 @@ function draw() {
   if (v.ready) drawWatch(v);
   swap(p.board, head('Who is doing best'), h('ol', { class: 'home-list home-points' }, v.board.map(x => h('li', {}, h('span', { class: 'grow', text: x.userId === 'owner' ? 'You' : x.name }), h('span', { class: 'pt-num' }, h('span', { class: 'strong', text: usd(x.worth) }), h('span', { class: 'row-sub' + tone(x.gainPercent), text: percent(x.gainPercent) }))))));
   p.keys.need(!v.ready);
-  swap(p.keys.meta, h('span', { class: `pill ${v.ready ? 'go' : 'grey'}` }, v.ready ? icon('check', 14) : null, v.ready ? v.service : 'No key yet'));
+  swap(p.keys.meta, h('span', { class: `pill ${v.ready ? 'go' : 'grey'}` }, v.ready ? icon('check', 14) : null, v.ready ? v.service : 'Not set up yet'));
   swap(p.keys.body, h('p', { class: 'strong', text: v.service }),
-    h('p', { class: 'home-p', text: 'A free account for paper trading is enough, and it needs only an email address. Alpaca gets the short names of the stocks, and nothing else about you. No order is ever sent.' }),
+    h('p', { class: 'home-p', text: 'A free account for paper trading is enough, and it needs only an email address. Alpaca gets the stock symbols, and nothing else about you. No order is ever sent.' }),
     h('div', { class: 'row wrap home-acts' }, button('pt-key', `btn${v.ready ? ' small' : ' primary'}`, v.ready ? 'Change the key' : 'Add the key', keyBox, 'key'),
       v.ready ? button('pt-key-off', 'btn small quiet-danger', 'Remove', async b => { if (await confirmBox('Remove the key for Alpaca?', 'There are no prices any more until you add one again. Your account stays.', 'Remove it')) act(b, async () => { await api('/api/home-paper/key', { method: 'POST', body: { id: null } }); toast('The key is removed from this PC.'); await load(); }); }) : away(v.signUp, 'Get a key', 'btn small ghost')));
 }

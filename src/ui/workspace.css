@@ -549,7 +549,7 @@ dialog.confirm.wide { --box-w: 680px; }
 .ws-actions-where { margin: 0; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-actions-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .ws-actions-grid .btn { padding-inline-start: 8px; padding-inline-end: 8px; white-space: nowrap; }
-.ws-foot-links { display: grid; grid-template-columns: 1fr 1fr; gap: 0 6px; }
+.ws-foot-links { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
 .ws-foot-link { display: flex; align-items: center; min-width: 0; min-height: 32px; padding: 2px 4px; border: 0; border-radius: 4px; background: none; color: var(--text-2); font: 600 13.5px/1.25 var(--font-body); text-align: start; cursor: pointer; }
 .ws-foot-link:hover { color: var(--text); background: var(--surface-2); }
 .ws-foot-links > .ws-map:has(details[open], .busy) { grid-column: 1 / -1; }
@@ -627,8 +627,6 @@ dialog.confirm.wide { --box-w: 680px; }
   /* in a low window the answers give way first, so Send is always in sight */
   & .ws-ask-log { min-height: 90px; }
   & .ws > .ws-ask { overflow-y: auto; }
-  & .ws-map-line > span:not(.working) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  & .ws-map details[open] .ws-map-line > span { white-space: normal; }
   & .ws-tab { min-height: 38px; }
   & .ws-term-head { min-height: 40px; }
   /* the open file keeps some room however tall the Commands panel is */

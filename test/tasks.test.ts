@@ -146,7 +146,7 @@ test('a workspace that is look only, not there or taken out: plain words, and th
     const j = b.send(`Go then ${write('a.txt', 'x')} then ${slow()} then report`); await until(() => fs.existsSync(b.file('made.txt')), 10_000, 'the command');
     const moved = b.dir + '-moved', rig = await b.restart(() => fs.renameSync(b.dir, moved));
     let [t] = await b.tasks(); assert.ok(t.trouble); let r = await call(rig, `/api/tasks/${j.id}/resume`, {}); assert.equal(r.status, 409); assert.equal(r.b.error, t.trouble);
-    fs.renameSync(moved, b.dir); rig.core.workspaces.update(b.ws, { write: false }); [t] = await b.tasks(); assert.match(t.trouble!, /look only/);
+    fs.renameSync(moved, b.dir); rig.core.workspaces.update(b.ws, { write: false }); [t] = await b.tasks(); assert.match(t.trouble!, /may only read/);
     assert.equal((await call(rig, `/api/tasks/${j.id}/resume`, {})).status, 409); r = await call(rig, `/api/tasks/${j.id}/restore`, {}); assert.equal(r.status, 403); assert.equal((await b.tasks()).length, 1);
     rig.core.workspaces.remove(b.ws); await until(() => rig.core.jobs.held.size === 0); assert.ok(rig.core.store.all('SELECT what FROM change_log').some((x: any) => /its workspace was removed/.test(x.what)));
     await b.close(); const c = await bench();

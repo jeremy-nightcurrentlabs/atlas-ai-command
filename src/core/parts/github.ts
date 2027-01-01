@@ -254,7 +254,7 @@ function routes(d: PartDeps, gh: GitHub) {
       d.pin(req);
       const b = await d.readJson(req), w = ws.get(String(b?.workspaceId ?? ''));
       if (!d.core.safety.gitRemote()) throw d.fail(403, OFF);
-      if (!w.write) throw d.fail(403, `"${w.name}" is set to look only. Allow changes for this workspace first.`);
+      if (!w.write) throw d.fail(403, `Atlas may only read "${w.name}". Allow changes there first.`);
       const s = await ws.gitStatus(w.id);
       if (!s.repo) throw d.fail(400, s.message);
       if (s.remote || s.sendsTo) throw d.fail(409, 'This workspace is already connected to a project. Change its address instead.');

@@ -53,7 +53,7 @@ export function init(el, l) {
   buildAsk();
   els.body = h('div', { class: 'proof-body' }, els.list, h('div', { class: 'proof-front' }, els.steps, els.main));
   root.append(
-    h('div', { class: 'page-head' }, h('h1', { text: 'Proof' }), h('div', { class: 'head-acts' }, els.back, els.fresh), h('p', { class: 'lead', text: 'Say what you want made. Atlas keeps trying until one passes an exam that was sealed before the work began.' })),
+    h('div', { class: 'page-head' }, h('h1', { text: 'Proof' }), h('div', { class: 'head-acts' }, els.back, els.fresh), h('p', { class: 'lead', text: 'Say what you want made. Atlas keeps trying until one passes a test that was fixed before the work began.' })),
     els.said, els.trouble,
     els.body);
   live.on('proof', e => { if (!root.hidden) soon(e?.id); });
@@ -206,7 +206,7 @@ function toHeading() { const t = els.main.querySelector('h2'); if (t) { lost = f
 
 function buildAsk() {
   els.ask = h('textarea', { id: 'proof-ask', rows: 5, maxlength: 4000, 'data-key': 'proof-ask', placeholder: 'For example: a page where I type two dates and it tells me how many days are between them', oninput: () => updateAsk() });
-  els.askGo = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'proof-go' }, say('send', 'Work out the plan'));
+  els.askGo = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'proof-go' }, say('send', 'Next: see the plan'));
   els.room = h('div', { class: 'proof-room' });
   els.file = h('input', { type: 'file', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true', accept: '.atlasproof,.json', onchange: () => { const f = els.file.files[0]; els.file.value = ''; if (f) checkFile(f); } });
   els.fileGo = h('button', { type: 'button', class: 'btn', 'data-key': 'proof-file', onclick: () => els.file.click() }, say('upload', 'Choose the proof file'));
@@ -223,7 +223,7 @@ function buildAsk() {
   els.ask.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ask(); } });
   els.askPanel = h('div', { class: 'stack' }, h('div', { class: 'panel proof-ask' }, form),
     h('div', { class: 'panel proof-check' }, h('div', { class: 'grow' }, h('h2', { text: 'Somebody sent you a proof file?' }),
-      h('p', { text: 'Atlas looks whether it was changed and runs every check again on this PC. The work inside runs only in the sealed test room.' })), els.file, els.fileGo));
+      h('p', { text: 'Atlas looks whether it was changed and runs every check again on this PC. The work inside runs only in the closed test room.' })), els.file, els.fileGo));
 }
 
 async function example(words) {
@@ -350,7 +350,7 @@ function agreeView() {
       h('div', { class: 'field' }, h('label', { for: 'proof-worker', text: 'Who does the work' }), worker),
       h('div', { class: 'field' }, h('label', { for: 'proof-examiner', text: 'Who writes the secret exam' }), examiner)),
     warn, howLong(d, 'proof-long'),
-    h('div', { class: 'row end proof-go' }, h('span', { class: 'hint grow', text: 'After this the exam is written and sealed. Your own chats still go first.' }), go1));
+    h('div', { class: 'row end proof-go' }, h('span', { class: 'hint grow', text: 'After this the exam is written and locked. Your own chats still go first.' }), go1));
   form.addEventListener('submit', async e => {
     e.preventDefault();
     if (go1.disabled) return;
@@ -444,8 +444,8 @@ function workingView(sw) {
   const openChecks = list(v.checks?.open), n = v.checks?.secretCount;
   return h('div', { class: 'stack' }, now, h('div', { class: 'panel proof-sealed' },
     h('div', { class: 'proof-seal-top' }, h('span', { class: `proof-lock${sealed ? '' : ' not'}`, 'aria-hidden': 'true' }, icon(sealed ? 'lock' : 'pencil', 22)),
-      h('div', { class: 'grow' }, h('h3', { text: sealed ? 'The exam is sealed' : 'The exam is being written' }),
-        h('p', { class: 'muted', text: sealed ? `${n ? `${plural(n, 'check')} ${n === 1 ? 'stays' : 'stay'} secret until the end. ` : ''}Sealed ${low(v.examSealedAt)}, before the first try. A change would change the fingerprint.` : 'It is sealed before the first try, so nobody can change it afterwards.' })),
+      h('div', { class: 'grow' }, h('h3', { text: sealed ? 'The exam is locked' : 'The exam is being written' }),
+        h('p', { class: 'muted', text: sealed ? `${n ? `${plural(n, 'check')} ${n === 1 ? 'stays' : 'stay'} secret until the end. ` : ''}Locked ${low(v.examSealedAt)}, before the first try. A change would change the fingerprint.` : 'It is locked before the first try, so nobody can change it afterwards.' })),
       sealed ? h('div', { class: 'proof-fp' }, h('span', { class: 'proof-label', text: 'Fingerprint' }), print(v.examPrint)) : null),
     openChecks.length ? [h('p', { class: 'proof-label', text: 'Checks the worker is shown' }), h('ul', { class: 'proof-plain' }, openChecks.map(c => h('li', { text: c.says })))] : null,
     v.worker || v.examiner ? h('p', { class: 'muted small', text: [v.worker ? `The work: ${by(v.worker)}` : '', v.examiner ? `The exam: ${by(v.examiner)}` : ''].filter(Boolean).join('. ') + '.' }) : null));
@@ -482,12 +482,12 @@ function cardView(card, r, { picture = null, theirs = false, mine = true, measur
         checks.map(m => tick(m, sayOf(card, m.id), m.ok ? '' : m.why)), basics.map(m => tick(m, BASICS[m.id] || m.id, m.ok ? '' : m.why)))),
       h('section', { class: 'proof-unchecked' }, h('h3', { text: 'What was not checked' }), h('ul', {}, list(card.notChecked).map(t => h('li', {}, icon('eye', 16), h('span', { text: t })))),
         h('p', { class: 'proof-strength', text: strengthWords(card.strength, measuring) }))),
-    dropped.length ? h('section', { class: 'proof-dropped' }, h('h3', { text: 'Taken out by the owner, after the exam was sealed' }), h('ul', { class: 'proof-plain' }, dropped.map(d => h('li', { text: d.says })))) : null,
+    dropped.length ? h('section', { class: 'proof-dropped' }, h('h3', { text: 'Taken out by the owner, after the exam was locked' }), h('ul', { class: 'proof-plain' }, dropped.map(d => h('li', { text: d.says })))) : null,
     list(card.plan?.done).length ? h('section', { class: 'proof-dropped' }, h('h3', { text: 'The agreed list' }), h('ol', { class: 'proof-plain' }, card.plan.done.map(t => h('li', { text: t })))) : null,
     h('dl', { class: 'proof-facts' },
       row('The work', by(card.worker, !mine)), row('The exam', by(card.examiner, !mine)),
       row('Tries', `Try ${card.wonAt} of ${card.tries}`), row('Secret checks', `${checks.filter(m => secret.has(m.id)).length} of ${checks.length} in the exam`),
-      row('Exam sealed', [`${when(card.examSealedAt)} `, print(card.examPrint)]), row('The file', print(card.workPrint))),
+      row('Exam locked', [`${when(card.examSealedAt)} `, print(card.examPrint)]), row('The file', print(card.workPrint))),
     remember('proof-prints-' + card.id, h('details', { class: 'tech' }, h('summary', { 'data-key': 'proof-prints', text: 'Full fingerprints and signature' }),
       h('dl', { class: 'proof-fulls' }, full('The exam', card.examPrint), full('The file', card.workPrint), full('The Atlas that signed', card.key), full('Its signature', card.sig), full('Test room', r?.room)),
       h('p', { class: 'hint', text: 'The signature says which Atlas made this card. It does not say that the PCs or models behind it were honest.' }))), more);
@@ -537,7 +537,7 @@ function saveButton() {
 }
 function saveBox(id, name, spaces) {
   return modal(done => {
-    if (!spaces.length) return [h('h2', { id: 'dialog-title', text: 'Save to a workspace' }), h('p', { text: 'There is no workspace yet that Atlas may change. Add a folder on the Workspace screen and choose "Look and change". Or download the file instead.' }),
+    if (!spaces.length) return [h('h2', { id: 'dialog-title', text: 'Save to a workspace' }), h('p', { text: 'There is no workspace yet that Atlas may change. Add a folder on the Workspace screen and choose "Atlas may edit here". Or download the file instead.' }),
       h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(null), text: 'Close' }), h('a', { class: 'btn primary', href: '#/workspace', text: 'Go to Workspace' }))];
     const where = h('select', { id: 'proof-ws' }, spaces.map(w => h('option', { value: w.id, text: w.name })));
     const path = h('input', { id: 'proof-path', type: 'text', value: name, maxlength: 300, spellcheck: 'false' });
@@ -597,7 +597,7 @@ function almostView() {
       })),
       list(v.dropped).length ? [h('p', { class: 'proof-label', text: 'You took out' }), h('ul', { class: 'proof-plain' }, v.dropped.map(d => h('li', { text: d.says })))] : null) : null,
     failed ? null : h('form', { class: 'panel', onsubmit: e => { e.preventDefault(); if (!again.disabled) press(again, async () => { const v = await api(url(id, '/again'), { method: 'POST', body: readLong(keep), pinFor: 'keep trying' }); took(v); loadHome(); return v; }); } },
-      more, h('div', { class: 'row end proof-go' }, h('span', { class: 'hint grow', text: v.examPrint ? 'The exam stays the same, with the same fingerprint.' : !v.plan || !v.worker ? 'You still see the list and agree before anything is made.' : 'The exam is written and sealed first.' }), again)));
+      more, h('div', { class: 'row end proof-go' }, h('span', { class: 'hint grow', text: v.examPrint ? 'The exam stays the same, with the same fingerprint.' : !v.plan || !v.worker ? 'You still see the list and agree before anything is made.' : 'The exam is written and locked first.' }), again)));
 }
 const keeps = {};
 
@@ -623,7 +623,7 @@ function deciding(v, no, busy, more, openIt, place) {
 
 async function drop(id, l, btn) {
   const it = l.length > 1 ? 'them' : 'it';
-  if (!(await confirmBox(l.length > 1 ? 'Take these checks out?' : 'Take this check out?', [...l.map(c => c.says), `Atlas marks the best tries again without ${it}. If one passes then, its card says that you took ${it} out after the exam was sealed.`], `Take ${it} out`, false))) return;
+  if (!(await confirmBox(l.length > 1 ? 'Take these checks out?' : 'Take this check out?', [...l.map(c => c.says), `Atlas marks the best tries again without ${it}. If one passes then, its card says that you took ${it} out after the exam was locked.`], `Take ${it} out`, false))) return;
   const v = await press(btn, async () => { const v = await api(url(id, '/drop'), { method: 'POST', body: { checks: l.map(c => c.id) }, pinFor: `take out ${l.length > 1 ? 'two checks' : 'a check'}` }); took(v); loadHome(); return v; });
   if (v?.state === 'almost' || v?.state === 'stopped') toast('Taken out. Still no try passes everything.');
 }
@@ -662,7 +662,7 @@ function fileView() {
     h('div', { class: `note ${verdict[0]} proof-plainly` }, icon(verdict[1], 20), h('span', {}, h('strong', { text: verdict[2] + ' ' }), verdict[3])),
     h('ul', { class: 'proof-ticks proof-sound' },
       line(out.signed, out.mine ? 'Signed by this Atlas' : 'The signature fits the card. It was made by another Atlas', 'The signature does not fit the card'),
-      line(out.sameWork, 'The work is the one that was signed', 'The work is not the one that was signed'), line(out.sameExam, 'The exam is the one that was sealed', 'The exam is not the one that was sealed')),
+      line(out.sameWork, 'The work is the one that was signed', 'The work is not the one that was signed'), line(out.sameExam, 'The exam is the one that was locked', 'The exam is not the one that was locked')),
     h('p', { class: 'hint', text: `${sound ? `A signature says which Atlas made the card. It does not say who that is, or that they were honest. ${r ? 'What counts is that the checks were run again here. ' : ''}` : 'Ask whoever sent it for the file as Atlas made it. '}The work was not opened outside the test room.` })),
   // A card that was changed is never shown as one.
   sound ? cardView(out.card, r, { picture: pic, theirs: true, mine: out.mine === true }) : null);

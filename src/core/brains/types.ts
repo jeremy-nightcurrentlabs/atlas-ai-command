@@ -123,7 +123,7 @@ export const cloudName = (model: string): boolean => /(?:^|[-:])cloud$/.test(mod
 export const refusalsRemoved = (b: Brain): boolean => { const c = b.row.config ?? {}; return /abliterat|uncensor|heretic|derestrict/i.test([b.row.name, c.source, c.modelPath, c.model].filter(v => typeof v === 'string').join(' ')); };
 
 export function placeLabel(p: Place): string {
-  return p === 'this-pc' ? 'on this PC' : p === 'network' ? 'on your network' : p === 'pool' ? 'on another PC in your pool' : 'cloud';
+  return p === 'this-pc' ? 'on this PC' : p === 'network' ? 'on your network' : p === 'pool' ? 'on a linked PC' : 'cloud';
 }
 
 /**

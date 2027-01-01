@@ -25,6 +25,8 @@ const KEYS = [
     [['Ctrl+Shift+P'], 'Show everything you can do'],
     [['Ctrl+S'], 'Save the file'],
     [['Ctrl+Z', 'Ctrl+Y'], 'Undo, and do it again'],
+    [['Tab', 'Shift+Tab'], 'In the text of a file: move it to the right, or back'],
+    [['Esc', 'Tab'], 'Leave the text of a file: press one, then the other'],
     [['Ctrl+H'], 'Replace words in the file'],
     [['Ctrl+G'], 'Go to a line'],
     [['Ctrl+Tab'], 'Go to the next open file'],

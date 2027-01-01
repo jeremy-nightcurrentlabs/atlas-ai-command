@@ -231,7 +231,7 @@ function fillSelect(sel, brains, now, picked) {
   const ids = brains.map(b => b.id).join(',');
   if (sel.dataset.ids !== ids) {
     sel.dataset.ids = ids;
-    sel.replaceChildren(...(brains.length ? brains.map(b => h('option', { value: b.id, text: b.name })) : [h('option', { value: '', text: 'No brain can do this yet' })]));
+    sel.replaceChildren(...(brains.length ? brains.map(b => h('option', { value: b.id, text: b.name })) : [h('option', { value: '', text: 'No AI model for this yet' })]));
   }
   if (chosen && brains.some(b => b.id === chosen)) sel.value = chosen;
   return sel.value;
@@ -428,7 +428,7 @@ function onFinished(j) {
 function statusNote(t) {
   switch (t.status) {
     case 'queued': return t.reason ? plainReason(t.reason) : 'Waiting for its turn...';
-    case 'loading': return 'Starting the brain...';
+    case 'loading': return 'Starting the AI model...';
     case 'paused': return 'Paused by the owner. The words so far are kept. Press Open on the Dashboard to carry on.';
     case 'stopped': return 'Stopped. The words so far are kept.';
     case 'cut': return 'Atlas was closed before this was finished.';
@@ -581,7 +581,7 @@ function renderPicStatus(st) {
   } else if (j.state === 'paused') {
     line = 'Paused by the owner. Press Open on the Dashboard to carry on. The picture starts again with the same seed.';
   } else if ((st.loaded || []).some(l => l.brainId === j.brainId && l.state === 'loading')) {
-    line = 'Starting the brain...';
+    line = 'Starting the AI model...';
   } else if (j.progress && j.progress.total) {
     line = stepText(j.progress);
     bar = stepBar(j.progress);
@@ -623,7 +623,7 @@ function renderPicture() {
     h('div', { class: 'row pic-words' }, h('p', { class: 'grow', translate: 'no', text: j.prompt }), h('button', { type: 'button', class: 'btn small', 'data-key': 'pic-like', onclick: () => likeThis(j) }, icon('pencil', 15), h('span', { text: 'Make another like this' }))),
     actions,
     j.ranOn ? h('p', { class: 'meta' }, ranOnTag(j.ranOn)) : null,
-    routeLine(j.route),
+    routeLine(j.route, 'Drawn by'),
     h('div', { class: 'answer-foot' }, voteButtons(j.id, j.vote ?? null, v => { j.vote = v; })),
     h('p', { class: 'meta detail-only' }, [j.seed !== undefined ? `Seed ${j.seed}: use the same number to get the same picture again` : null, plainBrain(j.brainName, j.ranOn), `waited ${dur(j.waitMs)}`, `made in ${dur(j.runMs)}`, j.detail || null].filter(Boolean).join(' · ')),
   ] : h('div', { class: 'pic-frame' }, h('div', { class: 'pic-empty' }, icon('picture', 26), h('span', { text: 'Your picture will appear here.' }))));

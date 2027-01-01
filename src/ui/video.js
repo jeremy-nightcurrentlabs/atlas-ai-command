@@ -83,7 +83,7 @@ function renderStatus(st) {
   let line, bar = null;
   if (!j || j.state === 'queued') { const q = st?.queue?.find(x => x.id === vid.jobId); line = q?.reason ? plainReason(q.reason) : 'Waiting for its turn...'; }
   else if (j.state === 'paused') line = 'Paused by the owner. Press Open on the Dashboard to carry on. The video starts again from the beginning.';
-  else if ((st.loaded || []).some(l => l.brainId === j.brainId && l.state === 'loading')) line = 'Starting the brain...';
+  else if ((st.loaded || []).some(l => l.brainId === j.brainId && l.state === 'loading')) line = 'Starting the AI model...';
   else if (j.progress?.total) { line = stepText(j.progress, 'video'); bar = stepBar(j.progress); }
   else { const w = stageWord(j.progress?.stage, 'video'); line = w ? `Now ${w}...` : 'Getting ready...'; }
   swap(els.status, h('div', { class: 'row pic-now' }, h('div', { class: 'grow' }, h('div', { class: 'pic-line', text: line }), bar), stop));

@@ -920,7 +920,7 @@ export class Workspaces {
   /**
    * Makes the files as they were in a saved version, as a new version on top: nothing in the history is changed or taken away.
    * What is there now is saved as a version first. A file that is not in the history (because git was told to leave it out) and
-   * would be written over is kept under "Kept versions".
+   * would be written over is kept under "Older copies of files".
    */
   private async goBack(w: Workspace, hashIn: unknown) {
     const hash = this.commitOf(hashIn), r = this.repoOf(w); if (!r.ok) throw new WsError(400, r.message);

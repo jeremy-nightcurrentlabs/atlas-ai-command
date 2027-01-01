@@ -372,7 +372,7 @@ export function usedLine(all) {
   // The same tool, used many times, is one line with a number.
   const kinds = [...Map.groupBy(used, u => `${u.ok} ${u.title} ${u.ok ? '' : u.reason || ''}`).values()];
   return h('div', { class: 'tools-used' },
-    h('div', { class: 'tools-used-line' }, h('span', { text: 'Tools used:' }),
+    h('div', { class: 'tools-used-line' }, h('span', { text: 'What Atlas did:' }),
       kinds.map(list => {
         const u = list[0];
         if (u.stand?.() === 'open') return h('span', {}, icon('clock', 14), `${u.title} (not started yet)`);

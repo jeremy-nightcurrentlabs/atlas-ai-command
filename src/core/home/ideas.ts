@@ -46,7 +46,7 @@ export class Ideas {
   private held(v: unknown, facts: Fact[], more = ''): string { const s = oneLineOf(v, 500).replace(/ ?\[[\d, ]{1,20}\]/g, ''), known = new Set([...facts.flatMap(f => numbers(`${f.fact} ${f.quote}`)), ...numbers(`${more} ${this.d.today()}`)]); return /https?:|www\./i.test(s) || !numbers(s).every(n => known.has(n)) ? '' : s; }
 
   async why(userId: string, symbol: string, signal: AbortSignal): Promise<string> {
-    const q = (await this.d.quotes([symbol])).get(symbol); if (!q) throw new HomeError(404, `I found no price for ${symbol}. Check the short name of the stock.`);
+    const q = (await this.d.quotes([symbol])).get(symbol); if (!q) throw new HomeError(404, `I found no price for ${symbol}. Check the stock symbol.`);
     const price = `${symbol}: ${usd(q.price)}${q.before ? ` (${percent((q.price - q.before) / q.before * 100)} since the close before)` : ''}`;
     const { pages, facts: all } = await this.news(userId, [`${symbol} stock news`, `why is ${symbol} stock moving`], `What happened lately at the company with the stock ${symbol}, and why did its price move?`, signal), facts = all.filter(f => onPage(symbol, pages[f.page - 1].text));
     const links = () => pages.slice(0, 5).map(p => `${oneLineOf(p.hit.title, 120)}: ${p.hit.url}`).join('\n');

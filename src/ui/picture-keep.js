@@ -39,7 +39,7 @@ const folderOf = path => String(path).replace(/[\\/][^\\/]*$/, '');
 async function showInFolder(id, btn) {
   await act(btn, async () => {
     const out = await api(`/api/pictures/${encodeURIComponent(id)}/show`, { method: 'POST' });
-    toast(out.kept ? 'The folder with your kept copy is open on this PC.' : 'The folder is open on this PC. This is Atlas\'s own copy, which it deletes later.');
+    toast(out.kept ? 'The folder with your saved copy is open on this PC.' : 'The folder is open on this PC. This is Atlas\'s own copy, which it deletes later.');
   });
 }
 
@@ -92,34 +92,34 @@ export function pictureActions(id, kind = 'image') {
     if (gone) {
       // Atlas's own copy is gone. A kept copy is still where it was put.
       swap(box, path ? [
-        h('p', { class: 'pic-kept-line' }, icon('check', 17), h('span', {}, 'You kept a copy. It is in ', h('strong', { text: placeWords(folderOf(path)) }), '.')),
+        h('p', { class: 'pic-kept-line' }, icon('check', 17), h('span', {}, 'You saved a copy. It is in ', h('strong', { text: placeWords(folderOf(path)) }), '.')),
         h('p', { class: 'pic-path mono', 'data-key': 'pic-path', text: path }),
         h('div', { class: 'row wrap' }, show),
-      ] : h('p', { class: 'pic-keep-line', text: 'It was not kept, so it cannot be brought back. You can make it again with the same words and the same seed.' }));
+      ] : h('p', { class: 'pic-keep-line', text: 'It was not saved, so it cannot be brought back. You can make it again with the same words and the same seed.' }));
       return;
     }
     const keep = path
-      ? h('button', { type: 'button', class: 'btn kept', 'data-key': 'pic-keep', disabled: true }, icon('check', 17), h('span', { text: 'Kept' }))
-      : h('button', { type: 'button', class: 'btn', 'data-key': 'pic-keep' }, icon('download', 17), h('span', { text: `Keep this ${thing}` }));
+      ? h('button', { type: 'button', class: 'btn kept', 'data-key': 'pic-keep', disabled: true }, icon('check', 17), h('span', { text: 'Saved to Pictures' }))
+      : h('button', { type: 'button', class: 'btn', 'data-key': 'pic-keep' }, icon('download', 17), h('span', { text: 'Save to Pictures' }));
     if (!path) keep.addEventListener('click', () => act(keep, async () => {
       const out = await api(`/api/pictures/${encodeURIComponent(id)}/keep`, { method: 'POST' });
       remember(id, out.path);
-      toast(out.already ? `This ${thing} was already kept. Atlas will not delete that copy.` : 'Kept. Atlas will not delete this copy.');
+      toast(out.already ? `This ${thing} was already saved. Atlas will not delete that copy.` : 'Saved. Atlas will not delete this copy.');
       draw();
       box.querySelector('[data-key="pic-show"]')?.focus({ preventScroll: true });
     }));
     // The core sends this address as a file to save, under a readable name; the window's own sign-in goes with it.
-    const save = h('a', { class: 'btn', 'data-key': 'pic-save', href: (video ? videoAddress(id) : address(id)) + '?download=1', download: `Atlas ${thing} ${id.slice(0, 8)}.${video ? 'webm' : 'png'}` }, icon('file', 17), h('span', { text: 'Save a copy as...' }));
+    const save = h('a', { class: 'btn', 'data-key': 'pic-save', href: (video ? videoAddress(id) : address(id)) + '?download=1', download: `Atlas ${thing} ${id.slice(0, 8)}.${video ? 'webm' : 'png'}` }, icon('file', 17), h('span', { text: 'Save somewhere else...' }));
     const setting = h('a', { class: 'linkish', href: '#/settings/keep', 'data-key': 'pic-setting', text: 'Change how long' });
     const line = path
-      ? h('p', { class: 'pic-kept-line', role: 'status' }, icon('check', 17), h('span', {}, 'Kept in ', h('strong', { text: placeWords(folderOf(path)) }), '. Atlas never deletes anything there.'))
+      ? h('p', { class: 'pic-kept-line', role: 'status' }, icon('check', 17), h('span', {}, 'Saved in ', h('strong', { text: placeWords(folderOf(path)) }), '. Atlas never deletes anything there.'))
       : h('p', { class: 'pic-keep-line' }, h('span', { 'data-days': '', text: lineWords() }), ' ', setting);
     swap(box, h('div', { class: 'row wrap pic-keep-row' }, keep, show, save), line,
       path ? h('p', { class: 'pic-path mono detail-only', 'data-key': 'pic-path', text: path }) : null);
   };
-  const lineWords = () => (days === undefined ? 'Atlas deletes its own copy after a while. Keep it to hold on to it.'
-    : days ? `Atlas deletes its own copy after ${daysWords(days)}. Keep it to hold on to it.`
-      : 'Atlas\'s own copy is never deleted. Keep it to have a copy in your own Pictures folder.');
+  const lineWords = () => (days === undefined ? `This ${thing} is deleted after a while unless you save it.`
+    : days ? `This ${thing} is deleted after ${daysWords(days)} unless you save it.`
+      : `This ${thing} is not deleted by itself. Save it to have a copy in your own Pictures folder.`);
   draw();
   readDays().then(() => { const el = box.querySelector('[data-days]'); if (el) el.textContent = lineWords(); });
   box.markGone = () => { gone = true; draw(); };

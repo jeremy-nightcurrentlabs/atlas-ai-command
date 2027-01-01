@@ -124,10 +124,10 @@ function memoryWord(b) {
 function loadedWord(b, st) {
   if (b.keyGone) return { text: 'Its key is gone', tone: 'stop' };
   const l = (st.loaded || []).find(x => x.brainId === b.id);
-  if (!l) return b.managed ? { text: 'Not loaded', tone: 'grey' } : { text: 'Runs elsewhere', tone: 'grey' };
-  if (l.state === 'busy') return { text: 'Loaded, working', tone: 'go' };
-  if (l.state === 'loading') return { text: 'Loading', tone: 'finish' };
-  return { text: 'Loaded, idle', tone: 'go' };
+  if (!l) return b.managed ? { text: 'Asleep, starts when needed', tone: 'grey' } : { text: 'Runs elsewhere', tone: 'grey' };
+  if (l.state === 'busy') return { text: 'Working', tone: 'go' };
+  if (l.state === 'loading') return { text: 'Starting', tone: 'finish' };
+  return { text: 'Ready', tone: 'go' };
 }
 
 const rows = new Map();        // brain id -> its row. A row stays the same element, so that an open list or a typed word in it is not lost.
@@ -260,8 +260,8 @@ function poolList(lent) {
   if (!lent.length && !down.length) return null;
   const pcs = [...new Set(lent.map(b => b.pool.peerName))];
   return h('div', { class: 'panel pool-brains-panel', id: 'brains-pool' },
-    h('div', { class: 'panel-head' }, h('h2', { text: 'On other PCs in your pool' }), h('a', { class: 'linkish', href: '#/people/pool', 'data-key': 'brains-to-pool', text: 'Open the Pool tab' })),
-    h('p', { class: 'question-sub', text: 'These brains are lent to you by other PCs. They take no room on this PC\'s graphics card. To stop using a PC, remove it on the Pool tab.' }),
+    h('div', { class: 'panel-head' }, h('h2', { text: 'On your linked PCs' }), h('a', { class: 'linkish', href: '#/people/pool', 'data-key': 'brains-to-pool', text: 'Open "Share with other PCs"' })),
+    h('p', { class: 'question-sub', text: 'These brains are lent to you by other PCs. They take no room on this PC\'s graphics card. To stop using a PC, remove it under "Share with other PCs".' }),
     pcs.map(pc => h('div', { class: 'pool-brains-pc' },
       h('h3', { class: 'people-sub' }, icon('server', 16), h('span', { text: pc })),
       h('p', { class: 'row-sub', text: `Runs on ${pc}. That PC's owner could see what you ask.` }),
@@ -280,8 +280,8 @@ const cap1 = t => (t ? t.charAt(0).toUpperCase() + t.slice(1) : '');
 
 const MODES = [
   { key: 'store', ico: 'store', label: 'Models already on this PC', sub: 'Models another program downloaded earlier. Atlas runs them itself, so that program does not need to be running.' },
-  { key: 'ollama', ico: 'server', label: 'A model server on this PC or your network', sub: 'A program that keeps its own models and lists them at its address. Atlas sends work to it.' },
-  { key: 'openai', ico: 'plug', label: 'Another model server', sub: 'Any program that offers the common /v1 address, on this PC or your network.' },
+  { key: 'ollama', ico: 'server', label: 'Ollama', sub: 'The program Ollama, on this PC or your network. It runs its own models, and Atlas sends work to it.' },
+  { key: 'openai', ico: 'plug', label: 'LM Studio or a similar program', sub: 'Any program that runs models and gives an address ending in /v1, on this PC or your network.' },
   { key: 'online', ico: 'connectors', label: 'A model on the internet', sub: 'Claude, GPT, Gemini, Grok and many others, with a key of your own. What you ask it is sent to that company.' },
   { key: 'chatgpt', ico: 'lock', label: 'Your ChatGPT plan', sub: 'Sign in with ChatGPT and use your own plan. What you ask it is sent to OpenAI.' },
   { key: 'grok', ico: 'lock', label: 'Your Grok plan', sub: 'Sign in with Grok and use your own subscription. What you ask it is sent to xAI.' },
@@ -385,7 +385,7 @@ function buildForm(mode) {
       addBrain(addBtn, name.value, 'builtin-text', { modelPath: it.modelPath, ctx: 8192, thinking: false });
     } },
       h('div', { class: 'field' }, h('label', { for: 'store-pick', text: 'Models found on this PC' }), sel || h('span'),
-        h('button', { type: 'button', class: 'btn small', 'data-key': 'store-again', onclick: () => discover('store') }, icon('refresh', 13), h('span', { text: 'Look again' }))),
+        h('button', { type: 'button', class: 'btn small', 'data-key': 'store-again', onclick: () => discover('store') }, icon('refresh', 13), h('span', { text: 'Refresh' }))),
       field('store-name', 'Name', name), idLine, h('div', { class: 'row end' }, addBtn));
   }
 
@@ -494,9 +494,9 @@ function renderSettings(st) {
       act(save, async () => {
         const out = await api('/api/settings', { method: 'POST', body: { idleUnloadMs: Math.round(v * 60000) } });
         if (live.state) live.state.settings = out;
-        toast(v === 0 ? 'Models will stay loaded until you unload them.' : `Saved. Unused models are unloaded after ${v} minutes.`);
+        toast(v === 0 ? 'Models will stay ready until you unload them.' : `Saved. Unused models are unloaded after ${v} minutes.`);
       });
     } },
-      h('label', { for: 'idle-min', text: 'Unload a model nobody has used for' }), input, h('span', { text: 'minutes' }), save),
-    h('p', { class: 'hint', text: '0 means never. Unloading frees graphics memory for other programs.' })));
+      h('label', { for: 'idle-min', text: 'Free the graphics card after a pause of' }), input, h('span', { text: 'minutes' }), save),
+    h('p', { class: 'hint', text: '0 means never. The model starts again when it is needed.' })));
 }

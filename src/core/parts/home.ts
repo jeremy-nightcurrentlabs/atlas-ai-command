@@ -882,7 +882,7 @@ function install(d: PartDeps) {
     },
     'POST /api/home-paper/key': async (req: any) => { d.pin(req); const b = await d.readJson(req); paper.setKey(b?.id ?? null, b?.secret ?? null); return { ready: paper.ready() }; },
     'POST /api/home-paper/start': async (req: any) => { const b = await d.readJson(req); if (b?.over === true) d.pin(req); paper.start('owner', b?.over === true); return { ok: true }; },
-    'POST /api/home-paper/quote': async (req: any) => { const s = readSymbol((await d.readJson(req))?.symbol), q = (await paper.quotes([s])).get(s); if (!q) throw d.fail(404, `I found no price for ${s}. Check the short name of the stock.`); return q; },
+    'POST /api/home-paper/quote': async (req: any) => { const s = readSymbol((await d.readJson(req))?.symbol), q = (await paper.quotes([s])).get(s); if (!q) throw d.fail(404, `I found no price for ${s}. Check the stock symbol.`); return q; },
     'POST /api/home-paper/past': async (req: any) => { const s = readSymbol((await d.readJson(req))?.symbol); return { symbol: s, days: await paper.past(s) }; },
     'POST /api/home-paper/order': async (req: any) => {
       const b = await d.readJson(req); if (b?.side !== 'buy' && b?.side !== 'sell') throw d.fail(400, 'Choose buy or sell.');

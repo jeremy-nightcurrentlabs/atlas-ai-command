@@ -335,11 +335,11 @@ function work(j) {
 
 const pausing = () => dialog(end => [make('h2', '', 'Pause Atlas?'),
   choice('pause', 'Pause now', 'Work on this PC stops for now and the graphics card is freed. Waiting work stays in line.', () => end('pause')),
-  choice('hold', 'Finish, then hold', 'What is running is finished first. Then the graphics card is freed, and new work waits until you resume.', () => end('drain')),
+  choice('hold', 'Finish this, then stop', 'What is running is finished first. Then the graphics card is freed, and new work waits until you resume.', () => end('drain')),
   box('mg-buttons', button('Cancel', '', () => end(false)))]);
 const SAID = { pause: 'Atlas is paused.', drain: 'Atlas finishes what is running, and starts nothing new.' };
 function machine() {
-  const s = now.switch, words = { open: 'Atlas is running', paused: 'Atlas is paused', held: 'Atlas is on hold', draining: 'Atlas finishes its work, then holds' }[s], c = now.card;
+  const s = now.switch, words = { open: 'Atlas is running', paused: 'Atlas is paused', held: 'Atlas is stopped', draining: 'Atlas finishes its work, then stops' }[s], c = now.card;
   const act = s === 'open' ? iconButton('Pause Atlas', 'pause', '', async b => { const action = await pausing(); if (action) run(b, '/switch', { action }, SAID[action]); })
     : button('Resume', 'mg-pill', b => run(b, '/switch', { action: 'resume' }, 'Atlas is running again.'));
   const parts = [box('mg-head', make('h2', 'mg-lamp ' + s, words), named(act, 'switch'))];

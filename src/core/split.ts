@@ -135,14 +135,14 @@ export class Split extends EventEmitter {
   }
   private gone = (id: string) => { if (this.loan?.who === id) void this.endLoan('that PC may no longer come in'); };
   /** The pool was turned off, or a PC left it: what it lent is let go at once. */
-  private poolChanged = () => { const ids = new Set(this.d.pool.on() ? this.d.pool.ids() : []); for (const b of [...this.out]) if (b.ids.some(id => !ids.has(id))) { b.why = 'that PC is no longer in the pool'; b.end(); } };
+  private poolChanged = () => { const ids = new Set(this.d.pool.on() ? this.d.pool.ids() : []); for (const b of [...this.out]) if (b.ids.some(id => !ids.has(id))) { b.why = 'that PC is no longer linked'; b.end(); } };
   private tell(what: string) { this.said = [what, ...this.said].slice(0, 5); this.d.governor.tell(what); log('split', what); this.emit('change'); }
 
   // ---------- the owner's choices
 
   /** May models of this PC use the cards of other PCs? */
   uses(): boolean { return this.d.store.getSetting<boolean>('split.use', false) === true; }
-  /** The PCs the owner picked to run big models with. Null: every PC in the pool that lends its card, also one that is linked later. */
+  /** The PCs the owner picked to run big models with. Null: every linked PC that lends its card, also one that is linked later. */
   private picks(): string[] | null { const v = this.d.store.getSetting<any>('split.pcs', null); return Array.isArray(v) ? v.filter(x => typeof x === 'string') : null; }
   private picked(id: string): boolean { return this.uses() && (this.picks()?.includes(id) ?? true); }
   /** For each PC: true, or until when. */
@@ -155,8 +155,8 @@ export class Split extends EventEmitter {
     if (b.pcs !== undefined) this.pick(b.pcs);
     if (b.use !== this.uses()) {
       this.d.store.setSetting('split.use', b.use);
-      this.d.store.logChange('owner', `Shared Model Split was turned ${b.use ? 'on' : 'off'}: big models ${b.use ? 'may use' : 'no longer use'} the cards of other PCs`, null, null);
-      if (!b.use) for (const x of [...this.out]) { x.why = 'Shared Model Split was turned off'; x.end(); }
+      this.d.store.logChange('owner', `Running one model on several PCs was turned ${b.use ? 'on' : 'off'}: big models ${b.use ? 'may use' : 'no longer use'} the cards of other PCs`, null, null);
+      if (!b.use) for (const x of [...this.out]) { x.why = 'Running one model on several PCs was turned off'; x.end(); }
       this.emit('change'); void this.d.pool.checkAll();
     }
     return this.view();
@@ -169,11 +169,11 @@ export class Split extends EventEmitter {
   }
   private pick(pcs: unknown) {
     const { store, pool } = this.d, names = new Map(pool.view().peers.map(p => [p.id, p.name]));
-    if (pcs !== null && !(Array.isArray(pcs) && pcs.length > 0 && pcs.every(id => typeof id === 'string' && names.has(id)))) throw new SplitError(400, 'Pick at least one PC of your pool');
+    if (pcs !== null && !(Array.isArray(pcs) && pcs.length > 0 && pcs.every(id => typeof id === 'string' && names.has(id)))) throw new SplitError(400, 'Pick at least one linked PC');
     const now = pcs === null ? null : [...new Set(pcs as string[])];
     if (JSON.stringify(now) === JSON.stringify(this.picks())) return;
     store.setSetting('split.pcs', now);
-    store.logChange('owner', now ? `Big models may run together with these PCs: ${now.map(id => names.get(id)).join(', ')}` : 'Big models may run together with every PC in the pool that lends its card', null, null);
+    store.logChange('owner', now ? `Big models may run together with these PCs: ${now.map(id => names.get(id)).join(', ')}` : 'Big models may run together with every linked PC that lends its card', null, null);
     for (const x of [...this.out]) if (now && x.ids.some(id => !now.includes(id))) { x.why = 'that PC was taken off the list for big models'; x.end(); }
     this.emit('change');
   }
@@ -367,7 +367,7 @@ export class Split extends EventEmitter {
     }
     if (shareOut(w.needMb, here, this.usable())) return w;
     const words = this.d.pool.splits().map(p => (this.picked(p.id) ? this.offerWords(p) : `${p.name} is not picked for big models`));
-    return { why: `This model needs about ${gb(w.needMb)} GB of graphics memory, more than this PC and the PCs that lend it their cards have free now (${gb(here)} GB here). ${words.length ? words.join('. ') : 'No other PC is in your pool'}` };
+    return { why: `This model needs about ${gb(w.needMb)} GB of graphics memory, more than this PC and the PCs that lend it their cards have free now (${gb(here)} GB here). ${words.length ? words.join('. ') : 'No other PC is linked'}` };
   }
 
   /** Borrows what is missing. hereMb: what this PC's card has free for the model at this moment. */

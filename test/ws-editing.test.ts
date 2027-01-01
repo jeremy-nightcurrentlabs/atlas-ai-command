@@ -5,6 +5,8 @@ import { differs, makeHistory, placesOf, replaceAt } from '../src/ui/ws-history.
 import { linesOf } from '../src/ui/ws-editor.js';
 import { linkedFile, newName, sorted } from '../src/ui/ws-pick.js';
 import { byFile } from '../src/ui/ws-kept.js';
+import { linesWords } from '../src/ui/ws-diff.js';
+import { wordsOf } from '../src/ui/util.js';
 
 /** A text with a cursor, which is written in as a person does. */
 function writer(text = '') {
@@ -90,4 +92,16 @@ test('a link leads to a file in the workspace and never out of it', () => {
 test('kept copies stand together by file, the newest first', () => {
   const k = (id: string, path: string) => ({ id, path });
   assert.deepEqual(byFile([k('3', 'b'), k('2', 'a'), k('1', 'b')]).map((f: any) => [f.path, f.copies.map((c: any) => c.id).join()]), [['b', '3,1'], ['a', '2']]);
+});
+
+test('a count of changed lines leaves out what did not happen', () => {
+  assert.equal(linesWords({ gone: 0, added: 2 }), '2 lines added');
+  assert.equal(linesWords({ gone: 1, added: 0 }), '1 line removed');
+  assert.equal(linesWords({ gone: 1, added: 3 }), '1 line removed, 3 lines added');
+  assert.equal(linesWords({ gone: 0, added: 0 }), 'Nothing is different');
+});
+
+test('how much a model remembers is said in words, not in tokens', () => {
+  assert.equal(wordsOf(8192), 6000);
+  assert.equal(wordsOf(500), 1000, 'never none');
 });

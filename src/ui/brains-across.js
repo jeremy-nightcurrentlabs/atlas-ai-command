@@ -20,7 +20,7 @@ export function init(el, live) {
   els.lend = h('div', { class: 'panel', id: 'across-lend', hidden: true });
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'One model on several PCs' }),
-      h('p', { class: 'lead', text: 'A model that is too big for one PC runs on the graphics cards of several PCs together. This is called Shared Model Split.' })),
+      h('p', { class: 'lead', text: 'A model that is too big for one PC runs on the graphics cards of several PCs together.' })),
     h('div', { class: 'stack' }, els.now, els.pcs, els.models, els.lend));
   live.on('state', () => { if (root.hidden || !root.offsetParent) return; clearTimeout(timer); timer = setTimeout(load, 500); });
 }
@@ -79,7 +79,7 @@ function renderPcs() {
   if (!view.poolOn || !others.length) {
     swap(els.pcs, head,
       h('p', { text: 'You need a second PC with Atlas on it. Press this on both PCs, then Accept on one.' }),
-      h('div', { class: 'row wrap' }, linkButton('across-link'), view.poolOn ? null : h('a', { class: 'btn', href: '#/people/pool', 'data-key': 'across-pool', text: 'Turn the pool on' })));
+      h('div', { class: 'row wrap' }, linkButton('across-link'), view.poolOn ? null : h('a', { class: 'btn', href: '#/people/pool', 'data-key': 'across-pool', text: 'Share work with my linked PCs' })));
     return;
   }
   swap(els.pcs, head,

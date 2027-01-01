@@ -593,7 +593,7 @@ function drawOptions() {
   part('ws', 'folder', 'Workspace', chat.ws ? named('small', chat.ws.name) : 'No workspace', () => {
     const choose = ws => { chat.ws = ws; store(false); closeSheet($('options')); extras(); };
     const rows = [tick(optionRow('', 'No workspace', '', () => choose(null)), !chat.ws)];
-    for (const w of spaces ?? []) { const b = optionRow('', '', !w.write ? 'Look only' : w.free ? 'Changes files without asking' : 'Asks before it changes files', () => choose({ id: w.id, name: w.name })); b.querySelector('.option-words').firstChild.replaceWith(named('', w.name)); rows.push(tick(b, chat.ws?.id === w.id)); }
+    for (const w of spaces ?? []) { const b = optionRow('', '', !w.write ? 'Only reads the files' : w.free ? 'Changes files without asking' : 'Asks before it changes files', () => choose({ id: w.id, name: w.name })); b.querySelector('.option-words').firstChild.replaceWith(named('', w.name)); rows.push(tick(b, chat.ws?.id === w.id)); }
     if (spaces && !spaces.length) rows.push(make('p', 'note', 'Add a folder on the Workspace screen first.'));
     return rows;
   });

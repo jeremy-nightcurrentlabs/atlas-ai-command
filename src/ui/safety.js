@@ -59,7 +59,7 @@ export { tab, panel, loadStart };
 export const safeguards = tab('Safeguards', 'What models may not do without you.', () => [
   h('p', { class: 'safety-intro', text: 'Is one in your way? Turn it off for a while, or until you put it back. Atlas first says what could go wrong. Unless it says otherwise, this counts only for your own work on this PC, never for people you invited.' }),
   els.guards = h('div', { class: 'safety-two', id: 'safety-guards' }), panel('fixed', 'panel safety-next')], loadGuardList);
-export const others = tab('Other people', 'What this PC refuses to make for them.', () => [
+export const others = tab('What others may not ask', 'What this PC refuses to make for them.', () => [
   h('p', { class: 'safety-intro', text: 'This is for requests from other people, other PCs and chat rooms. Who asks is told that this PC does not permit it. Your PC decides, so they cannot switch it off.' }),
   h('div', { class: 'safety-two' }, panel('content'), panel('stricter'))], loadGuardList);
 export const cleanup = tab('Clean up', 'What Atlas keeps on this PC, and how to delete it.', () => [
@@ -131,7 +131,7 @@ export function verdictWords(v) {
       : door ? 'Sharing is on: people you invited can reach Atlas.'
       : chat ? 'Chat is on: Atlas answers in your chat rooms.'
       : '';
-    const sub = pool ? (first ? first + ' The pool is on: Atlas may send requests to other PCs in your pool.' : 'The pool is on: Atlas may send requests to other PCs in your pool.')
+    const sub = pool ? (first ? first + ' Atlas may also send requests to your linked PCs.' : 'Atlas may also send requests to your linked PCs.')
       : first || 'Every check is good. There is nothing you need to do.';
     return { state: 'good', line: 'Atlas is protected', sub };
   }
@@ -189,8 +189,8 @@ function renderChecks() {
       }
       // Two checks are about choices made on the People screen: say where, with a way there.
       if (c.id === 'door') extra = h('div', {}, h('a', { class: 'btn small', href: '#/people', 'data-key': 'check-door-go' }, icon('people', 15), h('span', { text: 'Open People' })));
-      if (c.id === 'pool') extra = h('div', {}, h('a', { class: 'btn small', href: '#/people/pool', 'data-key': 'check-pool-go' }, icon('server', 15), h('span', { text: 'Open the Pool tab' })));
-      if (c.id === 'chat') extra = h('div', {}, h('a', { class: 'btn small', href: '#/people/chat', 'data-key': 'check-chat-go' }, icon('try', 15), h('span', { text: 'Open the Chat tab' })));
+      if (c.id === 'pool') extra = h('div', {}, h('a', { class: 'btn small', href: '#/people/pool', 'data-key': 'check-pool-go' }, icon('server', 15), h('span', { text: 'Open "Share with other PCs"' })));
+      if (c.id === 'chat') extra = h('div', {}, h('a', { class: 'btn small', href: '#/people/chat', 'data-key': 'check-chat-go' }, icon('try', 15), h('span', { text: 'Open "Chat apps"' })));
       if ((c.id === 'pin' && !view.settings.pinSet) || (c.id === 'reach' && c.state === 'attention')) extra = h('div', {}, h('a', { class: 'btn small', href: '#/settings/' + c.id, 'data-key': `check-${c.id}-go` }, icon('sliders', 15), h('span', { text: 'See the setting' })));
       const d = h('details', { open },
         h('summary', { 'data-key': 'check-' + c.id },
@@ -466,9 +466,9 @@ function renderTidy() {
     row('tidy-memory', 'Delete everything Atlas remembers', 'What you and others asked it to remember. Your own list is on the Home screen, under Abilities.',
       ['Delete everything Atlas remembers?', 'What you, and everybody else here, asked Atlas to remember will be deleted. This cannot be undone.', 'Delete all of it'],
       async () => { const out = await api('/api/home-memory/delete-all', { method: 'POST', body: { everyone: true } }); toast(`Deleted ${plural(out.deleted, 'thing')}.`); }),
-    row('tidy-key', 'Make a new sign-in key', 'Signs out every browser. The desktop app carries on by itself.',
-      ['Make a new sign-in key?', 'Any browser that was signed in will have to sign in again. The desktop app carries on by itself.', 'Make a new key'],
-      async () => { await api('/api/safety/new-key', { method: 'POST' }); toast('A new sign-in key is in use.'); await load(); }));
+    row('tidy-key', 'Sign out all browsers', 'They have to sign in again to use Atlas. The desktop app carries on by itself.',
+      ['Sign out all browsers?', 'Any browser that was signed in will have to sign in again. The desktop app carries on by itself.', 'Make a new key'],
+      async () => { await api('/api/safety/new-key', { method: 'POST' }); toast('All browsers are signed out.'); await load(); }));
 }
 
 function renderChanges() {

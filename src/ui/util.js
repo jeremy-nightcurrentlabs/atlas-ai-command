@@ -246,14 +246,16 @@ export function nameNode(name) {
   return h('span', { class: 'bname' }, m[1] + ' ', h('span', { class: 'nowrap', text: m[2] }));
 }
 
+/** About how many words so many tokens are, for "Remembers about 6,000 words at a time". */
+export const wordsOf = tokens => Math.max(1000, Math.round(tokens * 0.75 / 1000) * 1000);
 export const TOKENS_HINT = 'Tokens are pieces of words. Brains read and write in tokens.';
 
 export const BRAIN_KIND = {
   'builtin-text': 'Built-in text model',
   'builtin-image': 'Built-in picture model',
   'builtin-video': 'Built-in video model',
-  ollama: 'Model server',
-  openai: 'Model server (/v1)',
+  ollama: 'Ollama',
+  openai: 'LM Studio or a similar program',
   chatgpt: 'Your ChatGPT plan',
   grok: 'Your Grok plan',
   online: 'Model on the internet',

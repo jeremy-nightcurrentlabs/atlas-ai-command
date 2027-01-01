@@ -1,4 +1,4 @@
-// "Kept versions" in the Workspace: the earlier copies by file, and a look at one before it is put back.
+// "Older copies of files" in the Workspace: the earlier copies by file, and a look at one before it is put back.
 import { h, swap, api, modal, when, bytes, plural } from './util.js';
 import { icon } from './icons.js';
 import { label, widen } from './ws-learned.js';
@@ -24,12 +24,12 @@ export function keptWindow(list, { base, write }) {
     const row = k => h('li', {}, h('div', { class: 'grow row-sub', text: how(k) }),
       k.dir ? null : h('button', { type: 'button', class: 'btn small nowrap', 'data-key': `kept-look-${k.id}`, onclick: () => look(k) }, label('eye', 'Look at it', 15)), putBack(k));
     const all = from => {
-      swap(box, h('h2', { id: 'dialog-title', text: 'Kept versions' }),
+      swap(box, h('h2', { id: 'dialog-title', text: 'Older copies of files' }),
         h('p', { text: 'Each time a file is changed or deleted from Atlas, the earlier version is kept here. Putting one back keeps what is there now first, so that can be undone too.' }),
         list.length ? h('div', { class: 'ws-kept' }, byFile(list).map(({ path, copies }) => h('details', { open: open.has(path), ontoggle: e => { if (e.target.open) open.add(path); else open.delete(path); } },
           h('summary', { 'data-key': `kept-file-${path}` }, h('span', { class: 'strong', translate: 'no', text: path }), h('span', { class: 'row-sub', text: ` ${plural(copies.length, 'copy', 'copies')}, the newest ${when(copies[0].at)}` })),
           h('ul', {}, copies.map(row))))) : h('p', { class: 'empty', text: 'Nothing has been kept yet for this workspace.' }),
-        !write && list.length ? h('p', { class: 'hint', text: 'This workspace is look only, so nothing can be put back until changes are allowed.' }) : null,
+        !write && list.length ? h('p', { class: 'hint', text: 'Atlas may only read here, so nothing can be put back until changes are allowed.' }) : null,
         h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(null), text: 'Close' })));
       if (from) box.querySelector(`[data-key="kept-look-${from.id}"]`)?.focus();
     };

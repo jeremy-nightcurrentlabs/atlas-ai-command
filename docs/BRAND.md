@@ -61,8 +61,8 @@ It is left out when the lockup is small (`logo-small.svg`, and the bar at the to
 **The tray icon** is drawn on its own 16 unit grid, not scaled down from the mark. The white peak
 is the main shape (about 13 pixels tall at 16), with the brass arc and star over it, clear of the
 tile's edge. The owner switch position is a small badge at the bottom right, in the position
-colour with a one pixel ink keyline and an ink sign: a play triangle (Open), two bars set well
-apart (Paused), play to a bar (Finishing), a square (Held). Not running is a solid dim arc with
+colour with a one pixel ink keyline and an ink sign: a play triangle (Running), two bars set well
+apart (Paused), play to a bar (Finishing), a square (Stopped). Not running is a solid dim arc with
 no star and no badge. The position is told by shape; colour only repeats it. The icons are checked
 on the dark and light Windows taskbar greys (`#202020` and `#f3f3f3`) on the logo sheet.
 
@@ -88,7 +88,7 @@ Every colour is a CSS variable in `src/ui/tokens.css`. No component names a colo
 | `--go` | `#3dd598` | `#0a6e46` | Open |
 | `--pause` | `#ff8f40` | `#a04506` | Paused |
 | `--finish` | `#9da5ff` | `#4a40a8` | Finishing: dusk violet, not a stock blue |
-| `--stop` | `#f4587c` | `#a81846` | Held, Stop, errors: a cool crimson, kept well away from orange and coral |
+| `--stop` | `#f4587c` | `#a81846` | Stopped, Stop, errors: a cool crimson, kept well away from orange and coral |
 | `--on-state` | `#06101f` | `#fffdf7` | Text on a filled position key |
 | `--data-1` to `--data-8` | see below | see below | The data palette: chart series on the Usage screen |
 
@@ -367,7 +367,7 @@ Rules, made for people who do not see small print well:
   "Runs well" is green; the others are neutral. Round chips
   filter the list; the chosen chip is filled. Download progress uses the starlight bar.
 - **Workspace.** Three panes: files, the open file, Ask Atlas. The badge beside the workspace
-  name always says "Look only" or "Look and change". The open file in the tree and the chosen tab
+  name always says "Atlas may only read here" or "Atlas may edit here". The open file in the tree and the chosen tab
   are marked by a tint.
 - **Code colours.** Keywords are brass, tags and headings starlight, comments the quietest text
   in italics. Strings, numbers and property names are the data palette's teal, violet grey and
@@ -431,7 +431,7 @@ Rules, made for people who do not see small print well:
 - **A setup step that is already done says so.** It names what it found ("You already have a brain: ..."), says "Nothing more is needed here. Press Next.", and folds any further choices under one line ("Add another"). No step sends the person to another screen without saying so first and saying how to come back.
 - **The main button does the work.** In the setup guide, whatever the person ticked, picked or typed on a page is applied by the main button before it moves on ("Add these 2 and continue", "Use this one and continue"). While that is under way the button shows it is working, and Back, Skip and Close cannot be pressed. If something fails the page stays, the reason is on that row, and the button reads "Continue". A row that is done is a plain row marked "Added", not a tick box.
 - **Folder chooser.** "New folder" sits beside the path; it is off at the top list with a line saying why. Enter makes, Escape cancels, and the core's own words are shown when it cannot be made.
-- **A finished picture** always has three buttons under it: "Keep this picture" (main), "Show in folder", "Save a copy as...", and one honest line about when Atlas deletes its own copy. After keeping, the button reads "Kept" and the line says where. A picture that is gone is said in words, never shown as a broken image.
+- **A finished picture** always has three buttons under it: "Save to Pictures" (main), "Show in folder", "Save somewhere else...", and one honest line about when Atlas deletes its own copy. After keeping, the button reads "Kept" and the line says where. A picture that is gone is said in words, never shown as a broken image.
 - **Answers.** Every piece of code has a small bar: its language, "Copy", and a way to save it ("Save as a file..." in a workspace, "Save a copy as..." elsewhere). A finished answer ends with "Copy answer". Text in answers can always be selected. Files a brain made or changed are listed under the answer with "Open". Notes from the core stand under the answer as a calm line, with "Why?" where an explanation helps.
 - **Follow the newest words** (`follow.js`). Wherever text arrives a little at a time, the view stays at the bottom only while the person is there. Scrolling up, or selecting text, stops it at once; returning to the bottom starts it again; a pill "New words below" offers the way down. Arriving words are added to the text that is there and never rebuild it, so a selection survives.
 - **Handles between columns** (`splitter.js`). A 14 px handle with a short grip that turns brass on hover, focus and drag. Arrow keys move it 24 px, Home and End go to the limits, a double click puts it back. Sizes are remembered on this PC. A side column can be folded to a 48 px strip with one button that brings it back. Narrow windows stack as before, with no handles.

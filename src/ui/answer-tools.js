@@ -157,19 +157,20 @@ export function optionsList(options) {
   const list = (options || []).filter(o => o && typeof o === 'object');
   if (!list.length) return null;
   return h('ol', { class: 'route-options' }, list.map(o => h('li', { class: o.chosen ? 'chosen' : null },
-    h('span', { class: 'route-name' }, h('strong', { text: o.model || 'A model' }), h('span', { class: 'route-where', text: o.where ? `on ${o.where}` : '' }), o.chosen ? h('span', { class: 'route-picked' }, icon('check', 14), 'Chosen') : null),
+    h('span', { class: 'route-name' }, h('strong', { text: o.model || 'A model' }), h('span', { class: 'route-where', text: o.where ? `on ${o.where}` : '' }), o.chosen ? h('span', { class: 'route-picked' }, icon('check', 14), 'Used') : null),
     h('span', { class: 'route-figs' },
       Number.isFinite(o.score) ? h('span', { text: `mark ${Math.round(o.score)} of 100` }) : null,
       Number.isFinite(o.seconds) ? h('span', { text: `about ${dur(o.seconds * 1000)}` }) : null))));
 }
 
-/** Under an automatic answer: one sentence saying why this model and PC, and what it was compared with. */
-export function routeLine(route) {
+/** Under an automatic answer: who gave it, and on request why this model and PC, and what it was compared with. Nothing when this PC had only one model for it. did: 'Drawn by' for a picture. */
+export function routeLine(route, did = 'Answered by') {
   if (!route || !route.why) return null;
-  const list = optionsList(route.options);
+  const list = optionsList(route.options), all = (route.options || []).filter(Boolean), by = all.find(o => o.chosen) ?? (all.length === 1 ? all[0] : null);
+  if (all.length === 1 && by.where === 'this PC') return null;
   return h('div', { class: 'route-line', 'data-key': 'route-line' },
-    h('p', {}, icon('mesh', 16), h('span', { text: route.why })),
-    list ? h('details', {}, h('summary', { 'data-key': 'route-more' }, `What Atlas compared (${list.children.length})`), list) : null);
+    by && h('p', {}, icon('mesh', 16), h('span', {}, `${did} `, h('span', { translate: 'no', text: by.model || 'A model' }), by.where && by.where !== 'this PC' ? h('span', { text: ` on ${by.where}` }) : null)),
+    h('details', {}, h('summary', { 'data-key': 'route-more', text: 'Why this model?' }), h('p', { text: route.why }), list));
 }
 
 /**

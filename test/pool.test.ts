@@ -123,8 +123,8 @@ test('joining with a code keeps the key in a private file, and the key never app
     assert.ok(!shown.includes(key) && !shown.includes(key.slice(6, 30)), 'the key is not shown or recorded');
     for (const f of fs.readdirSync(a.core.paths.logs)) assert.ok(!fs.readFileSync(path.join(a.core.paths.logs, f), 'utf8').includes(key.slice(6, 30)), 'the key is not in a log');
     const changes = (await A('/api/safety')).body.changes.map((c: any) => c.what);
-    assert.ok(changes.includes('A PC was added to your pool: Sam\'s PC'), changes.join(' | '));
-    assert.ok(changes.includes('Sharing work with other PCs (the pool) was turned on or off'));
+    assert.ok(changes.includes('A PC was linked: Sam\'s PC'), changes.join(' | '));
+    assert.ok(changes.includes('Sharing work with other PCs was turned on or off'));
     // After a restart the PC is still in the pool, and its key still works.
     await a.close();
     const again = await makeRig({ dir: a.dir });
@@ -190,7 +190,7 @@ test('a brain on another PC answers there and the words come back here, with no 
     assert.ok(pieces > 5, 'the words arrived a few at a time: ' + pieces);
     assert.deepEqual(a.sup.started, []); assert.equal(a.gpu.peakUsedMb, 0); assert.deepEqual(b.sup.started, ['Text 1GB']);
     const row = a.core.store.get<any>('SELECT * FROM usage WHERE job_id = ?', job.id);
-    assert.equal(row.place, 'on another PC in your pool'); assert.equal(row.rig, 'Sam\'s PC');
+    assert.equal(row.place, 'on a linked PC'); assert.equal(row.rig, 'Sam\'s PC');
     // On the other PC it was an ordinary request of its guest, in its own queue.
     const guest = b.core.people.list().find(p => p.pc)!;
     assert.equal(b.core.store.get<any>('SELECT user_id, result FROM usage').user_id, guest.id);
@@ -470,7 +470,7 @@ test('removing a PC throws its key away, takes its brains off the list and is wr
     assert.equal((await A('/api/chat', { brainId: lent, messages: hi })).status, 400);
     assert.equal((await A(`/api/pool/peers/${peer.id}/check`, {})).status, 404);
     const changes = (await A('/api/safety')).body.changes.map((c: any) => c.what);
-    assert.ok(changes.includes('A PC was removed from your pool: Sam\'s PC'), changes.join(' | '));
+    assert.ok(changes.includes('A linked PC was removed: Sam\'s PC'), changes.join(' | '));
     // The pool brains of a PC cannot be changed or removed like the owner's own brains.
     const again = await join(a, b, linkB, 'Sam again');
     assert.equal((await A('/api/brains/' + again.brains[0].brainId, { name: 'Mine now' }, 'PATCH')).status, 400);
@@ -626,7 +626,7 @@ test('removing a PC cuts what it was doing for this one, and jobs that were wait
     const sent = a.core.jobs.submitText({ brainId: mine, messages: hi });
     assert.equal(sent.awayId, lent); assert.equal(p3.state, 'queued'); assert.equal(sent.state, 'queued');
     assert.equal((await A(`/api/pool/peers/${peer.id}`, undefined, 'DELETE')).status, 200);
-    for (const j of [p1, p2]) { assert.equal(j.result, 'failed'); assert.equal(j.detail, 'Sam\'s PC is no longer in your pool'); }
+    for (const j of [p1, p2]) { assert.equal(j.result, 'failed'); assert.equal(j.detail, 'Sam\'s PC is no longer linked'); }
     const had = p1.partial.length;
     await until(() => !!p3.result && !sent.awayId, 5000, 'the waiting jobs to be settled');
     assert.equal(p3.result, 'failed'); assert.match(p3.detail, /^"Shared on Sam's PC" is not on offer any more/);
@@ -699,7 +699,7 @@ test('the owner can say for each PC whether work is sent there by itself, since 
     assert.equal((await finished(a.core, stays.id)).ranOn, 'Kim\'s PC');
     assert.ok((await A('/api/state')).body.brains.some((x: any) => x.name === 'Shared on Kim\'s PC'));
     const changes = (await A('/api/safety')).body.changes.map((c: any) => c.what);
-    assert.ok(changes.includes('Sending work by itself to a PC in your pool was turned off: Sam\'s PC'), changes.join(' | '));
+    assert.ok(changes.includes('Sending work by itself to a linked PC was turned off: Sam\'s PC'), changes.join(' | '));
     // With a PIN set, the choice and a check of the other PC both need it.
     await a.core.jobs.stopJob(busy.id);
     await A('/api/safety/pin', { pin: '4071' });

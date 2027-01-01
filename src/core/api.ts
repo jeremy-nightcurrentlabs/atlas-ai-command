@@ -557,7 +557,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
   Object.assign(routes, {
     'GET /api/people': () => ({ people: people.list(), groups: people.groups(), invites: people.invites(), othersAllowed: store.getSetting('others.allowed', true) === true }),
     'GET /api/door': () => ({ ...core.door.status(), help: DOOR_HELP }),
-    'POST /api/door': async (req: Rq) => { pin(req); const b = await readJson(req); const r = await core.door.set(b); store.logChange('owner', b.encrypt !== undefined && b.mode === undefined ? `Encryption for people in a browser was turned ${r.encrypt ? 'on' : 'off'}` : r.mode === 'off' ? 'The door for other people was closed' : `The door for other people was opened (${r.mode === 'tailscale' ? 'Tailscale' : 'another private network'})`, null, null); return r; },
+    'POST /api/door': async (req: Rq) => { pin(req); const b = await readJson(req); const r = await core.door.set(b); store.logChange('owner', b.encrypt !== undefined && b.mode === undefined ? `Encryption for people in a browser was turned ${r.encrypt ? 'on' : 'off'}` : r.mode === 'off' ? 'Connecting for other people was turned off' : `Connecting for other people was turned on (${r.mode === 'tailscale' ? 'Tailscale' : 'at home, or through a VPN'})`, null, null); return r; },
     // The pool: other PCs this one shares work with. Their keys never leave the core.
     'GET /api/pool': () => core.pool.view(),
     'POST /api/pool': async (req: Rq) => { pin(req); return core.pool.set(await readJson(req)); },

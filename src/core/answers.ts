@@ -6,7 +6,7 @@
 //   - The steps are taken back one by one, the last first, so moving, deleting and writing in any order come out right.
 //   - A file somebody changed after a step of the answer is left alone from there on, and named. Only when the person chooses it
 //     for that file ("over") is it restored all the same, and then a copy of theirs is kept first.
-//   - Undoing keeps a copy too, so it can be taken back with "Kept versions".
+//   - Undoing keeps a copy too, so it can be taken back with "Older copies of files".
 //   - It is there after a restart too, for the newest answers: one file for each in Atlas's own folder, with names of files,
 //     fingerprints and the ids of kept copies. No words of a request, a plan or an answer stand in it, and nothing of what is in the files.
 //
@@ -43,7 +43,7 @@ const under = (p: string, dir: string) => key(p) === key(dir) || key(p).startsWi
 const MOST = 60, MOST_TOLD = 2000;
 /** The fingerprint of a file that is not followed any further. */
 const LOST = 'lost';
-const NOTHING = 'Atlas remembers the changes of the newest answers. Older versions are under "Kept versions".';
+const NOTHING = 'Atlas remembers the changes of the newest answers. Older versions are under "Older copies of files".';
 const MIDDLE = 'it was also changed in the middle of this answer, so only what came after that was undone';
 const UNSURE = 'it changed around the time Atlas was closed, so this may be your own change', NO_COPY = 'no copy of it was kept', TAKEN = 'something new has that name now', GONE = 'it is not there any more', NOT_READ = 'it cannot be read now, so it was left as it is';
 const HEAD = 'What your earlier answers in this conversation did, as Atlas remembers it. It is background: what the person asks for now counts. A command may have changed more.\n';
@@ -206,7 +206,7 @@ export class Answers {
   undo(answer: string, ws: string, only?: Set<Step>, over?: Set<string>): { undone: string[]; left: { path: string; why: string }[]; again: boolean } {
     const a = this.all.get(`${answer} ${ws}`);
     if (!a?.steps.length) throw Object.assign(new Error('There is nothing to undo for this answer. ' + NOTHING), { status: 404 });
-    if (!this.ws.get(ws).write) throw Object.assign(new Error('This workspace is look only. Allow changes first.'), { status: 403 });
+    if (!this.ws.get(ws).write) throw Object.assign(new Error('Atlas may only read here. Allow changes first.'), { status: 403 });
     const done = new Set<string>(), left = new Map<string, string>(), stay: Step[] = [], held = new Set<string>(), safe = new Set<string>();
     // Chosen by the person: every step that made these files what they are is taken back, whatever is there now.
     const chosen = new Set<Step>(), earlier = new Set<Step>();
@@ -399,7 +399,7 @@ export class Answers {
   bringBack(answer: string, ws: string, path: string): { done: boolean; why?: string } {
     const a = this.all.get(`${answer} ${ws}`), b = a?.back?.get(path);
     if (!a || !b) throw Object.assign(new Error('That file was not put back, so there is nothing to take back.'), { status: 404 });
-    if (!this.ws.get(ws).write) throw Object.assign(new Error('This workspace is look only. Allow changes first.'), { status: 403 });
+    if (!this.ws.get(ws).write) throw Object.assign(new Error('Atlas may only read here. Allow changes first.'), { status: 403 });
     const taken = (p: string) => ({ done: false, why: `something new is called "${p}" now` }), moved = b.was !== null && b.now !== null && b.was !== b.now;
     if (b.was !== null && this.print(ws, b.was) !== b.print) return { done: false, why: 'it was changed after you put it back' };
     if (b.now !== null && (b.was === null || moved) && !this.one(ws, b.now, b.was ?? '') && this.print(ws, b.now) !== null) return taken(b.now);

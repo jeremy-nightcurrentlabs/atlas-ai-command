@@ -223,7 +223,7 @@ function install(d: PartDeps) {
     if (r.repair) throw fail(409, 'The repair was begun already.');
     const picked = r.findings.filter(f => ids.includes(f.id)), broken = r.backup ? r.broken : []; if (!picked.length && !broken.length) throw fail(400, 'Choose at least one thing to repair.');
     const w = workspaces.get(r.workspaceId), coder = r.backup ? r.brainId : other || r.coder;
-    if (!w.write) throw fail(403, 'This workspace is look only. Allow changes first.');
+    if (!w.write) throw fail(403, 'Atlas may only read here. Allow changes first.');
     if (!core.tools.enabled()) throw fail(409, 'Tools are switched off on the Tools screen, so Atlas cannot work on files. Switch them on first.');
     if (coder !== 'auto' && !brains.get(coder)?.caps.text) throw fail(409, 'The model that did this work is not there any more. Choose another one under "Answered by".');
     if ([...jobs.live.values(), ...jobs.held.values()].some(j => j.workspaceId === w.id && !j.helperOf)) throw fail(409, 'Atlas is at work in this workspace. Wait until that is finished.');
@@ -259,7 +259,7 @@ function install(d: PartDeps) {
   };
   const skip = (answer: string, now: Did, b: Brain, backup: boolean) => {
     const r: Review = { id: crypto.randomBytes(6).toString('hex'), workspaceId: now.ws, answer, round: now.round, by: 'atlas', state: 'skipped', createdAt: Date.now(), model: b.row.name, online: false, company: '', ...(backup ? { backup: true as const } : {}), broken: now.broken, files: [], left: [], tokens: 0, print: '', hidden: 0, findings: [],
-      note: backup ? 'The model that did this work is also your backup model, so nobody else has checked it.' : 'The model that did this work also gives the second opinion in this project, so nobody else has checked it.',
+      note: backup ? 'The model that did this work is also your checker, so nobody else has checked it.' : 'The model that did this work also gives the second opinion in this project, so nobody else has checked it.',
       brainId: b.row.id, answers: now.answers, goal: now.goal, coder: now.coder, pack: { text: '', files: [], letters: 0, hidden: 0 }, off: new Set(), on: new Set(), ctx: now.ctx };
     all.set(r.id, r); tidy(now.ws); tell(r);
   };
@@ -349,16 +349,16 @@ function install(d: PartDeps) {
       const choices: { id: string; online: boolean }[] = await core.parts.team.choices(), one = (v: unknown) => { const c = v === '' ? null : choices.find(x => x.id === v); if (c === undefined) throw fail(400, 'Choose one of the models in the list'); return c; };
       if (b.primary !== undefined) next.primary = one(b.primary)?.id ?? '';
       if (b.backup !== undefined) {
-        const c = one(b.backup); if (c?.online) throw fail(400, 'The backup model works in every project, so it cannot be one on the internet. For one project you can choose such a model for a second opinion.');
+        const c = one(b.backup); if (c?.online) throw fail(400, 'The checker works in every project, so it cannot be one on the internet. For one project you can choose such a model for a second opinion.');
         next.backup = c?.id ?? '';
       }
-      if (b.when !== undefined) { if (!WHEN.includes(b.when)) throw fail(400, 'Choose when the backup model works'); next.when = b.when; }
+      if (b.when !== undefined) { if (!WHEN.includes(b.when)) throw fail(400, 'Choose when the checker works'); next.when = b.when; }
       if (b.repair !== undefined) { if (!REPAIR.includes(b.repair)) throw fail(400, 'Choose who picks what is repaired'); next.repair = b.repair; }
       const first = brains.get(next.primary), second = brains.get(next.backup);
       if (first && second && sameModel(first, second)) throw fail(400, 'Choose two different models. A model that looks at its own work tends to miss the same things again.');
       store.setSetting(CODING, next);
       const name = (id: string) => brains.get(id)?.row.name ?? '-';
-      if (was.primary !== next.primary || was.backup !== next.backup || missing) store.logChange('owner', `Models for coding. Primary: ${name(next.primary)}. Backup: ${name(next.backup)}`, null, null);
+      if (was.primary !== next.primary || was.backup !== next.backup || missing) store.logChange('owner', `Models for coding. Main model: ${name(next.primary)}. Checker: ${name(next.backup)}`, null, null);
       if (was.backup !== next.backup) for (const r of [...all.values()]) if (r.backup && r.state === 'ready') stop(r);
       d.changed(); return codingPage();
     },

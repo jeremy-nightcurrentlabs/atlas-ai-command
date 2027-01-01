@@ -31,10 +31,10 @@ const els = {};
 // "Start Atlas when I sign in", on the last page: what the core says now, and the tick (on unless changed).
 let startInfo = null, startTick = true, startAgain = false;   // on a second run the box shows what the owner chose before
 
-const LAMP = { open: 'Open', paused: 'Paused', draining: 'Finishing', held: 'Held' };
+const LAMP = { open: 'Running', paused: 'Paused', draining: 'Finishing', held: 'Stopped' };
 const RUN = [
   { key: 'gpu', name: 'Graphics card only', tag: 'Recommended', sub: 'Fastest. A model must fit on the graphics card.' },
-  { key: 'mixed', name: 'Graphics card and memory together', sub: 'Lets bigger models run by using the computer\'s memory too. Answers are noticeably slower.' },
+  { key: 'mixed', name: 'Graphics card and the PC\'s memory', sub: 'Lets bigger models run by using the computer\'s memory too. Answers are noticeably slower.' },
 ];
 const BUSY = ['waiting', 'downloading', 'checking'];
 
@@ -147,8 +147,8 @@ function renderLamp() {
   if (!els.lamp) return;
   const state = live.connected && live.state ? (live.state.switch?.state || 'open') : 'off';
   els.lamp.dataset.state = state;
-  swap(els.lamp, icon(state, 15), h('span', {}, h('span', { class: 'setup-lamp-label', text: 'Owner switch: ' }), h('span', { class: 'setup-lamp-word', text: LAMP[state] || 'No answer' })));
-  els.lamp.setAttribute('aria-label', `Owner switch: ${LAMP[state] || 'no answer'}. Leave setup for now and go to the Dashboard, where the switch is.`);
+  swap(els.lamp, icon(state, 15), h('span', {}, h('span', { class: 'setup-lamp-label', text: 'Atlas: ' }), h('span', { class: 'setup-lamp-word', text: LAMP[state] || 'No answer' })));
+  els.lamp.setAttribute('aria-label', `Atlas: ${LAMP[state] || 'no answer'}. Leave setup for now and go to the Dashboard, where the switch is.`);
 }
 
 async function reload(quiet) {
@@ -468,7 +468,7 @@ const fileName = () => draft.fileName.trim() || friendlyName(draft.filePath.trim
 const wrong = () => (draft.error ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: draft.error })) : null);
 
 function storeBox() {
-  const again = h('button', { type: 'button', class: 'btn small', 'data-key': 'brain-store-again', onclick: () => { findStore(); renderPage(true); } }, icon('refresh', 15), h('span', { text: 'Look again' }));
+  const again = h('button', { type: 'button', class: 'btn small', 'data-key': 'brain-store-again', onclick: () => { findStore(); renderPage(true); } }, icon('refresh', 15), h('span', { text: 'Refresh' }));
   if (store === 'loading' || store === null) return h('div', { class: 'setup-waybox' }, h('p', { class: 'working', text: 'Looking for models on this PC...' }));
   if (!Array.isArray(store)) return h('div', { class: 'setup-waybox' }, h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: store.error })), again);
   if (!store.length) return h('div', { class: 'setup-waybox' }, h('p', { class: 'strong', text: 'No models were found on this PC.' }),
@@ -598,7 +598,7 @@ const PAGES = {
         wayBtn('file', 'file', 'Use a model file', 'You downloaded a model file yourself and know where it is.')),
       way === 'store' ? storeBox() : way === 'file' ? fileBox() : null,
       h('p', { class: 'setup-more setup-elsewhere' }, other, '. This opens the Models screen after setup ends.'),
-      h('p', { class: 'setup-more setup-elsewhere' }, 'A model server on this PC or your network is the rare case. ', server, '. That opens another screen and puts this guide aside. Press "Continue setup" at the top of the screen to come back.'),
+      h('p', { class: 'setup-more setup-elsewhere' }, 'Ollama, LM Studio or a similar program is the rare case. ', server, '. That opens another screen and puts this guide aside. Press "Continue setup" at the top of the screen to come back.'),
     ];
     if (have.length) return [
       head('You already have a brain', 'A brain is an AI model. Atlas thinks with it, on this computer.'),
@@ -670,7 +670,7 @@ const PAGES = {
       await act(add, async () => {
         const w = await api('/api/workspaces', { method: 'POST', body: { path: pick.path, write: pick.write } });
         if (pick.free) await api(`/api/workspaces/${w.id}`, { method: 'PATCH', body: { free: true } });
-        toast(`Added "${w.name}" as ${pick.free ? 'a folder where Atlas may work freely' : pick.write ? 'look and change' : 'look only'}.`);
+        toast(`Added "${w.name}". ${pick.free ? 'Atlas may work freely here.' : pick.write ? 'Atlas may edit here, and asks first.' : 'Atlas may only read here.'}`);
         extra.workspaces = (await api('/api/workspaces')).workspaces || [];
         await reload();
       });
@@ -679,10 +679,10 @@ const PAGES = {
     return [
       head('Give Atlas a folder to work in', 'A workspace is a folder on this PC that you let Atlas open, so it can read your notes, documents, a website or code with you. It cannot see anything outside the folder you choose. This part is optional.'),
       h('ul', { class: 'setup-points' },
-        h('li', {}, icon('eye', 18), h('span', {}, h('span', { class: 'strong', text: 'Look only' }), ' is how every folder starts. Atlas can read, and change nothing.')),
-        h('li', {}, icon('pencil', 18), h('span', {}, h('span', { class: 'strong', text: 'Look and change' }), ' means Atlas may also edit, add and delete files in that folder. It asks you before each change, and keeps a copy of anything it changes or deletes, so you can put it back.'))),
+        h('li', {}, icon('eye', 18), h('span', {}, h('span', { class: 'strong', text: 'Atlas may only read here' }), ' is how every folder starts. Nothing in it can be changed.')),
+        h('li', {}, icon('pencil', 18), h('span', {}, h('span', { class: 'strong', text: 'Atlas may edit here' }), ' means it may also edit, add and delete files in that folder. It asks you before each change, and keeps a copy of anything it changes or deletes, so you can put it back.'))),
       list.length ? tick(`Atlas may open: ${list.map(w => w.name).join(', ')}.`) : null,
-      list.length ? h('ul', { class: 'setup-done-list' }, list.map(w => h('li', {}, icon('check', 18), h('span', { class: 'strong', text: w.name }), h('span', { class: 'tag plain', text: w.write ? 'Look and change' : 'Look only' })))) : null,
+      list.length ? h('ul', { class: 'setup-done-list' }, list.map(w => h('li', {}, icon('check', 18), h('span', { class: 'strong', text: w.name }), h('span', { class: 'tag plain', text: w.write ? 'Atlas may edit here' : 'Atlas may only read here' })))) : null,
       list.length ? h('p', { class: 'setup-ready', text: 'Nothing more is needed here. Press Next.' }) : null,
       add,
       h('p', { class: 'setup-more', text: list.length ? 'You can also add folders later on the Workspace screen.' : 'Press "Choose a folder" to pick one that is already there, or to make a new empty one. Not now? Press "Skip for now". You can add a folder later on the Workspace screen.' }),
@@ -703,7 +703,7 @@ const PAGES = {
           c.added ? h('span', { class: 'pill go' }, icon('check', 14), 'Added') : null,
           !here ? h('span', { class: 'tag plain', text: 'Set up later on the Tools screen' }) : null),
         h('span', { class: 'setup-tick-what', text: c.what }),
-        !here ? h('span', { class: 'setup-tick-needs' }, icon('lock', 16), h('span', { text: c.signIn === 'key' ? 'Needs a key from the service first, so it cannot be added on this page.' : c.needs === 'workspaces' ? 'Needs you to choose which folders it may use first, so it cannot be added on this page.' : 'Needs a sign-in first, so it cannot be added on this page.' })) : null,
+        !here ? h('span', { class: 'setup-tick-needs' }, icon('lock', 16), h('span', { text: c.signIn === 'key' ? 'Needs a code you copy from that website first, so it cannot be added on this page.' : c.needs === 'workspaces' ? 'Needs you to choose which folders it may use first, so it cannot be added on this page.' : 'Needs a sign-in first, so it cannot be added on this page.' })) : null,
         here ? h('span', { class: 'setup-tick-leaves' }, h('span', { class: 'strong', text: 'What leaves this computer: ' }), c.leaves) : null,
         here ? h('span', { class: 'setup-tick-where', text: whereLine(c) }) : null,
         res ? h('span', { class: `setup-tick-result${res[1] ? ' bad' : ''}${res[2] ? ' wait' : ''}`, role: 'status' }, res[2] ? h('span', { class: 'working', 'aria-hidden': 'true' }) : icon(res[1] ? 'warn' : 'check', 16), h('span', { text: res[0] })) : null);
@@ -732,9 +732,9 @@ const PAGES = {
       head('People and chat', 'Atlas is yours alone to begin with. Later you can let family or friends use it too.', 'There is nothing to choose here now. This page only tells you where to find it. Press Next.'),
       h('ul', { class: 'setup-pointer' },
         h('li', {}, icon('people', 24), h('span', {}, h('strong', { text: 'Invite people. ' }), 'You can invite people later under People. Each person gets a code that works once, and can ask questions, make pictures and download files a model writes for them. They cannot see or change files on this PC.')),
-        h('li', {}, icon('try', 24), h('span', {}, h('strong', { text: 'Write to Atlas from a chat app. ' }), 'The Chat tab of the People screen says how to set that up.')),
-        h('li', {}, icon('server', 24), h('span', {}, h('strong', { text: 'Share work with another PC. ' }), 'If a friend or another room also has Atlas, the two PCs can help each other when one is busy. The Pool tab of the People screen says how. It is off until you turn it on.')),
-        h('li', {}, icon('safety', 24), h('span', {}, h('strong', { text: 'Nothing is shared until you say so. ' }), 'Nobody else can reach this computer until you open the door for them on the People screen.'))),
+        h('li', {}, icon('try', 24), h('span', {}, h('strong', { text: 'Write to Atlas from a chat app. ' }), 'The People screen says how, under "Chat apps".')),
+        h('li', {}, icon('server', 24), h('span', {}, h('strong', { text: 'Share work with another PC. ' }), 'If a friend or another room also has Atlas, the two PCs can help each other when one is busy. The People screen says how, under "Share with other PCs". It is off until you turn it on.')),
+        h('li', {}, icon('safety', 24), h('span', {}, h('strong', { text: 'Nothing is shared until you say so. ' }), 'Nobody else can connect to this PC until you allow it on the People screen.'))),
     ];
   },
 

@@ -62,7 +62,7 @@ const build = () => {
       page('tools/connectors', 'Your connectors', 'Add a service, sign in, or switch one off.'), page('tools/email', 'Email', 'Your mailbox, and who Atlas may write to.'))),
     h('div', { class: 'set-side' }, h('div', {}, group('What models may do', at('tools', own('tools')), at('browser', own('browser')), at('browser-later', own('browser-later')), page('settings/safeguards', 'Safeguards', 'What models may not do without you.')),
     group('Other people and other PCs', at('others', own('others')), page('people', 'People and your phone', 'Invite someone, or use Atlas on your own phone.'),
-      page('people/pool', 'Other PCs', 'Link another PC, and share work with it.'), page('people/limits', 'Limits', 'What this PC refuses to make for them.'))),
+      page('people/pool', 'Other PCs', 'Link another PC, and share work with it.'), page('people/limits', 'What others may not ask', 'What this PC refuses to make for them.'))),
     h('div', {}, group('This PC', at('start', panel('start', '')), at('notices', own('notices')), at('pin', panel('pin', '')), at('keep', own('keep')),
       at('look', h('div', { class: 'ps-row' }, h('div', {}, h('h3', { text: 'How Atlas looks' }), lookLine('View', choice('set-view', 'View')), lookLine('Text size', choice('set-size', 'Text size')), lookLine('Colors', choice('set-theme', 'Colors')), lookLine('Language', lang)))),
       page('settings/cleanup', 'Clean up', 'What Atlas keeps on this PC, and how to delete it.')),

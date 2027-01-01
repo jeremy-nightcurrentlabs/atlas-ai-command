@@ -196,7 +196,7 @@ function install(d: PartDeps) {
   };
 
   tools.register({
-    name: 'use_helpers', title: 'Work with helpers', group: 'Helpers', risk: 'look',
+    name: 'use_helpers', title: 'Splitting up the work', group: 'Helpers', risk: 'look',
     description: 'Hands parts of a job to helpers and gives you their reports. Each helper is a fresh model that sees the workspace but not this conversation, so write its task in full: what to do, how it must fit with the rest, and what to report. Roles: "builder" makes or changes files, "looker" finds something out, "checker" looks for faults in finished work and cannot change it. Helpers in one call may work at the same time, so builders need separate files. Do small jobs yourself.',
     parameters: { type: 'object', required: ['helpers'], properties: { helpers: { type: 'array', description: `1 to ${AT_ONCE} helpers.`, items: { type: 'object', required: ['role', 'task'], properties: {
       role: { type: 'string', enum: ['builder', 'looker', 'checker'] }, task: { type: 'string', description: 'The whole task, in full sentences.' },

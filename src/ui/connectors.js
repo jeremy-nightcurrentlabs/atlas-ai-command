@@ -116,7 +116,7 @@ function card(c) {
   const off = !view.allowed;
   const add = c.available ? h('button', { type: 'button', class: 'btn small', 'data-key': 'add-' + c.id, disabled: off, title: off ? OFF_WORDS : null }, icon('plus', 15), h('span', { text: 'Add' }), h('span', { class: 'sr-only', text: ` ${c.name}` })) : null;
   add?.addEventListener('click', () => addFlow(c, add));
-  const needs = c.signIn === 'key' ? 'Needs a key from the service' : c.signIn === 'account' ? (c.register ? 'Needs your account there, and a one-time registration' : 'Needs your account there') : c.needs === 'workspaces' ? 'Works in workspaces you choose' : '';
+  const needs = c.signIn === 'key' ? 'Needs a code you copy from that website' : c.signIn === 'account' ? (c.register ? 'Needs your account there, and a one-time registration' : 'Needs your account there') : c.needs === 'workspaces' ? 'Works in workspaces you choose' : '';
   return h('li', { class: `cn-item${c.available ? '' : ' dim'}`, 'data-id': c.id }, picture(c),
     h('div', { class: 'grow' },
       h('div', { class: 'cn-title' }, h('h3', { class: 'cn-name', text: c.name }), h('span', { class: 'cn-maker', text: c.trusted ? `by ${c.maker}` : c.maker }), notListed(c)),
@@ -187,7 +187,7 @@ function addedPart(c) {
     signInPart(c, { off, reload: load }),
     c.problem ? h('p', { class: 'note warn', role: 'alert' }, icon('warn', 18), h('span', { text: c.problem })) : null,
     res && !c.problem ? h('p', { class: `cn-result${res.ok ? ' ok' : ''}`, role: 'status' }, icon(res.ok ? 'check' : 'warn', 16), h('span', { text: res.text })) : null,
-    h('p', { class: 'cn-meta' }, wherePart(c), c.signIn === 'key' ? h('span', { text: c.hasKey ? 'A key is saved' : 'Needs a key from the service' }) : null, c.needs === 'workspaces' ? h('span', { text: 'Works in workspaces you choose' }) : null),
+    h('p', { class: 'cn-meta' }, wherePart(c), c.signIn === 'key' ? h('span', { text: c.hasKey ? 'A key is saved' : 'Needs a code you copy from that website' }) : null, c.needs === 'workspaces' ? h('span', { text: 'Works in workspaces you choose' }) : null),
     h('label', { class: 'check-line', for: 'ask-' + c.id }, ask, h('span', { text: 'Ask me each time before it is used' })),
     d,
     !tools.length && c.enabled && !c.problem && (c.signIn !== 'account' || c.signedIn) ? h('p', { class: 'row-sub', text: 'Press "Check it works" to connect and see what it can do.' }) : null,
@@ -231,7 +231,7 @@ export function addDialog(c) {
           list.map(w => {
             const box = h('input', { type: 'checkbox', id: 'cnw-' + w.id, 'data-key': 'cnw-' + w.id });
             box.addEventListener('change', () => { if (box.checked) picks.add(w.id); else picks.delete(w.id); go.disabled = !picks.size; });
-            return h('label', { class: 'check-line', for: 'cnw-' + w.id }, box, h('span', {}, h('span', { class: 'strong', text: w.name }), ` (${w.write ? 'look and change' : 'look only'})`));
+            return h('label', { class: 'check-line', for: 'cnw-' + w.id }, box, h('span', {}, h('span', { class: 'strong', text: w.name }), ` (${w.write ? 'Atlas may edit here' : 'Atlas may only read here'})`));
           })));
       }).catch(e => swap(wsBox, h('p', { class: 'note bad', text: e.message })));
     }

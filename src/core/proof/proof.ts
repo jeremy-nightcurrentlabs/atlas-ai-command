@@ -88,7 +88,7 @@ export class Proofs {
     if (p.examPrint) {
       let exam: Exam | null = null; try { exam = cleanExam(JSON.parse(fs.readFileSync(this.at(p, 'exam.json'), 'utf8')), p.plan!); } catch { /* below */ }
       if (exam && print(exam) === p.examPrint && exam.planPrint === print(p.plan)) p.exam = exam;
-      else if (p.state !== 'done') { p.state = 'failed'; p.trouble = 'The exam in the folder is not the one that was sealed, so this proof cannot go on.'; }
+      else if (p.state !== 'done') { p.state = 'failed'; p.trouble = 'The exam in the folder is not the one that was locked, so this proof cannot go on.'; }
     }
     if (p.state === 'done') p.card = JSON.parse(fs.readFileSync(this.at(p, 'card.json'), 'utf8'));
     return p;

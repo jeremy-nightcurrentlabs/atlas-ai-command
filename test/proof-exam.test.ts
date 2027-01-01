@@ -353,7 +353,7 @@ test('a card is signed by this Atlas, and any change afterwards is seen', async 
   assert.deepEqual(changed(() => {}), { signed: true, sameWork: true, sameExam: true });
   assert.ok(card.notChecked.includes('How it looks and whether you like it') && card.notChecked.includes('Anything not on the list of checks') && card.notChecked.includes('Atlas did not look for hidden bad intentions in the code') && card.notChecked.some(s => /as that PC reported/.test(s)));
   assert.equal(changed(x => { x.work.content += ' '; }).sameWork, false);
-  const easier = changed(x => { x.card.exam.checks[3].steps = [{ see: 'text', has: 'Egg' }]; }); assert.equal(easier.sameExam, false); assert.equal(easier.signed, false); assert.match(easier.why!, /sealed/);
+  const easier = changed(x => { x.card.exam.checks[3].steps = [{ see: 'text', has: 'Egg' }]; }); assert.equal(easier.sameExam, false); assert.equal(easier.signed, false); assert.match(easier.why!, /locked/);
   assert.equal(changed(x => { x.card.exam.checks[3].steps = [{ see: 'text', has: 'Egg' }]; x.card.examPrint = print(x.card.exam); }).signed, false, 'also with a new fingerprint');
   assert.equal(changed(x => { x.card.plan.done.pop(); }).sameExam, false); assert.equal(changed(x => { x.card.tries = 5; }).signed, false); assert.equal(changed(x => { x.card.key = ownSigner(file).key; }).signed, false);
   const room = new PretendRoom(); room.delay = 1;
@@ -503,7 +503,7 @@ test('after a restart it goes on with the same exam, and a changed exam is refus
   const st = path.join(dir, 'proofs', id, 'state.json'); fs.writeFileSync(st, JSON.stringify({ ...JSON.parse(fs.readFileSync(st, 'utf8')), state: 'trying' }));
   const ex = path.join(dir, 'proofs', id, 'exam.json'), e = JSON.parse(fs.readFileSync(ex, 'utf8')); e.checks[0].steps = [{ see: 'text', has: 'Egg' }]; fs.writeFileSync(ex, JSON.stringify(e)); fs.writeFileSync(path.join(dir, 'proofs', other, 'state.json'), '{');
   const three = await setup({ work: () => '' }, dir);
-  try { const v = (await three.call('/' + id)).body; assert.equal(v.state, 'failed'); assert.match(v.trouble, /not the one that was sealed/); assert.equal((await three.call('/' + other)).body.state, 'failed'); assert.equal((await three.call('/' + other, undefined, 'DELETE')).status, 200); assert.ok(!fs.existsSync(path.join(dir, 'proofs', other))); } finally { await three.close(); }
+  try { const v = (await three.call('/' + id)).body; assert.equal(v.state, 'failed'); assert.match(v.trouble, /not the one that was locked/); assert.equal((await three.call('/' + other)).body.state, 'failed'); assert.equal((await three.call('/' + other, undefined, 'DELETE')).status, 200); assert.ok(!fs.existsSync(path.join(dir, 'proofs', other))); } finally { await three.close(); }
 });
 
 test('changes need the PIN, trouble is told in words, and nobody but the owner can reach any of it', async () => {

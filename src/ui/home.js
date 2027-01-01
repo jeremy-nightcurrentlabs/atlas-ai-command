@@ -510,14 +510,14 @@ function drawServices() {
   const on = view.services.filter(s => s.ready);
   swap(f.net, view.internet ? null : need('internet', 'Your safety setting keeps work off the internet, so Atlas cannot search.', { then: load }));
   f.services.need(!ready(look.kind));
-  swap(f.services.meta, on.length ? h('span', { class: 'pill go' }, icon('check', 14), on.map(s => s.name).join(', ')) : h('span', { class: 'pill grey', text: 'No key yet' }));
+  swap(f.services.meta, on.length ? h('span', { class: 'pill go' }, icon('check', 14), on.map(s => s.name).join(', ')) : h('span', { class: 'pill grey', text: 'Not set up yet' }));
   swap(f.services.body,
     h('p', { class: 'home-p', text: 'To look by itself, Atlas uses outside services. One is enough to start. Each needs a key of your own. They get the words of a search, the price and the area, and nothing else about you.' }),
     h('div', { class: 'home-services' }, view.services.map(s => {
       const cap = h('input', { type: 'number', id: 'hc-' + s.id, min: 0, max: 100000, step: 50, value: s.cap, 'data-key': 'hc-' + s.id });
       cap.addEventListener('change', () => act(cap, async () => { const r = await api('/api/home/settings', { method: 'POST', body: { kind: s.id, cap: Number(cap.value) } }); view.services = r.services; toast('Saved.'); cap.blur(); draw(); }));
       return h('div', { class: 'home-service' },
-        h('div', { class: 'row' }, h('span', { class: 'strong grow', text: s.name }), h('span', { class: `pill ${s.ready ? 'go' : 'grey'}` }, s.ready ? icon('check', 14) : null, s.ready ? 'Ready' : 'No key yet')),
+        h('div', { class: 'row' }, h('span', { class: 'strong grow', text: s.name }), h('span', { class: `pill ${s.ready ? 'go' : 'grey'}` }, s.ready ? icon('check', 14) : null, s.ready ? 'Ready' : 'Not set up yet')),
         h('p', { class: 'row-sub', text: s.what }),
         s.ready && s.left !== null ? h('p', { class: s.low ? 'note warn' : 'row-sub' }, s.low ? icon('warn', 18) : null, h('span', { text: s.left ? `About ${num(s.left)} credits are left there.` : 'Your credits there are used up.' })) : null,
         s.ready ? h('p', { class: 'row-sub', text: s.credits ? (s.per === 'day' ? `${num(s.used)} of ${num(s.cap)} credits used today. Atlas stops there.` : `${num(s.used)} of ${num(s.cap)} credits used this month. Atlas stops there.`) : s.per === 'day' ? `${num(s.used)} of ${num(s.cap)} requests used today. Atlas stops there.` : `${num(s.used)} of ${num(s.cap)} searches used this month. Atlas stops there.` }) : null,

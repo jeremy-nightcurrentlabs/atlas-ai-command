@@ -9,17 +9,17 @@ import { unloadModel } from './unload.js';
 import { steady } from './steady.js';
 
 const POSITIONS = {
-  open: { label: 'Open', tone: 'go', text: 'Atlas is working normally.' },
+  open: { label: 'Running', tone: 'go', text: 'Atlas is working normally.' },
   paused: { label: 'Paused', tone: 'pause', text: 'Running work was stopped and its place saved. Graphics memory is free. Press Open to carry on.' },
   draining: { label: 'Finishing', tone: 'finish', text: 'Running work is finishing. New work waits. Graphics memory will be freed when it ends.' },
-  held: { label: 'Held', tone: 'stop', text: 'Nothing is running. New work waits until you press Open.' },
+  held: { label: 'Stopped', tone: 'stop', text: 'Nothing is running. New work waits until you press Open.' },
 };
 
 const BUTTONS = [
   { action: 'resume', label: 'Open', tone: 'go', state: 'open', hint: 'Let work run' },
-  { action: 'pause', label: 'Pause', tone: 'pause', state: 'paused', hint: 'Stop now and save the place' },
-  { action: 'drain', label: 'Finish, then hold', tone: 'finish', state: 'draining', hint: 'Let running work end, start nothing new' },
-  { action: 'stop', label: 'Stop', tone: 'stop', state: 'held', hint: 'End all work now and hold' },
+  { action: 'pause', label: 'Pause', tone: 'pause', state: 'paused', hint: 'Stop for now and free the graphics card' },
+  { action: 'drain', label: 'Finish this, then stop', tone: 'finish', state: 'draining', hint: 'Let running work end, start nothing new' },
+  { action: 'stop', label: 'Stop', tone: 'stop', state: 'held', hint: 'End all work now' },
 ];
 
 let root, live;
@@ -140,11 +140,11 @@ function renderSwitch(st) {
     h('div', { class: 'switch-read' },
       h('span', { class: 'switch-sign', 'aria-hidden': 'true' }, icon(stale ? 'off' : POSITIONS[state] ? state : 'open', 20)),
       h('div', { class: 'switch-words' },
-        h('h2', { class: 'eyebrow', text: stale ? 'Last known' : 'Owner switch' }),
+        h('h2', { class: 'eyebrow', text: stale ? 'Last known' : 'Atlas' }),
         h('div', { class: 'switch-now', 'aria-live': 'polite' }, h('span', { text: pos.label })),
         h('p', { class: 'switch-text', text: stale ? 'Atlas is not answering, so this may be out of date.' : hot ? 'Atlas paused itself because this PC got too hot. Running work kept its place. Press Open when it has cooled down.' : pos.text }),
         report ? h('p', { class: 'report' }, report, ' ', h('span', { class: 'report-at', text: `(at ${clock(rep.at)})` })) : null)),
-    h('div', { class: 'switch-keys', role: 'group', 'aria-label': 'Owner switch' },
+    h('div', { class: 'switch-keys', role: 'group', 'aria-label': 'Atlas' },
       BUTTONS.map(b => {
         const on = b.state === state;
         const btn = h('button', { type: 'button', class: `key ${b.tone}${on ? ' on' : ''}`, 'aria-pressed': on ? 'true' : 'false', 'data-key': 'sw-' + b.action },
@@ -180,7 +180,7 @@ function renderGpu(st) {
   const system = g.kind === 'system';
 
   swap(gpuEls.head,
-    h('h2', { text: 'Room for brains' }), h('span', { class: 'panel-meta', text: system ? '' : g.name || 'Unknown card' }),
+    h('h2', { text: 'Graphics card memory' }), h('span', { class: 'panel-meta', text: system ? '' : g.name || 'Unknown card' }),
     h('button', { type: 'button', class: 'btn small', 'data-key': 'keep-loaded', onclick: () => keepLoaded() }, icon('models', 14), h('span', { text: 'Keep models loaded' })));
   swap(gpuEls.note, system ? h('p', { class: 'note warn' }, icon('warn', 16), h('span', { text: 'No graphics card was found. Models run on the processor, slowly.' })) : null);
   drawBar(loaded, other, free, total, `${system ? 'Memory of this computer' : 'Graphics memory'}: ${mem(atlas)} Atlas models, ${mem(other)} other programs, ${mem(free)} free, of ${mem(total)}`, !system);
@@ -228,7 +228,7 @@ function renderBusy(el, b) {
 function progressOf(j, st) {
   if (j.state === 'paused') return h('span', { class: 'pill pause' }, icon('paused', 11), 'Paused, place saved');
   const loading = (st.loaded || []).find(l => l.brainId === j.brainId && l.state === 'loading');
-  if (loading) return h('span', { class: 'doing', text: 'Starting the brain...' });
+  if (loading) return h('span', { class: 'doing', text: 'Starting the AI model...' });
   if (j.kind === 'image' || j.kind === 'video') {
     const p = j.progress;
     if (j.kind === 'video' && p && !p.total && stageWord(p.stage, 'video')) return h('span', { class: 'doing', text: `Now ${stageWord(p.stage, 'video')}...` });
@@ -341,7 +341,7 @@ function renderPool(st) {
   swap(el,
     h('span', { class: 'kind-ico', 'aria-hidden': 'true' }, icon('server', 17)),
     h('span', { class: 'grow' },
-      h('span', { class: 'strong', text: `Pool: ${p.reachable} of ${p.peers} ${p.peers === 1 ? 'PC' : 'PCs'} answering` }),
+      h('span', { class: 'strong', text: `${p.reachable} of ${p.peers} linked ${p.peers === 1 ? 'PC' : 'PCs'} answering` }),
       h('span', { class: 'row-sub', text: p.auto ? 'Your requests may go to a free PC when this PC is busy.' : 'A request goes to another PC only when you pick a brain there.' })),
     h('span', { class: `pill ${all ? 'go' : p.reachable ? 'pause' : 'stop'}`, text: all ? 'All answering' : p.reachable ? 'Some not answering' : 'None answering' }),
     icon('right', 16));

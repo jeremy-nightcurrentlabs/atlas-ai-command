@@ -146,7 +146,7 @@ export class Asks extends EventEmitter {
     const { pool } = this.core;
     if (!isWhat(b?.what)) throw new AskError(400, 'Choose what to ask for');
     if (b.note !== undefined && (typeof b.note !== 'string' || b.note.length > NOTE)) throw new AskError(400, `The note can have up to ${NOTE} letters`);
-    const name = typeof b.peer === 'string' ? pool.nameOf(b.peer) : null; if (!name) throw new AskError(404, 'That PC is not in your pool');
+    const name = typeof b.peer === 'string' ? pool.nameOf(b.peer) : null; if (!name) throw new AskError(404, 'That PC is not linked');
     const r = await pool.shareAsk(b.peer, 'ask', { what: b.what, note: plain(b.note) });
     if (r?.state === 'quiet') throw new AskError(429, `${name} said no to this a short while ago, so it cannot be asked again yet. Talk to its owner.`);
     if (r?.state === 'often') throw new AskError(429, `${name} was asked for this several times in the last hour. Try again later, or talk to its owner.`);

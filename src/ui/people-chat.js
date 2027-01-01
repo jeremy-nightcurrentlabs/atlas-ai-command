@@ -24,7 +24,7 @@ const STEPS = [
   'Make a new account for Atlas on your chat server, with a long password. Never use an account that you, another person or another program already uses.',
   'Make a text file called exactly matrix.json at the place shown above. Put three lines of details in it: the address of your chat server, the full name of Atlas\'s account, and its password. The guide shows the exact wording.',
   'Come back here and turn Matrix on. Atlas signs in once and then takes the password out of the file by itself.',
-  'On the People tab, link each person\'s Matrix name to them, and your own name to you. Atlas answers only names it knows.',
+  'On the People tab, connect the chat account of each person, and your own. Atlas answers only names it knows.',
   'In your chat app, make a room and invite Atlas\'s account to it.',
 ];
 
@@ -34,7 +34,7 @@ export function init(el, l) {
   els.settings = h('div', { class: 'panel', id: 'chat-settings' });
   els.rooms = h('div', { class: 'panel', id: 'chat-room-settings' });
   root.append(
-    h('div', { class: 'page-head' }, h('h1', { text: 'Chat' }),
+    h('div', { class: 'page-head' }, h('h1', { text: 'Chat apps' }),
       h('p', { class: 'lead', text: 'Write to Atlas from a chat app on your phone or another computer. You and the people you added can ask it things there.' })),
     h('div', { class: 'stack' }, els.card, apps.init(() => load(true)), h('div', { class: 'people-grid' }, els.settings, els.rooms)));
   let seen = '';

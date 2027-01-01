@@ -21,32 +21,32 @@ const REPAIR = [
   { id: 'self', name: 'Atlas repairs what was found', sub: 'Once for each piece of work. You can undo it.' },
 ];
 const BACKUP_WHEN = [
-  { id: 'unsure', name: 'When the work is not confirmed', sub: 'A check failed, the work ended early, or nobody could check it. Finished and checked work does not wait for the backup.' },
+  { id: 'unsure', name: 'When the work is not confirmed', sub: 'A check failed, the work ended early, or nobody could check it. Finished and checked work does not wait for the checker.' },
   { id: 'after', name: 'After every coding task', sub: 'The most careful, and the slowest.' },
-  { id: 'button', name: 'When I press the button', sub: 'Under finished work stands "Let the backup look at it".' },
+  { id: 'button', name: 'When I press the button', sub: 'Under finished work stands "Let the checker look at it".' },
 ];
 const TIPS = [
-  'Primary: the best model for code that runs fully on your graphics card, or nearly. Speed counts most here.',
-  'Backup: the strongest model for code that your PC can run at all. It may share the card with ordinary memory.',
+  'Main model: the best model for code that fits on your graphics card. Speed counts most here.',
+  'Checker: the strongest model for code that your PC can run at all. It may be slow.',
   'Take two different families, for example Qwen and Mistral. Two sizes of the same model tend to miss the same things.',
   'Both need to be able to use tools. If a model is called too big for this computer, choose a smaller one.',
   'With one small graphics card, keep "When the work is not confirmed". Then easy work stays quick.',
-  'Projects with tests gain the most: Atlas sees when something is wrong, and tells the backup what failed.',
+  'Projects with tests gain the most: Atlas sees when something is wrong, and tells the checker what failed.',
 ];
 const BACKUP_REPAIR = [
-  { id: 'self', name: 'The backup repairs what it finds', sub: 'Once for each piece of work. You can undo it.' },
-  { id: 'ask', name: 'I choose what is repaired', sub: 'You tick the faults, and the backup repairs those.' },
+  { id: 'self', name: 'The checker repairs what it finds', sub: 'Once for each piece of work. You can undo it.' },
+  { id: 'ask', name: 'I choose what is repaired', sub: 'You tick the faults, and the checker repairs those.' },
 ];
 /** How the two models share the graphics card. Empty when Atlas cannot tell. */
 export function pairWords(a, b, roomMb) {
   if (!b) return '';
   if (!a?.needMb || !b.needMb || !roomMb) return 'Where both do not fit at the same time, Atlas unloads one before it loads the other.';
   return a.needMb + b.needMb <= roomMb
-    ? 'Both fit on your graphics card at the same time, so the backup can begin at once.'
+    ? 'Both fit on your graphics card at the same time, so the checker can begin at once.'
     : 'Both do not fit on your graphics card at the same time. Atlas unloads one before it loads the other, and loading a large model can take some minutes.';
 }
 /** What the button under finished work says. */
-export const askWords = (backup, again) => (backup ? 'Let the backup look at it' : again ? 'Have it looked at again' : 'Get a second opinion');
+export const askWords = (backup, again) => (backup ? 'Let the checker look at it' : again ? 'Have it looked at again' : 'Get a second opinion');
 /** What the model wrote stays as it wrote it, in its own direction. */
 const SAID = { translate: 'no', dir: 'auto' };
 const WEIGHT = { breaks: ['Does not work', 'bad'], wrong: ['Wrong result', 'warn'], risk: ['Risky', 'warn'] };
@@ -107,7 +107,7 @@ export function secondDesk(o) {
     const { jobId } = r.repair;
     // Only beside the work it belongs to: a conversation that was begun anew stays empty.
     if (!talk || !turnOf(r) || talk.turns.some(t => t.jobId === jobId)) return;
-    const words = r.backup ? 'Repair what the backup model found.' : 'Repair what the second opinion found.';
+    const words = r.backup ? 'Repair what the checker found.' : 'Repair what the second opinion found.';
     const turn = { question: words, sent: words, jobId, text: '', done: false, error: '', note: '', brain: model || turnOf(r).brain || 'Atlas', bodyKey: '', startWords: '' };
     talk.turns.push(turn);
     if (r.repair.state === 'running' && !talk.jobId) {
@@ -195,7 +195,7 @@ export function secondDesk(o) {
       h(
         'div',
         {},
-        h('p', { text: own ? 'This model also gives the second opinion in this project, so nobody else checks its work.' : 'This model is also your backup model, so nobody else checks its work.' }),
+        h('p', { text: own ? 'This model also gives the second opinion in this project, so nobody else checks its work.' : 'This model is also your checker, so nobody else checks its work.' }),
         own
           ? link('pair-own', 'Choose another model', () => setup(id, here))
           : pairs
@@ -285,7 +285,7 @@ export function secondDesk(o) {
         queueMicrotask(() => rest.closest('dialog')?.classList.add('ws-second-box'));
         return [
           h('h2', { id: 'dialog-title', text: 'Second opinion' }),
-          h('p', { text: `Only for the project "${name}", in place of the backup model. When work is finished, the model you choose here looks at it once more and names what is wrong. The model that did the work then repairs it.` }),
+          h('p', { text: `Only for the project "${name}", in place of your checker. When work is finished, the model you choose here looks at it once more and names what is wrong. The model that did the work then repairs it.` }),
           h(
             'div',
             { class: 'field' },
@@ -293,7 +293,7 @@ export function secondDesk(o) {
             h(
               'select',
               { id: 'second-brain', 'data-key': 'second-brain', onchange: e => { s.brain = e.target.value; draw(); } },
-              h('option', { value: '', text: backup ? `The backup model: ${backup.name}` : 'Nobody', selected: !s.brain }),
+              h('option', { value: '', text: backup ? `Your checker: ${backup.name}` : 'Nobody', selected: !s.brain }),
               backup ? h('option', { value: 'none', text: 'Nobody in this project', selected: s.brain === 'none' }) : null,
               choices.map(c => h('option', { value: c.id, selected: c.id === s.brain, text: c.online ? `${c.name} (online${c.company ? `, ${c.company}` : ''})` : c.name })),
             ),
@@ -339,9 +339,9 @@ export function secondDesk(o) {
             fit('primary'),
             fit('backup'),
             b ? h('p', { class: 'hint', text: pairWords(of('primary'), b, got.roomMb) }) : null,
-            b ? options(s, 'When does the backup work?', 'when', BACKUP_WHEN, draw) : null,
+            b ? options(s, 'When does the checker work?', 'when', BACKUP_WHEN, draw) : null,
             b ? options(s, 'What does it do?', 'repair', BACKUP_REPAIR, draw) : null,
-            b && own ? h('p', { class: 'note' }, icon('info', 17), h('span', { text: 'This project has a choice of its own under "Second opinion", so the backup does not work here.' })) : null,
+            b && own ? h('p', { class: 'note' }, icon('info', 17), h('span', { text: 'This project has a choice of its own under "Second opinion", so the checker does not work here.' })) : null,
           ]);
           if (focus) rest.querySelector(`[data-key="second-${focus}"]`)?.focus();
         };
@@ -378,12 +378,12 @@ export function secondDesk(o) {
         draw();
         queueMicrotask(() => rest.closest('dialog')?.classList.add('ws-second-box'));
         return [
-          h('h2', { id: 'dialog-title', text: 'Primary and backup model' }),
-          h('p', { text: 'For coding in all your projects. The primary model does the work. The backup model then looks at it, and repairs what is wrong.' }),
-          was.missing ? h('p', { class: 'note warn', text: 'The backup model is not there any more. Choose another one.' }) : null,
-          select('primary', 'Primary model', 'A fast one that fits well on your graphics card. It does most of the work.', 'The one under "Answered by"', got.choices),
-          select('backup', 'Backup model', 'A stronger one. It may be slower, because it only works when it is needed.', 'Nobody', got.choices.filter(c => !c.online)),
-          got.choices.length < 2 ? h('p', { class: 'ws-no-online' }, 'For a backup you need a second model. ', h('a', { href: '#/models', text: 'Download one on the Models screen.' })) : null,
+          h('h2', { id: 'dialog-title', text: 'Main model and checker' }),
+          h('p', { text: 'For coding in all your projects. The main model does the work. The checker is a second model that looks at it and repairs what is wrong.' }),
+          was.missing ? h('p', { class: 'note warn', text: 'The model that checks the work is not there any more. Choose another one.' }) : null,
+          select('primary', 'Main model', 'A fast one that fits well on your graphics card. It does most of the work.', 'The one chosen under "Ask Atlas"', got.choices),
+          select('backup', 'Checker', 'A stronger one. It may be slower, because it only works when it is needed.', 'Nobody', got.choices.filter(c => !c.online)),
+          got.choices.length < 2 ? h('p', { class: 'ws-no-online' }, 'For a checker you need a second model. ', h('a', { href: '#/models', text: 'Download one on the Models screen.' })) : null,
           rest,
           h(
             'details',
@@ -391,7 +391,7 @@ export function secondDesk(o) {
             h('summary', { 'data-key': 'pair-tips', text: 'How do I choose two models?' }),
             h('ul', {}, TIPS.map(text => h('li', { text }))),
           ),
-          h('p', { class: 'hint' }, 'The backup model is never one on the internet. To have such a model look at this project: ', h('button', { type: 'button', class: 'linkish', 'data-key': 'ws-second-own', onclick: () => done('own') }, 'Second opinion')),
+          h('p', { class: 'hint' }, 'The checker is never a model on the internet. To have such a model look at this project: ', h('button', { type: 'button', class: 'linkish', 'data-key': 'ws-second-own', onclick: () => done('own') }, 'Second opinion')),
           error,
           h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(null), text: 'Cancel' }), save),
         ];
@@ -544,13 +544,13 @@ export function secondDesk(o) {
       opinion.cut ? h('p', { class: 'note warn', text: 'The answer ended in the middle, so there may be more.' }) : null,
       missing.length && !r.findings.length ? h('ul', { class: 'ws-second-missing' }, missing.map(w => h('li', { ...SAID, text: w.why ? `${w.what}: ${w.why}` : w.what }))) : null,
       r.findings.length ? h('ul', { class: 'ws-second-found', 'aria-label': 'What was found' }, r.findings.map(f => findingRow(r, f))) : null,
-      failed ? h('div', {}, h('p', { class: 'ws-second-line', text: 'What Atlas saw after the work, which the backup repairs too:' }), h('ul', { class: 'ws-second-missing' }, r.broken.map(text => h('li', { text })))) : null,
+      failed ? h('div', {}, h('p', { class: 'ws-second-line', text: 'What Atlas saw after the work, which the checker repairs too:' }), h('ul', { class: 'ws-second-missing' }, r.broken.map(text => h('li', { text })))) : null,
       opinion.missing.length ? h('p', { class: 'hint' }, 'To be sure, it would also need to see: ', h('span', { translate: 'no', text: opinion.missing.join(', ') })) : null,
       r.note ? h('p', { class: 'note warn', text: r.note }) : null,
       r.repair
         ? h('p', { class: 'hint', role: 'status', text: r.repair.state === 'running' ? 'The repair is under way below.' : r.repair.state === 'done' ? 'The repair has ended. See below how it stands.' : 'The repair ended early. See below how far it came.' })
         : (r.findings.length || failed) && o.write()
-          ? h('div', { class: 'row wrap' }, button('', 'second-repair', r.backup ? 'Let the backup repair it' : 'Repair the chosen faults', b => repair(r, b), { disabled: !n && !failed }), exact ? h('span', { class: 'hint', text: `Atlas makes ${plural(exact, 'change')} itself, word for word. ${r.backup ? 'The backup' : 'Your model'} checks them and does the rest.` }) : null)
+          ? h('div', { class: 'row wrap' }, button('', 'second-repair', r.backup ? 'Let the checker repair it' : 'Repair the chosen faults', b => repair(r, b), { disabled: !n && !failed }), exact ? h('span', { class: 'hint', text: `Atlas makes ${plural(exact, 'change')} itself, word for word. ${r.backup ? 'The checker' : 'Your model'} checks them and does the rest.` }) : null)
           : null,
       h('p', { class: 'hint' }, r.online && r.cost !== undefined ? `It cost ${money(r.cost)}. ` : '', 'This is the opinion of a model, not a proof. ', link('second-words', r.backup ? 'What it was given' : 'What was sent', b => words(r, b))),
     ];
@@ -558,7 +558,7 @@ export function secondDesk(o) {
 
   function card(r, t) {
     if (r.state === 'ready') return readyCard(r);
-    if (r.state === 'sending') return [head('clock', '', `${r.model} is looking at the work`, r), h('p', { class: 'ws-second-line', role: 'status', text: r.backup ? 'The backup model is loaded first, then it reads the work. This can take some minutes.' : 'This can take a few minutes. You can go on working.' }), h('div', { class: 'row' }, button('', 'second-stop', 'Stop', b => stop(r, b)))];
+    if (r.state === 'sending') return [head('clock', '', `${r.model} is looking at the work`, r), h('p', { class: 'ws-second-line', role: 'status', text: r.backup ? 'The checker is loaded first, then it reads the work. This can take some minutes.' : 'This can take a few minutes. You can go on working.' }), h('div', { class: 'row' }, button('', 'second-stop', 'Stop', b => stop(r, b)))];
     if (r.state === 'done') return doneCard(r);
     if (r.state === 'skipped') return [head('info', '', 'Not checked by another model', r), h('p', { class: 'ws-second-line', text: r.note }), h('div', { class: 'row wrap' }, button('', 'second-other', 'Choose another model', () => (r.backup ? pair : setup)(r.workspaceId, here)), button('ghost', 'second-start', known.get(r.workspaceId)?.choices.find(c => c.id === reviewer(r.workspaceId))?.name === r.model ? 'Let it look anyway' : askWords(byBackup(r.workspaceId), false), b => start(t, b)))];
     return [head('info', r.state === 'failed' ? 'warn' : '', r.state === 'failed' ? `${r.model} gave no second opinion` : 'The second opinion was stopped', r), r.note ? h('p', { class: 'ws-second-text', text: r.note }) : null, h('div', { class: 'row' }, button('', 'second-start', 'Try again', b => start(t, b)))];
@@ -566,18 +566,18 @@ export function secondDesk(o) {
 
   return {
     load,
-    /** Beside "Who does what". */
+    /** Beside "Which model does what". */
     line(id, name) {
       here = name;
-      return known.has(id) ? h('button', { type: 'button', class: 'linkish ws-team-link', 'data-key': 'ws-second', onclick: () => pair(id, name), text: 'Primary and backup' }) : null;
+      return known.has(id) ? h('button', { type: 'button', class: 'linkish ws-team-link', 'data-key': 'ws-second', onclick: () => pair(id, name), text: 'Main model and checker' }) : null;
     },
     /** Under it: who the two are, or that the backup is gone. */
     who(id) {
       const k = known.get(id);
-      if (k?.coding?.missing) return h('p', { class: 'ws-no-online', text: 'The backup model is not there any more. Choose another one.' });
+      if (k?.coding?.missing) return h('p', { class: 'ws-no-online', text: 'The model that checks the work is not there any more. Choose another one.' });
       if (alone(id)) return aloneNote(id);
       const b = byBackup(id) ? backupOf(id) : null;
-      return b ? h('span', { class: 'ws-team-who' }, 'Backup: ', h('span', { translate: 'no', text: b.name })) : null;
+      return b ? h('span', { class: 'ws-team-who', title: 'The checker is a second model that looks at finished work and repairs what is wrong.' }, 'Checked by ', h('span', { translate: 'no', text: b.name })) : null;
     },
     /** Under a finished answer: the button, or how its second opinion stands. can: it changed something that is still there. Says true when there is something new to read. */
     draw(t, can, name) {
@@ -597,7 +597,7 @@ export function secondDesk(o) {
         r
           ? h('section', { class: 'ws-second', 'aria-label': 'Second opinion' }, card(r, t))
           : key
-            ? button('', 'second-start', askWords(byBackup(id), again), b => start(t, b), { 'data-name': name, title: byBackup(id) ? 'The backup model looks at this work once more. Nothing leaves your home.' : 'A stronger model looks at this work once more. You see what is sent first.' })
+            ? button('', 'second-start', askWords(byBackup(id), again), b => start(t, b), { 'data-name': name, title: byBackup(id) ? 'The checker looks at this work once more. Nothing leaves your home.' : 'A stronger model looks at this work once more. You see what is sent first.' })
             : null,
       );
       if (at) [...t.secondEl.querySelectorAll('[data-key]')].find(b => b.dataset.key === at && !b.disabled)?.focus({ preventScroll: true });

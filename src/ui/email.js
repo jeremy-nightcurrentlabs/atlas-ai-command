@@ -63,10 +63,10 @@ const input = (id, label, attrs = {}, hint = null) => { const el = h('input', { 
 function addBox() {
   return modal(done => {
     const address = input('em-address', 'Your email address', { type: 'email', required: true }), name = input('em-name', 'Your name, as you sign emails');
-    const pass = input('em-pass', 'The password for Atlas', { type: 'password', required: true });
+    const pass = input('em-pass', 'App password (not your usual one)', { type: 'password', required: true });
     const shown = h('div', { class: 'pin-row em-pass' }, showButton(pass.el)); pass.el.replaceWith(shown); shown.prepend(pass.el);
     const imap = input('em-imap', 'Server for reading (IMAP)', { placeholder: 'imap.example.com' }), smtp = input('em-smtp', 'Server for sending (SMTP)', { placeholder: 'smtp.example.com' });
-    const service = h('select', { id: 'em-service' }, h('option', { value: '', text: 'Found from the address' }), view.services.filter(s => !s.no).map(s => h('option', { value: s.name, text: s.name })), h('option', { value: 'own', text: 'Another one: I type its servers' }));
+    const service = h('select', { id: 'em-service' }, h('option', { value: '', text: 'Choose for me' }), view.services.filter(s => !s.no).map(s => h('option', { value: s.name, text: s.name })), h('option', { value: 'own', text: 'Another one: I type its servers' }));
     const send = h('input', { type: 'checkbox', id: 'em-send' }), help = h('p', { class: 'hint em-help' }), servers = h('div', { hidden: true }, imap.box, smtp.box), err = h('p', { class: 'pin-error', role: 'alert', hidden: true });
     const chosen = () => (service.value && service.value !== 'own' ? view.services.find(s => s.name === service.value) : service.value ? null : view.services.find(s => s.domains.includes(address.el.value.trim().toLowerCase().split('@')[1])));
     // An address of a service that Atlas does not know needs its servers, so the boxes for them open. Not before the address is finished.
@@ -133,7 +133,7 @@ function draftCard(d) {
     d.locked ? h('p', { class: 'em-locked' }, icon('lock', 15), h('span', { text: d.locked }), d.untrusted?.length === 1 ? trustOne(d.untrusted[0]) : null) : null,
     d.locked && d.untrusted?.length > 1 ? h('ul', { class: 'em-rows' }, d.untrusted.map(a => h('li', { class: 'em-row' }, h('span', { class: 'grow em-address', text: a }), trustOne(a)))) : null,
     h('div', { class: 'row wrap' }, sendIt, button('Change', 'pencil', `em-edit-${d.id}`, () => editDraft(d)),
-      button('Put in my mailbox', 'folder', `em-hand-${d.id}`, btn => act(btn, async () => { const o = await api(`/api/email/drafts/${d.id}/hand-over`, { method: 'POST', body: {}, pinFor: 'put this draft in your mailbox' }); toast(`It is in the folder "${o.folder}" of your mailbox. Nothing was sent.`); })),
+      button('Save to my email\'s Drafts folder', 'folder', `em-hand-${d.id}`, btn => act(btn, async () => { const o = await api(`/api/email/drafts/${d.id}/hand-over`, { method: 'POST', body: {}, pinFor: 'put this draft in your mailbox' }); toast(`It is in the folder "${o.folder}" of your mailbox. Nothing was sent.`); })),
       button('Delete', 'remove', `em-drop-${d.id}`, async btn => { if (await confirmBox('Delete this draft?', [d.subject], 'Delete it')) await act(btn, async () => { view = await api(`/api/email/drafts/${d.id}`, { method: 'DELETE', pinFor: 'delete this draft' }); render(); toast('The draft is deleted.'); }); }, 'btn small ghost')));
 }
 /** A new email, or an answer to one (ref). It becomes a draft like every other, and goes through the same checks before it is sent. */

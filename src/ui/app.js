@@ -82,9 +82,9 @@ const SCREENS = {
   workspace: { title: 'Workspace', mod: workspace },
   people: { title: 'People', tabs: [
     { id: '', key: 'people', label: 'Everyone', title: 'People', mod: people },
-    { id: 'chat', key: 'people-chat', ico: 'try', label: 'Chat', title: 'Chat', mod: peopleChat },
-    { id: 'pool', key: 'people-pool', ico: 'server', label: 'Pool', title: 'Pool', mod: peoplePool },
-    { id: 'limits', key: 'safety-others', ico: 'lock', label: 'Limits', title: 'Requests from other people', mod: safety.others },
+    { id: 'chat', key: 'people-chat', ico: 'try', label: 'Chat apps', title: 'Chat apps', mod: peopleChat },
+    { id: 'pool', key: 'people-pool', ico: 'server', label: 'Share with other PCs', title: 'Share with other PCs', mod: peoplePool },
+    { id: 'limits', key: 'safety-others', ico: 'lock', label: 'What others may not ask', title: 'What others may not ask', mod: safety.others },
   ] },
   tools: { title: 'Tools', tabs: [
     { id: '', key: 'tools', label: 'All tools', title: 'Tools', mod: tools },
@@ -215,7 +215,7 @@ function renderFooter(st) {
 
 // ---- the parts of the window that are always there: the brand, the menu, the lamp, the look ----
 
-const LAMP = { open: 'Open', paused: 'Paused', draining: 'Finishing', held: 'Held', off: 'No answer' };
+const LAMP = { open: 'Running', paused: 'Paused', draining: 'Finishing', held: 'Stopped', off: 'No answer' };
 
 /** The lamp in the top bar: the position of the owner switch, on every screen. */
 function renderLamp() {
@@ -225,7 +225,7 @@ function renderLamp() {
   el.dataset.state = state; el.dataset.drawn = '1';
   swap(document.getElementById('lamp-glyph'), icon(state, 15));
   document.getElementById('lamp-word').textContent = LAMP[state] || LAMP.open;
-  el.setAttribute('aria-label', state === 'off' ? 'Atlas is not answering' : `Owner switch: ${LAMP[state]}. Go to the Dashboard to change it.`);
+  el.setAttribute('aria-label', state === 'off' ? 'Atlas is not answering' : `Atlas: ${LAMP[state]}. Go to the Dashboard to change it.`);
 }
 
 /** The padlock: shown only when a PIN is set. Closed means the PIN will be asked for before changes. */

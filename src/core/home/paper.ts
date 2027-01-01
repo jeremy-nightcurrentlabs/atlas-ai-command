@@ -30,7 +30,7 @@ const signed = (units: number) => (units >= 0 ? '+' : '') + usd(units), percent 
 const SYMBOL = /^[A-Z]{1,5}(?:\.[A-Z]{1,2})?$/;
 export function readSymbol(s: unknown): string {
   const t = String(s ?? '').trim().replace(/^\$/, '').toUpperCase().replace('-', '.');
-  if (!SYMBOL.test(t)) throw bad('I need the short name of the stock, for example AAPL for Apple.');
+  if (!SYMBOL.test(t)) throw bad('I need the stock symbol, for example AAPL for Apple.');
   return t;
 }
 const number = (s: string) => Number(s.replace(/[$,\sk]/gi, '')) * (/k$/i.test(s) ? 1000 : 1);
@@ -131,7 +131,7 @@ export class Paper {
     if (this.pasts.size > 200) this.pasts.clear(); this.pasts.set(symbol, { read: now, days });
     return days;
   }
-  private async one(symbol: string): Promise<Quote> { const q = (await this.quotes([symbol])).get(symbol); if (!q) throw new HomeError(404, `I found no price for ${symbol}. Check the short name of the stock.`); return q; }
+  private async one(symbol: string): Promise<Quote> { const q = (await this.quotes([symbol])).get(symbol); if (!q) throw new HomeError(404, `I found no price for ${symbol}. Check the stock symbol.`); return q; }
 
   // ---------- accounts
 
@@ -199,7 +199,7 @@ export class Paper {
   watched(userId: string): string[] { return this.d.store.all<{ symbol: string }>('SELECT symbol FROM home_paper_watch WHERE user_id = ? ORDER BY symbol', userId).map(x => x.symbol); }
   async watch(userId: string, symbols: string[]) {
     const room = () => { const now = this.watched(userId), add = symbols.filter(s => !now.includes(s)); if (now.length + add.length > 30) throw bad('Up to 30 stocks can be watched.'); return add; }, add = room();
-    const q = await this.quotes(add), no = add.filter(s => !q.has(s)); if (no.length) throw new HomeError(404, `I found no price for ${no.join(', ')}. Check the short name of the stock.`);
+    const q = await this.quotes(add), no = add.filter(s => !q.has(s)); if (no.length) throw new HomeError(404, `I found no price for ${no.join(', ')}. Check the stock symbol.`);
     if (!this.d.may(userId)) return; room();                       // things may have changed while the prices were asked for
     for (const s of add) this.d.store.run('INSERT OR IGNORE INTO home_paper_watch (user_id, symbol) VALUES (?,?)', userId, s);
     this.d.changed();

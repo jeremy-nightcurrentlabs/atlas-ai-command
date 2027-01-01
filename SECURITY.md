@@ -72,11 +72,11 @@ you choose to share with. This is what it does and does not defend against today
   In the Atlas window nothing gets out of it. If you open the screens in an ordinary browser instead, a page written on purpose to do so
   could still send something out, over a direct link as video calls use it (WebRTC) or in the name of a site it tries to open.
 - A previewed page can tell the Workspace screen two things, and nothing else: the faults it ran into (a script that stopped, a file
-  that did not load), and the one thing you clicked after you pressed "Point at it". This is the only place where a screen of Atlas
+  that did not load), and the one thing you clicked after you pressed "Click something to ask about it". This is the only place where a screen of Atlas
   listens to messages. It takes them only from the window of the preview frame that is on screen, only in one exact shape, with
   every text cut short and shown as text, and only a limited number from one page. A message cannot send a request, press a
   button or change a setting: it adds a line at the preview, and a chip at the Ask Atlas box only right after you pressed
-  "Point at it". You see the chip, you can take it off, and you press Send. What a page reported goes to a brain marked as
+  "Click something to ask about it". You see the chip, you can take it off, and you press Send. What a page reported goes to a brain marked as
   reported by the page, not as your words, and without the preview's address. A page may lie in it: the worst it can do is
   describe a thing or a fault that is not there, in a file a brain can read anyway. In the other direction the screen tells the
   page only "start pointing" and "stop pointing". The frame is as closed as before, and the rules sent with a page are the same;
@@ -460,7 +460,7 @@ unless you let Atlas work freely in that folder; then this fence is the one that
 Who runs careful:
 
 - "Brains" (the usual setting): commands from the Run a command tool and programs started by your own tools are
-  careful. Commands you type yourself in the Commands panel run with full rights.
+  careful. Commands you type yourself in the command window run with full rights.
 - "All": every command is careful, also the ones you type.
 - "Off": nothing is careful.
 - For one workspace you can choose full rights, on the Workspace screen. Do that only for a workspace whose
@@ -487,7 +487,7 @@ What each kind of computer does:
 What Atlas changes on your computer for this, and how to undo it:
 
 - Windows marks each workspace folder the first time a careful command runs there, so that low-level programs may
-  change it. A big folder can take a while; the Commands panel says so. Windows itself passes the mark on to what is
+  change it. A big folder can take a while; the command window says so. Windows itself passes the mark on to what is
   inside, and does not follow links out of the folder. The mark stays while the workspace is in
   Atlas, because Atlas's own version history actions there then also run with reduced rights and need it. It is
   taken off when you remove the workspace or set it to look only.
@@ -497,7 +497,7 @@ What Atlas changes on your computer for this, and how to undo it:
   caches of npm, pip, Go, NuGet and Yarn.
 - Atlas never marks a whole drive, your whole user folder or a folder that holds it, system and program folders,
   the folder of programs that start with Windows, Atlas's own data, or Atlas itself. A workspace like that runs its
-  commands with full rights, and the Commands panel says why.
+  commands with full rights, and the command window says why.
 
 Limits to know about:
 
@@ -511,7 +511,7 @@ Limits to know about:
   A file with no list of permissions at all, which is rare, stays open to every program of yours, careful commands included.
 
 - If careful commands are not possible on your computer (for example bubblewrap is not installed), commands run
-  with full rights as before, and the Commands panel says why. If careful running was set up and then fails, the
+  with full rights as before, and the command window says why. If careful running was set up and then fails, the
   command is not run at all; it is never quietly run with full rights instead.
 - On Windows a low-level command can still read most of your files and send what it read over the network. Your
   approval of each command is the main protection against that. When the command is for a model on another PC,

@@ -65,7 +65,7 @@ test('advice for a model of experts counts what really has to be in memory', () 
   const fit = (h: Hardware, mode: 'gpu' | 'mixed') => fitOf(QWEN_BYTES, 0, h, mode, undefined, QWEN);
   const jeremy = fit(hw(16376, 32561), 'mixed');                                     // an RTX 4080 with 32 GB
   assert.equal(jeremy.fit, 'mixed'); assert.match(jeremy.words, /made for sharing.*about 20 GB in ordinary memory.*13 GB of it is a table that stays on the disk/); assert.doesNotMatch(jeremy.words, /slower/);
-  assert.match(fit(hw(16376, 32561), 'gpu').words, /If you allow "graphics card and memory together"/);
+  assert.match(fit(hw(16376, 32561), 'gpu').words, /If you allow "graphics card and the PC's memory"/);
   assert.equal(fit(hw(16376, 16000), 'mixed').fit, 'no'); assert.match(fit(hw(16376, 16000), 'mixed').words, /about 20 GB of ordinary memory/);
   assert.equal(fit(hw(4096, 64000), 'mixed').fit, 'no', 'what every word needs must be on the card');
   assert.equal(fit(hw(32768, 64000), 'gpu').fit, 'great', 'without its table it fits a 32 GB card');

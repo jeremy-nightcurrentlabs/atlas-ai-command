@@ -1,7 +1,7 @@
 // Saved versions in the Changes tab of the Workspace: what one of them changed, and the small box that asks whose name goes into them.
 import { h, modal, plural } from './util.js';
 import { label } from './ws-learned.js';
-import { rowsFromUnified, countChanges, diffTable } from './ws-diff.js';
+import { rowsFromUnified, countChanges, linesWords, diffTable } from './ws-diff.js';
 
 const STATE = { made: 'New', deleted: 'Deleted', changed: 'Changed' };
 
@@ -14,7 +14,7 @@ export function versionView(v, { stacked, open }) {
         : rows.length ? diffTable(rows, { before: 'Before', after: 'In this version', stacked }) : h('p', { class: 'wi-note', text: 'No line of it is different.' });
     return h('details', { class: 'ws-ver-file', open: open.has(f.path), ontoggle: e => { if (e.currentTarget.open) open.add(f.path); else open.delete(f.path); } },
       h('summary', {}, h('span', { class: 'ws-name', translate: 'no', text: f.path }), h('span', { class: `ws-state ${STATE[f.change].toLowerCase()}`, text: STATE[f.change] }),
-        rows.length ? h('span', { class: 'ws-ver-n', text: [n.gone && `${plural(n.gone, 'line')} taken out`, n.added && `${plural(n.added, 'line')} put in`].filter(Boolean).join(', ') }) : null), body);
+        rows.length ? h('span', { class: 'ws-ver-n', text: linesWords(n) }) : null), body);
   };
   return h('div', { class: 'ws-ver', tabindex: 0 }, v.files.length ? v.files.map(one) : h('p', { class: 'wi-note', text: 'This version changed no files.' }),
     v.more ? h('p', { class: 'hint', text: `And ${plural(v.more, 'more file')}.` }) : null);
