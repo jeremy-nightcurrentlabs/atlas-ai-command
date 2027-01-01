@@ -8,13 +8,14 @@
 .brain-head .kind-ico { flex: none; color: var(--text-3); }
 .brain-words { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .brain-name { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 12px; font-size: 15px; overflow-wrap: anywhere; }
+.brain-rename { padding: 0; width: 26px; min-height: 26px; height: 26px; margin-inline-start: -6px; color: var(--text-3); }
 .brain-name .pill { font-size: 12.5px; }
 .brain-name .pill.grey { color: var(--text-3); font-weight: 450; }
 .brain-name .pill.grey::before { display: none; }
 .brain-what { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 13.5px; line-height: 1.45; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .brain-what.detail-only { color: var(--text-3); }
 .brain-now { flex: none; min-width: 108px; }
-.brain-acts { display: flex; align-items: center; gap: 2px; flex: none; justify-content: flex-end; min-width: 206px; }
+.brain-acts { display: flex; align-items: center; gap: 2px; flex: none; justify-content: flex-end; min-width: 296px; }
 .brain-set[aria-expanded="true"] { background: var(--surface-3); color: var(--text); }
 .brain-fold { padding: 2px 18px 18px 66px; }
 .brain-fold > .hint { max-width: 78ch; margin-top: 12px; }

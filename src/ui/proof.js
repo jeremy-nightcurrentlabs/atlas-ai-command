@@ -282,15 +282,21 @@ function readLong(keep) {
 function agreeView() {
   const id = open, plan = view.plan || { title: view.title, kind: 'page', done: [], names: [] };
   if (draft?.id !== id) draft = { id, done: list(plan.done).map(String), worker: '', examiner: '' };
-  const d = draft, rows = h('ol', { class: 'proof-done' });
+  const d = draft, rows = h('ol', { class: 'proof-done' }), undo = h('p', { class: 'proof-undo', role: 'status', hidden: true });
   const add = h('button', { type: 'button', class: 'btn small', 'data-key': 'proof-add', onclick: () => { d.done.push(''); lines(d.done.length - 1); } }, say('plus', 'Add something'));
   const lines = focus => {
     swap(rows, d.done.map((t, i) => h('li', {},
       h('textarea', { rows: 1, maxlength: 400, value: t, 'data-key': 'proof-done-' + i, 'aria-label': `Done means, number ${i + 1}`, oninput: e => { d.done[i] = e.target.value; },
         onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); if (d.done.length < 12 && d.done[i].trim()) { d.done.splice(i + 1, 0, ''); lines(i + 1); } } } }),
-      h('button', { type: 'button', class: 'btn small quiet-danger', 'aria-label': `Remove number ${i + 1}`, onclick: () => { d.done.splice(i, 1); lines(Math.min(i, d.done.length - 1)); } }, say('remove', 'Remove')))));
-    add.disabled = d.done.length >= 12;
+      h('button', { type: 'button', class: 'btn small quiet-danger', 'aria-label': `Remove number ${i + 1}`, onclick: () => { const [was] = d.done.splice(i, 1); lines(Math.min(i, d.done.length - 1)); putBack(i, was); } }, say('remove', 'Remove')))));
+    add.disabled = d.done.length >= 12; undo.hidden = true;
     if (focus !== undefined) (rows.querySelectorAll('textarea')[focus] || add).focus();
+  };
+  /** A line that was removed can be put back, until the list is changed in another way. An empty one is no loss. */
+  const putBack = (i, was) => {
+    if (!was.trim()) return;
+    undo.hidden = false;
+    swap(undo, h('span', { text: `Removed: ${was}` }), h('button', { type: 'button', class: 'btn small', 'data-key': 'proof-undo', onclick: () => { d.done.splice(i, 0, was); lines(i); } }, say('history', 'Undo')));
   };
   lines();
 
@@ -333,7 +339,7 @@ function agreeView() {
     titleRow(), asked(),
     h('h3', { text: 'Done means' }),
     h('p', { class: 'hint', text: 'The exam is written from this list. Change the words, add what is missing, remove what you do not want.' }),
-    rows, h('div', {}, add),
+    rows, undo, h('div', {}, add),
     names.length ? h('div', { class: 'detail-only proof-names' }, h('h3', { text: 'The agreed parts' }), h('p', { class: 'hint', text: 'The names the work and the exam both use, so the test room can find each part.' }),
       h('ul', {}, names.map(n => h('li', {}, h('span', { class: 'fig strong', text: n.name }), h('span', { class: 'muted', text: `${PART[n.is] || n.is}: ${n.means}` }))))) : null,
     h('div', { class: 'proof-who' },

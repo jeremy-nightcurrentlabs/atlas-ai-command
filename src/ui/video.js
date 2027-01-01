@@ -37,6 +37,9 @@ export function videoPanel(l) {
   return els.panel;
 }
 
+/** Chosen on another screen. */
+export function pickVideo(id) { vid.brainId = id; window.atlasKeep.set(BRAIN, id); have = ''; }
+
 export function videoState(st) {
   const makers = st.brains.filter(b => b.caps?.video);
   const ids = makers.map(b => b.id).join(',');

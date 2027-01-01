@@ -1,7 +1,7 @@
 // The Models screen: what this computer can run, good choices by task, every model in the
 // list, and downloads with their progress. Nothing is fetched from the internet by this file:
 // it only asks the core, and the core only goes out when the owner presses Download or Refresh.
-import { h, swap, api, act, toast, bytes, gb, plural, confirmBox, loadFailed } from './util.js';
+import { h, swap, api, act, toast, bytes, gb, plural, dur, heldByOthers, confirmBox, loadFailed } from './util.js';
 import { need, refusal } from './page-settings.js';
 import { locale } from './words.js';
 import { icon } from './icons.js';
@@ -10,8 +10,9 @@ import { steady } from './steady.js';
 
 let root, live, cat = null, error = '';
 let task = 'all', query = '', shown = 24;
-// The two ticks above the list stay as the owner left them.
-const SHOW_ALL = 'atlas.models.all', ABLITERATED = 'atlas.models.abliterated';
+// The two ticks above the list, and its order, stay as the owner left them.
+const SORT = 'atlas.models.sort', SHOW_ALL = 'atlas.models.all', ABLITERATED = 'atlas.models.abliterated';
+let sort = window.atlasKeep.get(SORT) || 'fit';
 let onlyWide = false;           // only what runs on several PCs together (Shared Model Split)
 let onlyRuns = window.atlasKeep.get(SHOW_ALL) !== '1', showAbliterated = window.atlasKeep.get(ABLITERATED) === '1';
 let refreshNote = '', refreshing = false;
@@ -116,10 +117,18 @@ function stateWords(d) {
   if (d.state === 'done') return 'Ready. It is in your brains.';
   if (d.loose) return `Takes up ${bytes(d.keptBytes)}. No brain uses it, and it is not in the list of models any more.`;
   if (d.state === 'cancelled' && whole(d)) return `All of it is on this computer (${bytes(d.totalBytes)}), but it is not one of your brains.`;
-  if (d.state === 'cancelled') return d.keptBytes ? `Stopped at ${pct(d)}%. ${bytes(d.doneBytes)} of ${bytes(d.totalBytes)} is kept on this computer.` : 'Stopped. Nothing is kept on this computer.';
+  if (d.state === 'cancelled') return d.keptBytes ? `Paused at ${pct(d)}%. ${bytes(d.doneBytes)} of ${bytes(d.totalBytes)} is kept on this computer.` : 'Paused. Nothing is kept on this computer.';
   if (d.state === 'failed') return (d.error ? `The download did not finish. ${d.error}` : 'The download did not finish.') + (d.keptBytes ? ` ${bytes(d.keptBytes)} is kept on this computer.` : '');
   return '';
 }
+
+/** How fast it goes and how long it still takes. In whole minutes, so that the words do not jump about. */
+function paceWords(d) {
+  if (d.state !== 'downloading' || !d.perSecond) return '';
+  const left = (d.totalBytes - d.doneBytes) / d.perSecond * 1000;
+  return `${bytes(d.perSecond)} a second, ${left < 60_000 ? 'less than a minute left' : `about ${dur(Math.ceil(left / 60_000) * 60_000)} left`}`;
+}
+const pace = d => (paceWords(d) ? h('span', { class: 'dl-pace', text: paceWords(d) }) : null);
 
 function progressBar(d) {
   const p = d.state === 'checking' || d.state === 'done' ? 100 : pct(d);
@@ -158,15 +167,15 @@ function carryOnButton(d) {
   }));
   return b;
 }
-const carryOnWords = d => (whole(d) ? 'Add to brains' : d.keptBytes ? 'Carry on' : 'Try again');
+const carryOnWords = d => (whole(d) ? 'Add to brains' : d.keptBytes || d.state === 'cancelled' ? 'Carry on' : 'Try again');
 
 function cancelButton(d) {
-  const b = h('button', { type: 'button', class: 'btn small', 'data-key': 'cancel-' + d.key }, icon('cross', 15), h('span', { text: 'Stop' }));
-  b.setAttribute('aria-label', `Stop downloading ${d.name}`);
-  b.addEventListener('click', () => act(b, async () => { await api('/api/catalog/cancel', { method: 'POST', body: { key: d.key } }); toast(`Stopped downloading ${d.name}. You can carry on or delete it under Downloads.`); await load(); }));
+  const b = h('button', { type: 'button', class: 'btn small', 'data-key': 'cancel-' + d.key }, icon('paused', 15), h('span', { text: 'Pause' }));
+  b.setAttribute('aria-label', `Pause the download of ${d.name}`);
+  b.addEventListener('click', () => act(b, async () => { await api('/api/catalog/cancel', { method: 'POST', body: { key: d.key } }); toast(`Paused ${d.name}. You can carry on or delete it under Downloads.`); await load(); }));
   return b;
 }
-const tryLink = () => h('a', { class: 'btn small', href: '#/try' }, icon('try', 15), h('span', { text: 'Try it' }));
+const tryLink = id => h('a', { class: 'btn small', href: id ? '#/try/' + id : '#/try' }, icon('try', 15), h('span', { text: 'Try it' }));
 
 function renderDownloads() {
   const list = downloads();
@@ -179,9 +188,9 @@ function renderDownloads() {
       h('div', { class: 'grow' },
         h('div', { class: 'strong', text: d.name }),
         h('div', { class: `dl-words ${d.state}`, role: d.state === 'failed' ? 'alert' : null },
-          d.state === 'done' ? icon('check', 16) : d.state === 'failed' ? icon('warn', 16) : null, h('span', { text: stateWords(d) })),
+          d.state === 'done' ? icon('check', 16) : d.state === 'failed' ? icon('warn', 16) : null, h('span', { text: stateWords(d) }), pace(d)),
         BUSY.includes(d.state) ? progressBar(d) : null),
-      h('div', { class: 'row wrap dl-go' }, BUSY.includes(d.state) ? cancelButton(d) : d.state === 'done' ? [tryLink(), clearButton(d)] : [d.loose ? null : carryOnButton(d), d.keptBytes ? discardButton(d) : clearButton(d)]))))));
+      h('div', { class: 'row wrap dl-go' }, BUSY.includes(d.state) ? cancelButton(d) : d.state === 'done' ? [tryLink(d.brainId), clearButton(d)] : [d.loose ? null : carryOnButton(d), d.keptBytes ? discardButton(d) : clearButton(d)]))))));
 }
 
 /** Redraw a part of the screen and put the keyboard back on the same button if it was there. */
@@ -214,7 +223,7 @@ function action(m, v, { main = false, label = 'Download' } = {}) {
   const draw = () => keepFocus(el, () => {
     const d = downloadFor(key);
     if (v.installed || d?.state === 'done') {
-      swap(el, h('span', { class: 'dl-words done' }, icon('check', 16), h('span', { text: d?.state === 'done' ? 'Ready. It is in your brains.' : 'Already in your brains' })), tryLink());
+      swap(el, h('span', { class: 'dl-words done' }, icon('check', 16), h('span', { text: d?.state === 'done' ? 'Ready. It is in your brains.' : 'Already in your brains' })), m.hears && !m.tasks.includes('chat') ? null : tryLink(v.brainId || d?.brainId));
     } else if (d && BUSY.includes(d.state)) {
       swap(el, h('div', { class: 'grow' }, h('div', { class: 'dl-words', text: stateWords(d) }), progressBar(d)), cancelButton(d));
     } else {
@@ -222,7 +231,7 @@ function action(m, v, { main = false, label = 'Download' } = {}) {
       const b = h('button', { type: 'button', class: `btn small${main ? ' primary' : ''}`, disabled: off || !v.usable, 'data-key': 'get-' + key, 'aria-label': `${d?.keptBytes ? carryOnWords(d) : label} ${m.name}, ${bytes(v.downloadBytes || v.sizeBytes)}` },
         icon('download', 15), h('span', { text: d?.keptBytes ? carryOnWords(d) : label }));
       b.addEventListener('click', () => startDownload(b, m, v));
-      swap(el, b,
+      swap(el, b, d && whole(d) && d.keptBytes ? discardButton(d) : null,
         off ? h('span', { class: 'model-why', text: 'Downloads are off' }) : !v.usable ? h('span', { class: 'model-why', text: v.fit === 'no' ? 'Too big for this computer' : 'To use it, choose "Graphics card and memory together" at the top' }) : null,
         d?.state === 'failed' ? h('span', { class: 'dl-words failed', role: 'alert' }, icon('warn', 16), h('span', { text: stateWords(d) })) : null);
     }
@@ -243,7 +252,7 @@ const best = m => m.variants.find(v => v.file === m.best) || m.variants[0];
 /** With only the models for several PCs in the list, a card is about the file that is meant for them. */
 const shownFile = m => (onlyWide && m.variants.find(v => v.file === m.wide)) || best(m);
 const fitOf = v => (v.fit === 'mixed' && v.experts ? 'shared' : v.fit === 'great' && cat.hardware?.gpu?.builtIn ? 'inside' : v.fit);
-const fitBadge = v => { const f = FIT[fitOf(v)] || FIT.no; return h('div', { class: 'fits' }, h('span', { class: `fit ${f.cls}` }, icon(f.ico, 14), h('span', { text: f.label })), v.busy ? h('span', { class: 'fit-now', text: 'The graphics card is busy right now' }) : null); };
+const fitBadge = v => { const f = FIT[fitOf(v)] || FIT.no; return h('div', { class: 'fits' }, h('span', { class: `fit ${f.cls}` }, icon(f.ico, 14), h('span', { text: f.label })), v.busy ? h('span', { class: 'fit-now', text: 'Not enough room on the graphics card right now' }) : null); };
 const sizeOf = v => bytes(v.downloadBytes || v.sizeBytes);
 
 // ---------------- the whole screen ----------------
@@ -277,7 +286,8 @@ function renderComputer() {
       fact(`Memory: ${gb(hw.ramMb)}, ${gb(hw.ramFreeMb)} free now`),
       fact(`${hw.cpu?.name || 'Processor'}: ${plural(hw.cpu?.cores || 0, 'core')}`, 'detail-only'),
       fact(`Free disk space: ${gb(hw.diskFreeMb)}`)),
-    cat.models.some(m => m.busy) ? h('p', { class: 'note', role: 'status' }, icon('info', 18), h('span', { text: 'Other programs are using much of your graphics card right now. You can still download models. They start when there is room on the card again.' })) : null);
+    // The same rule as on the Dashboard: it never says "plenty of room" while this is here.
+    heldByOthers(g.otherProgramsMb, g.totalMb) && cat.models.some(m => m.busy) ? h('p', { class: 'note', role: 'status' }, icon('info', 18), h('span', { text: 'Other programs are using much of your graphics card right now. You can still download models. They start when there is room on the card again.' })) : null);
 }
 
 function renderRun() {
@@ -362,19 +372,42 @@ function card(m) {
 /** Every model the owner wants to see: abliterated ones only when asked for. */
 const inView = () => cat.models.filter(m => showAbliterated || !m.abliterated);
 
+const named = m => { const q = query.trim().toLowerCase(); return !q || `${m.name} ${m.publisher}`.toLowerCase().includes(q); };
+const fits = m => (!onlyRuns || m.usable) && (!onlyWide || m.wide);
+const SORTS = [['fit', 'Best fit'], ['small', 'Smallest first'], ['new', 'Newest'], ['used', 'Most used']];
+const ORDER = {
+  fit: m => Object.keys(FIT).indexOf(shownFile(m).fit),
+  small: m => shownFile(m).downloadBytes || shownFile(m).sizeBytes,
+  new: m => -(Date.parse(m.createdAt) || 0),
+  used: m => -(m.downloads || 0),
+};
+
 function filtered() {
-  const q = query.trim().toLowerCase();
-  return inView().filter(m => taskMatch(m, task) && (!onlyRuns || m.usable) && (!onlyWide || m.wide) && (!q || `${m.name} ${m.publisher}`.toLowerCase().includes(q)));
+  const by = ORDER[sort] || ORDER.fit;
+  return inView().filter(m => taskMatch(m, task) && fits(m) && named(m)).map(m => [by(m), m]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+}
+
+/** Why a name that was typed finds nothing, when the model is there but not shown, and a button that shows it. */
+function hiddenHits() {
+  const hits = query.trim() ? inView().filter(named) : [], n = hits.length;
+  if (!n) return null;
+  const big = hits.every(m => !m.usable);
+  const b = h('button', { type: 'button', class: 'btn', 'data-key': 'models-show-hits' }, icon('eye', 16), h('span', { text: n === 1 ? 'Show it' : 'Show them' }));
+  // The list is opened for now only: what the owner ticked is not changed for the next time.
+  b.addEventListener('click', () => { if (hits.some(m => !m.usable)) onlyRuns = false; onlyWide = false; if (!hits.every(m => taskMatch(m, task))) task = 'all'; shown = 24; renderAll(); els.all.querySelector('#models-search')?.focus({ preventScroll: true }); });
+  return h('div', { class: 'empty models-hits' }, h('p', { text: big ? (n === 1 ? '1 model matches, but it is too big for this computer as it is set now.' : `${n} models match, but they are too big for this computer as it is set now.`)
+    : n === 1 ? '1 model matches, but the choices above hide it.' : `${n} models match, but the choices above hide them.` }), b);
 }
 
 function renderList() {
   const list = filtered();
   els.count.textContent = `${plural(list.length, 'model')} of ${inView().length}`;
-  const hidden = inView().filter(m => taskMatch(m, task) && !m.usable).length;
+  const hidden = inView().filter(m => taskMatch(m, task) && !m.usable && named(m)).length;
   swap(els.list, list.length ? h('ul', { class: 'model-cards' }, list.slice(0, shown).map(card))
-    : h('p', { class: 'empty', text: query.trim() ? 'No model in the list has that name. Check the spelling, or clear the search box.' : onlyWide ? 'No model here runs on your PCs together right now.' : 'No model here runs on this computer as it is set now.' }));
+    : hiddenHits() || h('p', { class: 'empty', text: query.trim() ? 'No model in the list has that name. Check the spelling, or clear the search box.' : onlyWide ? 'No model here runs on your PCs together right now.' : 'No model here runs on this computer as it is set now.' }));
   const more = list.length > shown ? h('button', { type: 'button', class: 'btn', onclick: () => { shown += 24; renderList(); } }, icon('down', 16), h('span', { text: `Show ${Math.min(24, list.length - shown)} more` })) : null;
-  swap(els.more, more, onlyRuns && !onlyWide && hidden ? h('p', { class: 'models-hidden', text: `${plural(hidden, 'model')} too big for this computer ${hidden === 1 ? 'is' : 'are'} not shown.` }) : null);
+  swap(els.more, more, list.length && onlyRuns && !onlyWide && hidden ? h('p', { class: 'models-hidden' }, h('span', { text: `${plural(hidden, 'model')} too big for this computer ${hidden === 1 ? 'is' : 'are'} not shown.` }), ' ',
+    h('button', { type: 'button', class: 'linkish', 'data-key': 'models-show-big', onclick: () => { onlyRuns = false; renderAll(); els.all.querySelector('#models-only')?.focus({ preventScroll: true }); }, text: hidden === 1 ? 'Show it' : 'Show them' })) : null);
 }
 
 function renderAll() {
@@ -385,6 +418,8 @@ function renderAll() {
   };
   const search = h('input', { type: 'search', id: 'models-search', placeholder: 'Type part of a name', value: query, autocomplete: 'off', 'data-key': 'models-search' });
   search.addEventListener('input', () => { query = search.value; shown = 24; renderList(); });
+  const order = h('select', { id: 'models-sort', 'data-key': 'models-sort' }, SORTS.map(([id, label]) => h('option', { value: id, text: label, selected: id === sort })));
+  order.addEventListener('change', () => { sort = order.value; window.atlasKeep.set(SORT, sort === 'fit' ? '' : sort); shown = 24; renderList(); });
   const only = h('input', { type: 'checkbox', id: 'models-only', checked: onlyRuns });
   only.addEventListener('change', () => { onlyRuns = only.checked; window.atlasKeep.set(SHOW_ALL, onlyRuns ? '' : '1'); shown = 24; renderList(); });
   const wide = h('input', { type: 'checkbox', id: 'models-wide', checked: onlyWide });
@@ -398,6 +433,7 @@ function renderAll() {
     h('div', { class: 'chips', role: 'group', 'aria-label': 'Show models for' }, chip('all', 'Everything'), (cat.tasks || []).map(([id, label]) => chip(id, label))),
     h('div', { class: 'models-tools' },
       h('div', { class: 'field models-search' }, h('label', { for: 'models-search', text: 'Search by name' }), search),
+      h('div', { class: 'field models-sort' }, h('label', { for: 'models-sort', text: 'Order' }), order),
       h('label', { class: 'tick', for: 'models-only' }, only, h('span', { text: 'Show only what runs on this computer' })),
       onlyWide || cat.models.some(m => m.wide) ? h('label', { class: 'tick', for: 'models-wide' }, wide, h('span', { text: 'Show only what runs on several PCs together' })) : null,
       h('label', { class: 'tick', for: 'models-abliterated' }, abl, h('span', { text: 'Show abliterated models' }))),

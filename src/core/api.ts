@@ -229,7 +229,14 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       return brains.view(now);
     },
     // Removed from the list first, so a job in flight cannot bring it back; then its engine is stopped.
-    'DELETE /api/brains/([\\w-]+)': async (req, _res, _u, m) => { safety.needUnlocked(ticket(req)); const removed = brains.remove(m[1]); core.parts.together?.drop(m[1]); await governor.unload(m[1], 'this brain was removed'); return { removed }; },
+    // Its files stay, unless the owner ticked that they go too. Only files Atlas downloaded itself and nothing else uses are ever deleted.
+    'DELETE /api/brains/([\\w-]+)': async (req, _res, u, m) => {
+      safety.needUnlocked(ticket(req));
+      const files = u.searchParams.get('files') === 'delete' ? catalog.ownFiles(m[1]) : [], removed = brains.remove(m[1]);
+      core.parts.together?.drop(m[1]); await governor.unload(m[1], 'this brain was removed');
+      return { removed, ...await catalog.brainGone(files) };
+    },
+    'GET /api/brains/([\\w-]+)/files': (_req, _res, _u, m) => ({ bytes: catalog.ownFiles(m[1]).reduce((n, f) => n + fs.statSync(f).size, 0) }),
     'POST /api/brains/([\\w-]+)/unload': async (req, _res, _u, m) => { if (core.parts.together?.has(m[1])) { safety.needUnlocked(ticket(req)); core.parts.together.drop(m[1]); } return { unloaded: await governor.unload(m[1], 'asked by the owner') }; },
     'GET /api/discover/ollama-store': () => ollamaStoreModels(),
     // What a model file is, read from the file itself by Atlas's own reader.

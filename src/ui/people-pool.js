@@ -45,7 +45,13 @@ export function init(el, l) {
   setInterval(() => { if (!root.hidden && view?.on && view.peers.length && !document.querySelector('dialog[open]')) load(); }, 15000);
 }
 
-export function show() { if (!view) render(); load(); linking.load(); }
+export function show() {
+  const wanted = /^#\/people\/pool\/([\w-]+)$/.exec(location.hash)?.[1];      // one PC, chosen on the Mesh screen
+  if (wanted) { history.replaceState(null, '', '#/people/pool'); opened.add(wanted); }
+  if (!view) render();
+  load().then(() => { if (wanted) els.list.querySelector(`[data-key="pool-set-${CSS.escape(wanted)}"]`)?.closest('li')?.scrollIntoView({ block: 'start' }); });
+  linking.load();
+}
 function later() { if (root.hidden) return; clearTimeout(timer); timer = setTimeout(load, 300); }
 
 async function load() {

@@ -7,7 +7,7 @@ import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { makeRig, finished, until, textCfg } from './helpers.ts';
-import { computerWords, fitOf, needMb, pictureFitOf, videoFitOf, type Hardware } from '../src/core/catalog.ts';
+import { computerWords, fitOf, needMb, pictureFitOf, speedOf, videoFitOf, type Hardware } from '../src/core/catalog.ts';
 
 const u32 = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
 const u64 = (n: number) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b; };
@@ -307,6 +307,46 @@ test('files an older Atlas left behind are found, and files a brain uses are nev
     assert.equal((await api(rig)('/api/catalog/discard', { key: q4 })).status, 200);
     assert.deepEqual(fs.readdirSync(dir), ['Tiny-Chat-Q8_0.gguf'], 'the file a brain uses is still there');
   } finally { await rig.close(); hf.close(); }
+});
+
+test('a brain that is removed: its file stays and is listed at once, or goes too when the owner ticked that, but never one something else uses', async () => {
+  const hf = await fakeHf();
+  const rig = await makeRig({ hf: hf.url });
+  const id = 'unsloth/Tiny-Chat-GGUF', file = 'Tiny-Chat-Q8_0.gguf', key = `${id}/${file}`, dest = path.join(rig.dir, 'models', 'hf', 'unsloth__Tiny-Chat-GGUF', file);
+  const call = api(rig), find = () => rig.core.catalog.downloads().find(d => d.key === key), brain = () => rig.core.brains.list().find(b => b.row.config.source === 'hf:' + key)!.row.id;
+  const remove = async (b: string, more = '') => (await fetch(`${rig.core.url}/api/brains/${b}${more}`, { method: 'DELETE', headers: { Authorization: 'Bearer ' + rig.core.token } })).json() as any;
+  const get = async () => { await call('/api/catalog/download', { id, file }); await until(() => find()?.state === 'done'); return brain(); };
+  const inList = async () => (await call('/api/catalog')).body.models.find((m: any) => m.id === id).variants.find((v: any) => v.file === file).installed;
+  try {
+    await call('/api/catalog/refresh', {});
+    let b = await get(); const size = hf.files[key].length;
+    assert.equal((await call(`/api/brains/${b}/files`)).body.bytes, size);
+    assert.equal((await call('/api/state')).body.brains.find((x: any) => x.id === b).fileBytes, size);
+    // Without the tick.
+    assert.deepEqual(await remove(b), { removed: true, freedBytes: 0, left: false });
+    assert.ok(fs.existsSync(dest)); assert.deepEqual([find()!.state, find()!.keptBytes, find()!.brainId], ['cancelled', size, undefined]); assert.equal(await inList(), false);
+    // Also when the finished download was cleared from the list before.
+    b = await get(); await call('/api/catalog/clear', { key }); assert.equal(find(), undefined);
+    await remove(b); assert.deepEqual([find()!.state, find()!.keptBytes], ['cancelled', size]);
+    // Another brain uses the same file: it is not offered, and not deleted when asked for all the same.
+    b = await get(); const other = rig.core.brains.add({ name: 'Second', kind: 'builtin-text', config: { modelPath: dest, ctx: 2048 } }).row.id;
+    assert.equal((await call(`/api/brains/${b}/files`)).body.bytes, 0);
+    assert.equal((await remove(b, '?files=delete')).freedBytes, 0); assert.ok(fs.existsSync(dest));
+    assert.equal((await call(`/api/brains/${other}/files`)).body.bytes, 0, 'the owner added this one by its file'); await remove(other, '?files=delete'); assert.ok(fs.existsSync(dest));
+    // With the tick.
+    b = await get(); assert.deepEqual(await remove(b, '?files=delete'), { removed: true, freedBytes: size, left: false });
+    assert.ok(!fs.existsSync(dest)); assert.equal(find(), undefined); assert.equal(await inList(), false);
+    // A file of the owner's own is never offered.
+    const own = path.join(rig.dir, 'own.gguf'); fs.writeFileSync(own, model(900));
+    const mine = rig.core.brains.add({ name: 'Mine', kind: 'builtin-text', config: { modelPath: own, source: 'hf:x/y/own.gguf' } }).row.id;
+    assert.equal((await call(`/api/brains/${mine}/files`)).body.bytes, 0); await remove(mine, '?files=delete'); assert.ok(fs.existsSync(own));
+  } finally { await rig.close(); hf.close(); }
+});
+
+test('the speed of a download is told only while something arrives', () => {
+  const seen = [{ at: 0, bytes: 1000 }, { at: 2000, bytes: 5000 }];
+  assert.equal(speedOf(seen, 2100), 2000); assert.equal(speedOf(seen, 9000), undefined, 'nothing came for a while');
+  assert.equal(speedOf(seen.slice(0, 1), 100), undefined); assert.equal(speedOf([], 100), undefined);
 });
 
 test('what has arrived is never lost to a bad answer, a dropped connection or a file that cannot be written', async () => {

@@ -27,7 +27,8 @@ export function init(el, l, o = {}) {
   els.invite = h('div', { class: 'mesh-invite', hidden: true });
   els.note = h('div', { class: 'mesh-problem' });
   els.open = windowed ? null : h('button', { type: 'button', class: 'btn small mesh-window', 'data-key': 'mesh-window', onclick: openWindow }, icon('window', 16), h('span', { text: 'Open in its own window' }));
-  els.panel = h('div', { class: 'panel mesh-map' }, els.head = h('div', { class: 'mesh-map-head' }, els.summary), els.invite, map.el, els.foot = h('div', { class: 'mesh-map-foot' }, els.legend, els.guests));
+  els.more = h('a', { class: 'btn small mesh-more', href: POOL, 'data-key': 'mesh-add-more', hidden: true, onclick: windowed ? toPool : startLink }, icon('plus', 16), h('span', { text: 'Link another PC' }));
+  els.panel = h('div', { class: 'panel mesh-map' }, els.head = h('div', { class: 'mesh-map-head' }, els.summary, els.more), els.invite, map.el, els.foot = h('div', { class: 'mesh-map-foot' }, els.legend, els.guests));
   els.detail = h('div', {}); els.shareWork = h('div', { class: 'mesh-share' }); els.shareVotes = h('div', { class: 'mesh-share' });
   els.detailBox = h('div', { class: 'mesh-detail', id: 'mesh-detail' }, els.detail, els.shareWork);
   els.choices = h('div', { class: 'panel', id: 'mesh-choices' });
@@ -121,7 +122,7 @@ function renderHead() {
   part('head', [up, n.length, running, waits, alone, view.on], () => {
     swap(els.summary, h('strong', { text: alone ? 'Only this PC' : `${plural(n.length + 1, 'PC')} in your mesh` }),
       h('span', { text: [alone ? '' : `${up} of ${n.length} other${n.length === 1 ? '' : 's'} answering`, running ? `${running} running` : 'nothing running', waits ? `${waits} waiting` : 'nothing waiting'].filter(Boolean).join(', ') }));
-    els.invite.hidden = !alone;
+    els.invite.hidden = !alone; els.more.hidden = alone;
     const go = h('a', { class: 'btn primary', href: POOL, 'data-key': 'mesh-add', onclick: windowed ? toPool : n.length ? null : startLink }, icon('plus', 17), h('span', { text: n.length ? 'Turn the pool on' : 'Link another PC' }));
     swap(els.invite, h('div', { class: 'grow' }, h('p', { class: 'strong', text: !view.on && n.length ? 'The pool is off, so the other PCs are not asked for anything.' : 'This PC works on its own for now.' }),
       h('p', { text: 'Press this on both PCs, then Accept on one. The two then share their models and their waiting lines. Each request then goes to the best model on the PC that can do it soonest.' })), go);
@@ -212,6 +213,7 @@ function renderOne(n) {
     h('div', { class: 'mesh-one-head' }, h('span', { class: 'person-ico', 'aria-hidden': 'true' }, icon('server', 17)), h('h2', { class: 'mesh-one-name', text: n.name }), me ? h('span', { class: 'mesh-tag quiet', text: 'This PC' }) : linkWord(n),
       h('button', { type: 'button', class: 'btn small', 'data-key': 'mesh-all', onclick: () => pick(n.key) }, icon('left', 15), h('span', { text: 'Show every queue' }))),
     !me && n.words ? h('p', { class: 'mesh-words', text: n.words }) : null,
+    me ? null : h('p', {}, h('a', { class: 'btn small', href: `${POOL}/${n.key}`, 'data-key': 'mesh-to-pool', onclick: windowed ? toPool : null }, icon('sliders', 15), h('span', { text: 'Rename, remove or change what it may do' }))),
     h('div', { class: 'mesh-one' },
       h('div', {}, h('h3', { class: 'people-sub', text: 'Its queue' }), queueList(n)),
       h('div', {}, h('h3', { class: 'people-sub', text: me ? 'Its models' : 'Models it lends you' }),
@@ -345,6 +347,6 @@ function toPool(e) {
   try { main = window.opener && !window.opener.closed && window.opener.location.origin === location.origin ? window.opener : null; } catch { /* not ours */ }
   if (!main) return;                 // no main window: the link opens here
   e.preventDefault();
-  main.location.hash = '#/people/pool'; main.focus();
+  main.location.hash = new URL(e.currentTarget.href).hash; main.focus();
   toast('The Pool tab is open in the main Atlas window.');
 }
