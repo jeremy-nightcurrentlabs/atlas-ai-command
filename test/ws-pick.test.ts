@@ -1,7 +1,7 @@
 // Choosing several files in the Workspace with Shift and Ctrl, and what is then deleted.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rowsInSight, pick, outermost, goneWith, asksDelete } from '../src/ui/ws-pick.js';
+import { rowsInSight, pick, outermost, goneWith, asksDelete, meantBy } from '../src/ui/ws-pick.js';
 
 const f = (path: string, dir = false) => ({ path, dir });
 const tree = new Map([
@@ -39,4 +39,16 @@ test('what lies in a chosen folder goes with that folder, and a name that only b
 test('Delete asks to delete, on a Mac also Cmd with Backspace, and a key that is held down asks only once', () => {
   assert.ok(asksDelete({ key: 'Delete' }) && asksDelete({ key: 'Backspace', metaKey: true }));
   assert.deepEqual([{ key: 'Backspace' }, { key: 'Delete', repeat: true }, { key: 'Delete', shiftKey: true }, { key: 'Delete', ctrlKey: true }, { key: 'd' }].map(asksDelete), [false, false, false, false, false]);
+});
+
+test('the file that Ctrl took out of the choice is never the one that the Delete key deletes', () => {
+  const list = ['five', 'four', 'one', 'three', 'two'].map(n => f(n + '.txt')), names = (c: any) => c.map((i: any) => i.path);
+  const five = pick(list, { items: [list[0]], from: 'five.txt' }, 'two.txt', { range: true }); assert.equal(five.items.length, 5);
+  const four = pick(list, five, 'four.txt', { add: true });
+  assert.deepEqual(names(meantBy(four.items, list[1], 'four.txt')), ['five.txt', 'one.txt', 'three.txt', 'two.txt']);
+  assert.equal(meantBy(four.items, list[0], 'four.txt'), four.items);
+  assert.deepEqual(names(meantBy([list[0]], list[1], 'four.txt')), ['five.txt'], 'also when one is left');
+  assert.deepEqual(meantBy([], list[1], 'four.txt'), [], 'and when nothing is left');
+  // Gone to with Tab, or nothing chosen: the row with the keyboard.
+  assert.deepEqual(names(meantBy([list[0]], list[1], null)), ['four.txt']); assert.deepEqual(names(meantBy([], list[1], undefined)), ['four.txt']);
 });

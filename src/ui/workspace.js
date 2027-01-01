@@ -35,7 +35,7 @@ import { isNod } from './home-live-turns.js';
 import { reportCard } from './ws-report.js';
 import { NEW, beginNotes, notesBar, notesFile } from './ws-notes.js';
 import { pointChips, pointTake, pointClear } from './ws-point.js';
-import { rowsInSight, pick, outermost, goneWith, asksDelete } from './ws-pick.js';
+import { rowsInSight, pick, outermost, goneWith, asksDelete, meantBy } from './ws-pick.js';
 
 let live = null, root = null, loaded = false, showing = null;   // showing: the workspace on screen ('' is the welcome)
 const els = {};
@@ -304,9 +304,10 @@ function layout() {
     const row = e.target.closest?.('.ws-row[data-key^="tree:"]');
     if (!row || e.defaultPrevented || st.side !== 'files' || !canWrite() || !asksDelete(e)) return;
     e.preventDefault();
-    // The row that has the keyboard is what the person means, also when they came to it with Tab.
-    const path = row.dataset.key.slice(5), at = rowsInSight(st.tree, st.open).find(r => r.path === path);
-    if (!picked().some(i => i.path === path)) { if (!at) return; choose([at], path, path); renderFiles(); }
+    const now = picked(), at = rowsInSight(st.tree, st.open).find(r => r.path === row.dataset.key.slice(5));
+    const means = meantBy(now, at, st.many?.lead === st.sel ? st.many?.out : null);
+    if (!means.length) return;
+    if (means !== now) { choose(means, at.path, at.path); renderFiles(); }
     els.side.querySelector('[data-key="f-delete"]')?.click();      // the same question as the button asks
   });
   els.tabs = h('div', { class: 'ws-tabs', role: 'tablist', 'aria-label': 'Open files' });
@@ -670,6 +671,7 @@ function pickRow(path, ev) {
   const from = st.many && (st.many.lead === st.sel) ? st.many.from : st.sel?.path;
   const now = pick(rowsInSight(st.tree, st.open), { items: picked(), from }, path, { add: ev.ctrlKey || ev.metaKey, range: ev.shiftKey });
   choose(now.items, now.from, path);
+  if (!now.items.some(i => i.path === path)) st.many.out = path;      // taken out of the choice, and the keyboard stays on it
   renderFiles();
 }
 

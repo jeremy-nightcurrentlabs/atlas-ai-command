@@ -30,3 +30,12 @@ export const goneWith = (items, path) => items.some(i => i.path === path || with
 
 /** The key that deletes what is chosen: Delete, and on a Mac also Cmd with Backspace. Holding it down asks once. */
 export const asksDelete = e => !e.repeat && !e.altKey && !e.ctrlKey && !e.shiftKey && (e.metaKey ? e.key === 'Backspace' : e.key === 'Delete');
+
+/**
+ * What the Delete key means: what is chosen. The row that has the keyboard counts instead only when the person went to it with Tab.
+ * out: the row that Ctrl took out of the choice last. The keyboard is still on it, and it is the one thing that must stay.
+ */
+export function meantBy(chosen, row, out) {
+  if (!row || row.path === out || chosen.some(i => i.path === row.path)) return chosen;
+  return [row];
+}
