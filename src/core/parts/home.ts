@@ -868,7 +868,9 @@ function install(d: PartDeps) {
     async run(a, ctx: ToolCtx) {
       const p = core.people.get(ctx.userId); if (!p) throw new Error('That person does not exist.');
       const job = ctx.root ?? ctx.jobId ?? '', written = (core.jobs.live.get(job)?.messages ?? []).filter(m => m.role === 'user' && !m.own).map(m => m.content).join('\n');
-      return lookUps.run(job, a, written, ctx.signal, () => { allowed(p); count(p); });
+      const got = await lookUps.run(job, a, written, ctx.signal, () => { allowed(p); count(p); }), mine = core.jobs.live.get(job);
+      // After a long page a model forgets that it is talking, and reads out all of it.
+      return mine?.aloud || (mine?.opens && mine.think === false) ? `${got}\n\n[Atlas] Your answer is spoken aloud. Say the two or three things that matter most for the question in a few short sentences, and offer to tell more. Say more at once only when the person asked for details.` : got;
     },
   });
 
