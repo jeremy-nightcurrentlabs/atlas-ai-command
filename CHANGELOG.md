@@ -9,6 +9,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Let Atlas get to know your day:** Home has a new "Set up" page that asks about 20 short questions about your home, your mornings, work, evenings and week, one at a time, and builds your home assistant from the answers: a morning summary with the weather, reminders at the right moments, birthdays, a dinner plan, and an eye on rain, parcels and prices. The answers decide which questions follow, and your day fills up beside them as you go. Every question can be skipped, you can finish at any point, and nothing is set up before you have seen the plan and said yes. You can also answer by typing or talking in English. The answers stay on your PC, and you can read, change or delete them at any time.
+- **The morning summary** can greet you by name and come at another time at the weekend.
 - **Tips for features you might miss:** now and then, when it fits what you are doing, the Workspace shows a small card with one useful feature, such as a backup model that repairs mistakes, a second opinion, a plan before the work begins, or talking instead of typing. One button turns it on or opens it. There is at most one tip a day, a "No thanks" is for good, and "Show tips?" in the Settings turns all of them off.
 - **All features in one place:** "Features" at the top of the Workspace lists what Atlas can do there and what is on already, with the options for experienced users folded away below.
 

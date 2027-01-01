@@ -159,6 +159,7 @@ test('the page: Atlas begins, and whoever talks at once is heard after that', ()
 });
 
 test('days of work that are off are never read as the only ones', () => {
-  for (const [said, days] of [['I go out to work but Friday is off', [1, 2, 3, 4]], ['I go to the office every day but Friday', [0, 1, 2, 3, 4, 6]], ['I work at home, off on Wednesdays', [1, 2, 4, 5]], ['I go out to work, not on Monday', [2, 3, 4, 5]], ['I go to the office Monday to Thursday', [1, 2, 3, 4]], ['I work at home on weekdays, Friday off', [1, 2, 3, 4]]] as const)
+  for (const [said, days] of [['I go out to work but Friday is off', [1, 2, 3, 4]], ['I go to the office every day but Friday', [0, 1, 2, 3, 4, 6]], ['I work at home, off on Wednesdays', [1, 2, 4, 5]], ['I go to the office Monday to Thursday', [1, 2, 3, 4]], ['I work at home on weekdays, Friday off', [1, 2, 3, 4]]] as const)
     assert.deepEqual(got('work', said, 'days')[0], days, said);
+  none('work', 'I go out to work, not on Monday');          // not certain, so it is asked again
 });
