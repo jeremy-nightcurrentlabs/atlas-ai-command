@@ -32,8 +32,10 @@ dialog.confirm p.ps-said { min-height: 20px; margin: 0; color: var(--go); font-s
 
 /* ---- the Settings screen ---- */
 /* As many columns as fit, so that a wide window is used and a row stays short enough to read across. */
-.set-groups { columns: 560px 3; column-gap: 24px; }
-.set-group { break-inside: avoid; padding-top: 26px; }
+.set-groups { container-type: inline-size; }
+.set-group { padding-top: 26px; }
+@container (min-width: 1144px) { .set-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; align-items: start; } }
+@container (min-width: 1728px) { .set-cols { grid-template-columns: repeat(3, minmax(0, 1fr)); } .set-side { display: contents; } }
 .set-find { position: relative; margin-bottom: 8px; }
 .set-find .ico { position: absolute; inset-block-start: 50%; inset-inline-start: 13px; translate: 0 -50%; color: var(--text-3); pointer-events: none; }
 .set-find input { width: 100%; padding-inline-start: 40px; }
