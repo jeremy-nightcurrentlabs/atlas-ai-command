@@ -21,7 +21,7 @@
 <p>A model of experts can be bigger than the graphics card and stay quick, because it uses only a small part of itself for each word. An ordinary model needs all of itself for every word. When part of it lies in slower ordinary memory, every word waits for that part.</p>
 <p>A model of experts is built differently. It holds many specialized parts, the experts, and picks a few of them for each word. In the 37 GB model we measured, only 2.4 GB is needed for every word. Atlas reads from the model file which parts every word needs, and keeps those on the card. The engine fills the space that is left with the experts in heaviest use. The rest waits in ordinary memory, and a large lookup table can stay on the disk.</p>
 <p>The plan is made anew at each load, because free memory changes. If a load fails, Atlas tries two more careful plans. On one PC with a 16 GB card, a 37 GB model wrote 88 tokens a second this way. No run without the split was timed there, so we do not claim a gain.</p>
-<p>To allow it, choose <b class="ui">Graphics card and memory together</b> on the <a href="/guides/models.html">Models screen</a>.</p>
+<p>To allow it, choose <b class="ui">Graphics card and the PC's memory</b> on the <a href="/guides/models.html">Models screen</a>.</p>
 
 <h2 id="mesh">How does the mesh choose a model? {{state:standin}}</h2>
 <p>Atlas chooses by three things: how good a model is at that kind of task, how long it would take, and how busy its PC has been. With <b class="ui">Automatic (Atlas chooses)</b>, Atlas first works out what kind of request it is, from its words and patterns and without asking a model. Then it compares every model it may use, here and on PCs you linked:</p>

@@ -14,15 +14,15 @@
 <p>You make an account for Atlas, write its details in one small file, and turn chat on.</p>
 <ol class="steps">
 <li><p>In your chat app, make a new account for Atlas, for example with the name <code>atlas</code> and a long password. Then sign out of it there. From now on only Atlas uses it.</p></li>
-<li><p>In Atlas, press <b class="ui">Display</b> at the bottom of the menu and choose <b class="ui">Detailed</b>. Then open <b class="ui">People</b>, <b class="ui">Chat</b>. People is in the menu under <b class="ui">More</b>. Under <b class="ui">Where the sign-in details go</b> you see the place of a file called <code>matrix.json</code>.</p></li>
+<li><p>In Atlas, press <b class="ui">Display</b> at the bottom of the menu and choose <b class="ui">Detailed</b>. Then open <b class="ui">People</b>, <b class="ui">Chat apps</b>. People is in the menu under <b class="ui">More</b>. Under <b class="ui">Where the sign-in details go</b> you see the place of a file called <code>matrix.json</code>.</p></li>
 <li><p>With a plain text editor, make that file with your own three details:</p>
 <pre><code>{
   "homeserver": "https://matrix.example.org",
   "userId": "@atlas:example.org",
   "password": "the password of Atlas's account"
 }</code></pre></li>
-<li><p>Back on <b class="ui">Chat</b>, choose <b class="ui">On</b> and press <b class="ui">Yes, turn it on</b>. Atlas signs in, takes the password out of the file, and shows <b class="ui">Signed in</b>.</p></li>
-<li><p>Open <b class="ui">Everyone</b> under <b class="ui">People</b>. Press <b class="ui">Settings</b> beside your own name, then <b class="ui">Link a chat name</b>, and type your Matrix name, such as <code>@you:example.org</code>. Do the same for each guest. Someone who is not in the list yet needs an <a href="/guides/people.html#invite">invitation</a> first.</p></li>
+<li><p>Back on <b class="ui">Chat apps</b>, choose <b class="ui">On</b> and press <b class="ui">Yes, turn it on</b>. Atlas signs in, takes the password out of the file, and shows <b class="ui">Signed in</b>.</p></li>
+<li><p>Open <b class="ui">Everyone</b> under <b class="ui">People</b>. Press <b class="ui">Settings</b> beside your own name, then <b class="ui">Connect your chat account</b>, and type your Matrix name, such as <code>@you:example.org</code>. Do the same for each guest. Someone who is not in the list yet needs an <a href="/guides/people.html#invite">invitation</a> first.</p></li>
 <li><p>In your chat app, make a room, invite Atlas's account and write "hello".</p></li>
 </ol>
 {{shot:share-chat|The Chat page: Matrix is off, Telegram is on, Discord can be set up, and below are the brain that answers and a Telegram room named Family}}
@@ -34,18 +34,18 @@
 <h3 id="telegram">Telegram</h3>
 <ol class="steps">
 <li><p>In Telegram, open a chat with <a href="https://t.me/botfather">@BotFather</a>, send <code>/newbot</code>, and choose a name and a username that ends in "bot". It answers with a token.</p></li>
-<li><p>In Atlas, open <b class="ui">People</b>, <b class="ui">Chat</b>, and unfold <b class="ui">Telegram</b>. Paste the token and press <b class="ui">Save</b>.</p></li>
+<li><p>In Atlas, open <b class="ui">People</b>, <b class="ui">Chat apps</b>, and unfold <b class="ui">Telegram</b>. Paste the token and press <b class="ui">Save</b>.</p></li>
 <li><p>Choose <b class="ui">On</b> and press <b class="ui">Yes, turn it on</b>. If your safety setting does not allow the internet yet, allow it first under <b class="ui">Settings</b>, <b class="ui">Where may Atlas send your work?</b>.</p></li>
-<li><p>Choose yourself and press <b class="ui">Link somebody</b>. Open the link on your phone and press <b class="ui">Start</b>, or send the code to your bot. The code works once, for ten minutes.</p></li>
+<li><p>Choose yourself and press <b class="ui">Connect somebody</b>. Open the link on your phone and press <b class="ui">Start</b>, or send the code to your bot. The code works once, for ten minutes.</p></li>
 </ol>
 <p>In a group, Atlas answers a reply to its own message and commands such as <code>/ask how long do I boil an egg</code>. Telegram hides everything else from the bot unless you change its privacy mode, which the <b class="ui">Telegram</b> panel explains.</p>
 <h3 id="discord">Discord</h3>
 <ol class="steps">
 <li><p>In the <a href="https://discord.com/developers/applications">Discord Developer Portal</a>, make a new application. Open Bot, press Reset Token and copy the token.</p></li>
 <li><p>On the same page, turn on Message Content under Privileged Gateway Intents.</p></li>
-<li><p>In Atlas, open <b class="ui">People</b>, <b class="ui">Chat</b>, and unfold <b class="ui">Discord</b>. Paste the token, press <b class="ui">Save</b>, choose <b class="ui">On</b> and press <b class="ui">Yes, turn it on</b>.</p></li>
+<li><p>In Atlas, open <b class="ui">People</b>, <b class="ui">Chat apps</b>, and unfold <b class="ui">Discord</b>. Paste the token, press <b class="ui">Save</b>, choose <b class="ui">On</b> and press <b class="ui">Yes, turn it on</b>.</p></li>
 <li><p>Press <b class="ui">Add it to a server</b> and choose a server you are on.</p></li>
-<li><p>Choose yourself, press <b class="ui">Link somebody</b>, and send the code to the bot in a private chat.</p></li>
+<li><p>Choose yourself, press <b class="ui">Connect somebody</b>, and send the code to the bot in a private chat.</p></li>
 </ol>
 <p>On a server, Atlas answers when somebody calls it with @, replies to it, or sends a command such as <code>.weather Austin</code>.</p>
 <h3 id="kept-out">What is kept out of them</h3>
@@ -77,7 +77,7 @@
 <p>When a model wants to do something that needs your yes, Atlas asks in the room. Answer <code>.yes</code> or <code>.no</code>. A yes counts only from you, and only in an encrypted room. Commands, and requests too long to show in one message, can only be allowed on the PC itself.</p>
 
 <h2 id="settings">Choose the brain, and set up each room</h2>
-<p>On the <b class="ui">Chat</b> tab, <b class="ui">Which brain answers in chat?</b> sets who answers when a person has not chosen. In <b class="ui">Detailed</b> view, <b class="ui">Matrix rooms Atlas may answer in</b> limits Atlas to the rooms you list. Leave it empty for any room that a person Atlas knows invites it to.</p>
+<p>On the <b class="ui">Chat apps</b> tab, <b class="ui">Which brain answers in chat?</b> sets who answers when a person has not chosen. In <b class="ui">Detailed</b> view, <b class="ui">Matrix rooms Atlas may answer in</b> limits Atlas to the rooms you list. Leave it empty for any room that a person Atlas knows invites it to.</p>
 <p>Under <b class="ui">Rooms and voice</b>, press <b class="ui">Change</b> beside a room to choose how Atlas behaves in it:</p>
 <ul>
 <li><b class="ui">Answer everything in this room</b>, or only when somebody calls it.</li>
@@ -88,13 +88,13 @@
 <p>Choose <b class="ui">Off</b> to leave the chat server. Messages sent while chat is off, or while Atlas is closed, are not answered later.</p>
 
 <h2 id="wrong">If something goes wrong</h2>
-<details id="cannot-turn-on"><summary>I cannot choose "On"</summary><p>The file is not in place yet. Compare its name and folder with what the <b class="ui">Chat</b> tab shows. On Windows, check that it is not really called <code>matrix.json.txt</code>.</p></details>
+<details id="cannot-turn-on"><summary>I cannot choose "On"</summary><p>The file is not in place yet. Compare its name and folder with what the <b class="ui">Chat apps</b> tab shows. On Windows, check that it is not really called <code>matrix.json.txt</code>.</p></details>
 <details id="file"><summary>"The file matrix.json could not be read."</summary><p>A quote mark or a comma is missing. Compare it with the example above. The address must start with <code>https://</code>.</p></details>
 <details id="password"><summary>"The chat server did not accept that name and password."</summary><p>Check the three details in the file, then turn Matrix on again.</p></details>
 <details id="other-program"><summary>"This sign-in belongs to a device that already does encryption for another program" or "The chat server no longer accepts Atlas's sign-in"</summary><p>Turn Matrix off. In <code>matrix.json</code>, remove the lines <code>accessToken</code> and <code>deviceId</code>, and add the <code>password</code> line for Atlas's own account. Turn Matrix on, and Atlas makes a new sign-in. It cannot read older messages with it.</p></details>
 <details id="no-server"><summary>"The chat server cannot be reached right now. Atlas keeps trying."</summary><p>Check your internet connection and the server's address.</p></details>
 <details id="no-encryption"><summary>"Encrypted rooms cannot be used"</summary><p>On Windows, Atlas may say that the Microsoft Visual C++ runtime is missing, and where to get it. Install that and start Atlas again. Otherwise, install Atlas again.</p></details>
-<details id="unknown"><summary>Atlas does not join a room, or says "I do not know you yet"</summary><p>On Matrix, link the person's name on the <b class="ui">Everyone</b> tab, then invite Atlas again. On Telegram and Discord, press <b class="ui">Link somebody</b> and give them the code. If you listed rooms, add this one to the list.</p></details>
+<details id="unknown"><summary>Atlas does not join a room, or says "I do not know you yet"</summary><p>On Matrix, link the person's name on the <b class="ui">Everyone</b> tab, then invite Atlas again. On Telegram and Discord, press <b class="ui">Connect somebody</b> and give them the code. If you listed rooms, add this one to the list.</p></details>
 <details id="silent"><summary>Atlas stays silent in a shared room</summary><p>Mention its name in your message, or start with a command. In a Telegram group, reply to a message of Atlas or use a command such as <code>/ask</code>. On Discord, check that Message Content is on and that the bot may see the channel.</p></details>
 <details id="token"><summary>Telegram or Discord "did not accept the token"</summary><p>Make a new token, with <code>/token</code> at @BotFather or Reset Token at Discord, and paste it. If another program uses the same bot, make a bot that only Atlas uses.</p></details>
 <details id="not-verified"><summary>My app says that Atlas is not verified</summary><p>That is expected, because Atlas does not do that step. Messages in encrypted rooms are still encrypted.</p></details>

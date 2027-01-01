@@ -14,7 +14,7 @@
 <p>Your guest cannot see your settings, your files, or what you and other guests ask. They cannot change anything on your PC, and videos are for you only.</p>
 {{shot:share-member|The page of a guest: a question about yellow tomato leaves, an answer with three steps, thumbs up and down, and a box for the next message|The page an invited person sees. The answer here is a made-up example.}}
 
-<div class="note"><strong>If you also link PCs</strong><p>If you turn on <b class="ui">Requests from people I invited may be passed on too</b> on the Pool tab, what a guest writes can reach another PC, and its owner could see it. This is off at the start.</p></div>
+<div class="note"><strong>If you also link PCs</strong><p>If you turn on <b class="ui">Requests from people I invited may be passed on too</b> under Share with other PCs, what a guest writes can reach another PC, and its owner could see it. This is off at the start.</p></div>
 
 <h2 id="door">Open the door</h2>
 <p>Your own screens always stay on your PC. For guests, Atlas opens a second, much smaller address, which it calls the door. The best way to reach it is Tailscale: a private, encrypted network between devices, free for personal use. Nothing has to be opened on your router.</p>
@@ -22,11 +22,11 @@
 <li><p>Install Tailscale from <a href="https://tailscale.com">tailscale.com</a> on this PC and sign in.</p></li>
 <li><p>On the admin page of Tailscale, choose this PC, press <b class="ui">Share</b>, and send the link to your guest. They install Tailscale on their phone or computer, sign in with an account of their own and accept. You can skip this for your own phone, if it uses your own Tailscale account.</p></li>
 <li><p>In Atlas, open <b class="ui">People</b>, which is in the menu under <b class="ui">More</b>. Under <b class="ui">Take requests from other people?</b>, check that <b class="ui">Yes</b> is chosen.</p></li>
-<li><p>Under <b class="ui">How do people reach this computer?</b>, choose <b class="ui">Through Tailscale</b> and press <b class="ui">Yes, open it through Tailscale</b>.</p></li>
-<li><p>You now see <b class="ui">The door is open</b>, and a link. That link is what your guests open.</p></li>
+<li><p>Under <b class="ui">How do people reach this computer?</b>, choose <b class="ui">From anywhere, with the free app Tailscale</b> and press <b class="ui">Yes, through Tailscale</b>.</p></li>
+<li><p>You now see <b class="ui">Others can connect</b>, and a link. That link is what your guests open.</p></li>
 </ol>
 {{shot:people|The People screen: the owner, Leo, Maya and three linked PCs, and below them how people reach this computer, with Through Tailscale chosen}}
-<p>If you already share a VPN or a home network with your guests, choose <b class="ui">Another private network</b> instead. Pick the address they can reach and press <b class="ui">Open the door on this address</b>.</p>
+<p>If you already share a VPN or a home network with your guests, choose <b class="ui">Only at home, or through your own VPN</b> instead. Pick the address they can reach and press <b class="ui">Let people connect at this address</b>.</p>
 <div class="note warn"><strong>On home Wi-Fi, encrypt the link</strong><p>Without Tailscale or a VPN, anyone on the same network could read what a guest asks and what is answered, until you press <b class="ui">Encrypt the link</b>. Never forward the port of Atlas on your router to the internet.</p></div>
 <p id="encrypt">Atlas shows <b class="ui">Encrypt the link</b> once you invited someone. The link then starts with <code>https</code>, so send your guest the new one. The first time, and now and then later, their browser warns that it does not know your PC. That is expected: they choose Advanced, or Show Details on an iPhone or Mac, and go on to the page.</p>
 
@@ -50,7 +50,7 @@
 <li>Their priority from 0 to 8. A higher number goes first among guests. Your own work is ahead of all of them.</li>
 <li>Whether they may make pictures.</li>
 </ul>
-<p>A guest can have six requests under way at once. Atlas also refuses some kinds of requests from guests, such as nude pictures or help with weapons. You choose what is refused under <b class="ui">People</b>, <b class="ui">Limits</b>: see <a href="/guides/safeguards.html#others">what other people may ask</a>.</p>
+<p>A guest can have six requests under way at once. Atlas also refuses some kinds of requests from guests, such as nude pictures or help with weapons. You choose what is refused under <b class="ui">People</b>, <b class="ui">What others may not ask</b>: see <a href="/guides/safeguards.html#others">what other people may ask</a>.</p>
 <p>A brain that uses the internet with your key is not shared unless you turn that on for that one brain, on the <b class="ui">Brains</b> screen. Check the terms of the service first.</p>
 
 <h2 id="manage">Pause, sign out or remove someone</h2>

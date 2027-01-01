@@ -25,7 +25,7 @@
 <p>xAI lets other programs use a SuperGrok or X Premium subscription through its own program, Grok Build. You install that first.</p>
 <ol class="steps">
 <li><p>On Windows, open PowerShell and paste this line:</p><pre><code>irm https://x.ai/cli/install.ps1 | iex</code></pre><p>On Linux or a Mac, paste this one in a terminal:</p><pre><code>curl -fsSL https://x.ai/cli/install.sh | bash</code></pre><p>Both run a program from xAI. You do not need to sign in there.</p></li>
-<li><p>In Atlas, open <b class="ui">Brains</b>, press <b class="ui">Add a brain</b> and choose <b class="ui">Your Grok plan</b>. If Atlas has not noticed Grok Build yet, press <b class="ui">Look again</b>.</p></li>
+<li><p>In Atlas, open <b class="ui">Brains</b>, press <b class="ui">Add a brain</b> and choose <b class="ui">Your Grok plan</b>. If Atlas has not noticed Grok Build yet, press <b class="ui">Refresh</b>.</p></li>
 <li><p>Press <b class="ui">Sign in with Grok</b> and sign in on xAI's page. If the page asks for a code, Atlas shows it.</p></li>
 <li><p>Choose a model, tick <b class="ui">Yes, my work may be sent to xAI when I choose this brain</b>, and press <b class="ui">Add this brain</b>.</p></li>
 </ol>
@@ -47,8 +47,8 @@
 
 <h2 id="wrong">If something goes wrong</h2>
 <details id="no-page"><summary>No sign-in page opened</summary><p>Press <b class="ui">Open the sign-in page</b> in Atlas. To start over, press <b class="ui">Cancel</b> and try again.</p></details>
-<details id="not-allowed"><summary>"Your safety setting does not allow that yet"</summary><p>Press <b class="ui">Allow internet services</b> beside the message, or follow <a href="#internet">Allow the internet first</a> and then press <b class="ui">Look again</b>.</p></details>
+<details id="not-allowed"><summary>"Your safety setting does not allow that yet"</summary><p>Press <b class="ui">Allow internet services</b> beside the message, or follow <a href="#internet">Allow the internet first</a> and then press <b class="ui">Refresh</b>.</p></details>
 <details id="plan-refused"><summary>"OpenAI does not allow the use of this plan here."</summary><p>Sign in again and allow it on OpenAI's page. If it still says no, ask OpenAI: it depends on your plan, your workspace and your country.</p></details>
 <details id="limit"><summary>"Usage limit reached" or "The limit of your Grok plan is reached"</summary><p>You have used up what your plan allows for now. Look at your use on the page of the service, or pick a model on your own PC.</p></details>
 <details id="ended"><summary>"Your ChatGPT sign-in has ended."</summary><p>Sign in again on the <b class="ui">Brains</b> screen. The brain you added stays in your list.</p></details>
-<details id="grok-silent"><summary>Grok Build did not answer</summary><p>Type <code>grok update</code> in a terminal, then press <b class="ui">Look again</b>.</p></details>
+<details id="grok-silent"><summary>Grok Build did not answer</summary><p>Type <code>grok update</code> in a terminal, then press <b class="ui">Refresh</b>.</p></details>

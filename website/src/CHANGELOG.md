@@ -9,6 +9,33 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Tips for features you might miss:** now and then, when it fits what you are doing, the Workspace shows a small card with one useful feature, such as a checker that repairs mistakes, a second opinion, a plan before the work begins, or talking instead of typing. One button turns it on or opens it. There is at most one tip a day, a "No thanks" is for good, and "Show tips?" in the Settings turns all of them off.
+- **Let Atlas get to know your day:** Home has a new "Set up" page that asks about 20 short questions about your home, your mornings, work, evenings and week, one at a time, and builds your home assistant from the answers: a morning summary with the weather, reminders at the right moments, birthdays, a dinner plan, and an eye on rain, parcels and prices. The answers decide which questions follow, and your day fills up beside them as you go. Every question can be skipped, you can finish at any point, and nothing is set up before you have seen the plan and said yes. You can also answer by typing or talking in English. The answers stay on your PC, and you can read, change or delete them at any time.
+- **The morning summary** can greet you by name and come at another time at the weekend.
+- **All features in one place:** "Features" at the top of the Workspace lists what Atlas can do there and what is on already, with the options for experienced users folded away below.
+- **Close files with an X:** every open file in the Workspace has an X on its tab, previews too. When something is not saved, Atlas asks first.
+- **Everyday file work in the Workspace:** copy, cut, paste, duplicate and move files, drop files in from your PC, sort the list, see two files side by side, and use a menu with the right mouse button on files and tabs. Files that other programs add show up, and open tabs stay open when you change folders.
+- **A better editor:** undo takes back whole words and still works after you look at another file, long lines can wrap, and there is Replace and "Go to a line". Text you had not saved is offered again after a crash.
+- **See what was made:** open a finished web page in your own browser, or show a file in its folder. When Atlas is done, the preview, the review and Undo are in sight.
+- **Go back to an earlier version:** press a saved version to see what it changed, and go back to it. How the files are now is saved first.
+- **Atlas keeps your conversations:** Try it, Home and the Workspace list your earlier conversations, with names, search and delete. They stay on this PC, and you can switch this off under Settings, Clean up.
+- **Nothing lost when you quit:** Atlas asks before it closes on unsaved text or work that is going on. If its inner part stops, it starts again by itself.
+- **Messages in Windows:** when Atlas is not in front, it tells you that a reminder is due, that it needs your yes, or that a long task has ended, and never what it is about. You can switch this off.
+- **Main model and checker:** the two coding models have plainer names. When both are the same model, Atlas says so and offers a better pair.
+- **Lists:** a to-do list, a shopping list and any other, on Home and by asking the assistant.
+- **Email:** read the newest messages and write an email on the Email page. Nothing that you read there reaches a model by itself.
+- **Try it:** ask again, change a question, add a picture or a text file, see pictures large, and choose square, wide or tall.
+- **Models:** delete the file when you remove a model, pause a download, see its speed and the time left, rename a model, and sort the list.
+- **Charts in paper trading,** and a picked stock fills in the form.
+- **Plainer words on every screen,** a search in Settings that knows ordinary words, a list of keyboard shortcuts (F1), and a message with Undo where something is taken away.
+- **Bug fixes:** what Atlas knows about your files stays up to date, answers about a web page go deeper when you ask for more, and a window that was closed comes back with its size and place.
+- **Real pictures in your projects:** when a page or an app needs pictures, the coding model says what each one shows, and a picture model on your PC makes them. All of them are made in one go, so that the two models change places on the graphics card only once. You see which picture is being made, how long it will take, and can stop it. Without a picture model Atlas asks in the conversation whether to download a free and open one; after a no it draws simple pictures as before. Under "Pictures" in the Workspace you look at them, change the words and have one made anew, put the earlier one back, or use your own photo. Atlas never makes up the face of a real person: there it keeps a grey place for your photo.
+- **Every wish is on the list:** Atlas itself cuts a coding request into its single wishes, so that none is forgotten, and says at the end which it tried and found working, which do not work, and which nobody tried.
+- **Atlas tries programs and servers itself:** it runs them in a copy of your project, with made-up data, and compares what comes out with your words. Web pages that come from a project's own server are opened and used too.
+- **Large coding requests are built in parts:** each part is done with a fresh memory, tried by Atlas and repaired before the next one begins. A repair that breaks something else is taken back. You see which part is at work.
+- **Coding with small models:** models of up to about 12 billion parameters get fewer tools, the files of your request at once, shorter instructions and an easier way to change files. They begin with about a fifth of what they had to read before.
+- **Load a big model the fastest way, if you choose so:** under Brains, a model that shares the graphics card with ordinary memory has a new choice that locks all of it in memory. It writes faster, and leaves very little memory for other programs. It is off until you turn it on.
+
 ## 0.1.0-beta.11 (2027-01-01)
 
 - **Bug fix, models that were all "too big":** while another program held the graphics card, the Models page called nearly every model too big and switched its download off. What suits your PC now goes by its graphics card at idle, with nothing loaded, and the page says separately when the card is busy right now. The same holds for the welcome setup and for several PCs together. A model that you download meanwhile is no longer set up to run slowly for good.

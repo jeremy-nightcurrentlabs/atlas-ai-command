@@ -6,7 +6,7 @@
 <h2 id="button">Link with one button {{since:0.1.0-beta.3}}</h2>
 <p>Press the same button on both PCs, then Accept on one. Put both on the same home network first, or run <a href="/guides/people.html#door">Tailscale</a> on both.</p>
 <ol class="steps">
-<li><p>On the first PC, press <b class="ui">Link another PC</b>. You find it on the <b class="ui">Dashboard</b>, on the <b class="ui">Mesh</b> screen, and under <b class="ui">People</b>, <b class="ui">Pool</b>. Mesh and People are in the menu under <b class="ui">More</b>. This PC can now be found for ten minutes.</p></li>
+<li><p>On the first PC, press <b class="ui">Link another PC</b>. You find it on the <b class="ui">Dashboard</b>, on the <b class="ui">Mesh</b> screen, and under <b class="ui">People</b>, <b class="ui">Share with other PCs</b>. Mesh and People are in the menu under <b class="ui">More</b>. This PC can now be found for ten minutes.</p></li>
 <li><p>On the second PC, press <b class="ui">Link another PC</b> too. It looks for the first one and asks it. If it finds more than one, press <b class="ui">Link this one</b> beside the right PC.</p></li>
 <li><p>The first PC shows who asks, with a number of six digits. The question waits for five minutes. Compare it with the number on the second PC.</p></li>
 <li><p>If they are the same, press <b class="ui">Accept</b>. If they differ, press <b class="ui">Decline</b>: something else on your network may be asking.</p></li>
@@ -22,18 +22,18 @@
 <li><b class="ui">Turn on</b> lets your requests go to a free PC by themselves. <a href="/guides/mesh.html">How Atlas chooses a PC</a></li>
 <li><b class="ui">Allow</b> lets models on the other PC work on your files. <a href="/guides/mesh.html#coding">What that means</a></li>
 </ul>
-<p>You can change both later under <b class="ui">People</b>, <b class="ui">Pool</b>. Press <b class="ui">Settings</b> beside a PC in the list there for <b class="ui">Check now</b>, <b class="ui">Rename</b> and <b class="ui">Remove</b>. A pool holds up to 20 other PCs.</p>
+<p>You can change both later under <b class="ui">People</b>, <b class="ui">Share with other PCs</b>. Press <b class="ui">Settings</b> beside a PC in the list there for <b class="ui">Check now</b>, <b class="ui">Rename</b> and <b class="ui">Remove</b>. A pool holds up to 20 other PCs.</p>
 <p id="ask">If a linked PC is paused or takes no requests from others, press <b class="ui">Ask to share</b> beside it, choose <b class="ui">To take my requests</b>, and press <b class="ui">Send the request</b>. Its owner sees who asks, at the top of every screen, and answers with <b class="ui">Decline</b> or <b class="ui">Allow...</b>. A yes opens that PC for everyone its owner lets in, not only for you, and Atlas says so there first. You can ask for its graphics card in the same way: see <a href="/guides/shared-model-split.html">Shared Model Split</a>.</p>
 {{shot:pool|The Pool page: the button Link another PC, three linked PCs that are answering, the models they lend, and what may go to other PCs}}
 <p>To stop a linked PC from sending work to yours, open <b class="ui">People</b> and press <b class="ui">Pause</b> beside its name. <b class="ui">Remove</b> is behind <b class="ui">Settings</b> there. Its limits come from the group it is in, <b class="ui">My own PCs</b> when you linked it with the button. For a friend's PC, choose <b class="ui">Change group</b> in the same place if you want tighter limits.</p>
 
 <h2 id="fails">If the PCs do not link</h2>
 <p>The usual reasons are another network, a firewall, or a PC that is asleep. Atlas says what it thinks is wrong. Here is what to do about each message.</p>
-<details id="press-there"><summary>"Now press it on the other PC"</summary><p>The other PC is not ready yet. Press <b class="ui">Link another PC</b> there within ten minutes. When the time is up, press <b class="ui">Look again</b>.</p></details>
+<details id="press-there"><summary>"Now press it on the other PC"</summary><p>The other PC is not ready yet. Press <b class="ui">Link another PC</b> there within ten minutes. When the time is up, press <b class="ui">Refresh</b>.</p></details>
 <details id="other-network"><summary>This PC is on another network than the other one</summary><p>Connect both to the same home network. The guest Wi-Fi of a router usually keeps devices apart, so use the normal one. If the PCs are in different homes, use Tailscale on both.</p></details>
 <details id="no-network"><summary>"This PC is not on a home network, a VPN or Tailscale right now."</summary><p>Connect it to the network that the other PC uses, then try again.</p></details>
 <details id="tailscale"><summary>Tailscale is not running, or "Tailscale says that PC is not online"</summary><p>Start Tailscale on both PCs and sign in with the same account. For a PC of somebody else, share it with each other as in <a href="/guides/people.html#door">Open the door</a>. If Atlas says that the PC is not online, wake it and check that Tailscale runs there.</p></details>
-<details id="firewall"><summary>A firewall keeps other PCs out</summary><p>On Windows, press <b class="ui">Let Atlas through</b> on the PC that shows this message. Windows asks for your permission. The rule is for Atlas alone, on its one port, and for private networks only. On Linux, Atlas shows a command: type it in a terminal on that PC. Then press <b class="ui">Try again</b> or <b class="ui">Look again</b>.</p></details>
+<details id="firewall"><summary>A firewall keeps other PCs out</summary><p>On Windows, press <b class="ui">Let Atlas through</b> on the PC that shows this message. Windows asks for your permission. The rule is for Atlas alone, on its one port, and for private networks only. On Linux, Atlas shows a command: type it in a terminal on that PC. Then press <b class="ui">Try again</b> or <b class="ui">Refresh</b>.</p></details>
 <details id="too-old"><summary>"Atlas on that PC is too old to be asked."</summary><p><a href="/guides/updates.html">Update Atlas</a> there and try again. You can also <a href="#code">link with a code</a>.</p></details>
 <details id="not-asked"><summary>"Atlas is on that PC, but it takes no questions from other PCs right now."</summary><p>Press <b class="ui">Link another PC</b> on that PC too. If a PC is there but Atlas does not answer on it, open Atlas there, and update it if it is older than this one.</p></details>
 <details id="nothing-back"><summary>Nothing came back from the other PC</summary><p>Check that it is on and awake, and that its address is still the one it shows. If it is, look for a message about a firewall on that PC.</p></details>
@@ -47,8 +47,8 @@
 <ol class="steps">
 <li><p>On both PCs, open <b class="ui">People</b> and <a href="/guides/people.html#door">open the door</a>. Each PC shows its own link.</p></li>
 <li><p>On both PCs, open <b class="ui">Settings</b>. Under <b class="ui">Where may Atlas send your work?</b>, choose <b class="ui">My home network too</b>. Tailscale counts as your home network.</p></li>
-<li><p>Sam presses <b class="ui">Invite someone</b> on <b class="ui">People</b>, ticks <b class="ui">This invitation is for another PC (a pool)</b> and <b class="ui">Link both ways</b>, and sends you the link and the code.</p></li>
-<li><p>On your PC, open <b class="ui">People</b>, <b class="ui">Pool</b>. Under <b class="ui">Share work with other PCs?</b>, choose <b class="ui">Yes</b> and press <b class="ui">Yes, turn it on</b>.</p></li>
+<li><p>Sam presses <b class="ui">Invite someone</b> on <b class="ui">People</b>, ticks <b class="ui">This invitation is for another PC</b> and <b class="ui">Link both ways</b>, and sends you the link and the code.</p></li>
+<li><p>On your PC, open <b class="ui">People</b>, <b class="ui">Share with other PCs</b>. Under <b class="ui">Share work with other PCs?</b>, choose <b class="ui">Yes</b> and press <b class="ui">Yes, turn it on</b>.</p></li>
 <li><p>Open <b class="ui">Link with a code instead</b>. Type a name for the PC, Sam's link and the code. Tick <b class="ui">Link both ways</b> and press <b class="ui">Add this PC</b>.</p></li>
 </ol>
 <p>Without both ticks, the link lets you use Sam's PC and nothing more. Sam can then join yours in the same way.</p>
