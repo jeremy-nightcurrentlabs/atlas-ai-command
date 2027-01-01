@@ -6,8 +6,8 @@
 //   - The copies of one answer are one file (pack), because thousands of small files take long to make. index.json says what is where.
 //   - Links are not followed. Files that usually hold passwords are not copied, nor is anything of Atlas's own.
 //   - What cannot be restored is named with the reason: too large, private, or in a folder Atlas does not follow.
-//   - Atlas cannot tell who changed a file while a command ran. That is taken for the command. What was found changed after a crash
-//     is only 'unsure': the person may have done it since.
+//   - Atlas cannot tell who changed a file while a command ran. That is taken for the command. What was found changed after a crash,
+//     or while only programs were tried in a copy (parts/trials.ts), is 'unsure': the person may well have done it.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -31,7 +31,7 @@ const TURN_MS = 20;
 /** sig: what the disk says about it without reading. print and at: only when it was copied. why: it was not, and the reason. */
 type Entry = { sig: string; size: number; mode: number; print?: string; at?: number; why?: string };
 type Look = { files: Map<string, Entry>; dirs: Set<string>; folders: Map<string, string>; git: string; blind: string[]; whole: boolean; at: number };      // at: when the look began. folders: those that are not followed, and what they look like from outside
-type Snap = { answer: string; ws: string; dir: string; now?: Look; running: number; queue: Promise<unknown> };
+type Snap = { answer: string; ws: string; dir: string; now?: Look; running: number; /** so many of them are trials in a copy */ trials: number; queue: Promise<unknown> };
 
 const PRIVATE = 'files like this usually hold passwords or keys, so Atlas keeps no copy of it', LINK = 'it is a link, and Atlas does not follow or copy links';
 const BIG = 'it is too large, so Atlas had no copy of it', FULL = 'there were too many or too large files to copy them all, and this is one Atlas had no copy of';
@@ -57,31 +57,33 @@ export class BeforeCommand {
   /** One thing after another for each answer: two helpers may run commands at the same time. */
   private inLine<T>(s: Snap, fn: () => Promise<T>): Promise<T> { const next = s.queue.then(fn, fn); s.queue = next.catch(() => {}); return next; }
 
-  /** Call right before the command starts. Answers what after() needs, or null when there is nothing to remember it for. Never throws. */
-  async before(ctx: Pick<ToolCtx, 'jobId' | 'root'>, ws: string): Promise<Snap | null> {
+  private doer(s: Snap): By { return s.running > s.trials ? 'command' : 'unsure'; }
+  /** Call right before the command starts. trial: it works in a copy. Answers what after() needs, or null when there is nothing to remember it for. Never throws. */
+  async before(ctx: Pick<ToolCtx, 'jobId' | 'root'>, ws: string, trial = false): Promise<Snap | null> {
     const answer = ctx.root ?? ctx.jobId; if (!answer || !NAME.test(answer) || !NAME.test(ws)) return null;
     const key = `${answer} ${ws}`; let s = this.snaps.get(key);
-    if (!s) this.snaps.set(key, s = { answer, ws, dir: path.join(this.base, answer, ws), running: 0, queue: Promise.resolve() });
+    if (!s) this.snaps.set(key, s = { answer, ws, dir: path.join(this.base, answer, ws), running: 0, trials: 0, queue: Promise.resolve() });
     const snap = s;
     await this.inLine(snap, async () => {
       try {
         // Left by a command that was cut off: that is entered first, or its copies would be written over.
         if (!snap.now && !snap.running && !await this.takeUp(answer, ws, true)) throw new Error('what an earlier command changed could not be looked at yet');
         // Another command is at work: what differs by now is its doing. Otherwise it was the file tools or the person.
-        if (snap.running && snap.now) await this.compare(snap, 'command'); else await this.note(snap);
+        if (snap.running && snap.now) await this.compare(snap, this.doer(snap)); else await this.note(snap);
         if (!snap.now!.whole) this.lost(snap, '.', NOT_ALL);
         fs.writeFileSync(path.join(snap.dir, 'running'), '');
       } catch (e) { snap.now = undefined; this.failed(snap, e); }
-      snap.running++;
+      snap.running++; if (trial) snap.trials++;
     });
     return snap;
   }
 
   /** Call when the command has ended, however it ended. Never throws. */
-  async after(s: Snap | null): Promise<void> {
+  async after(s: Snap | null, trial = false): Promise<void> {
     if (!s) return;
     await this.inLine(s, async () => {
-      try { if (s.now) await this.compare(s, 'command', s.running > 1); else this.lost(s, '.', FAILED); } catch (e) { this.failed(s, e); }
+      try { if (s.now) await this.compare(s, this.doer(s), s.running > 1); else this.lost(s, '.', FAILED); } catch (e) { this.failed(s, e); }
+      if (trial) s.trials--;
       if (--s.running || !s.now) return;
       try { fs.rmSync(path.join(s.dir, 'running'), { force: true }); } catch (e) { this.failed(s, e); }
     });
@@ -120,7 +122,7 @@ export class BeforeCommand {
     if (!mine && this.snaps.has(key)) return Promise.resolve(true);
     const dir = path.join(this.base, answer, ws), work = (async () => {
       if (fs.existsSync(path.join(dir, 'running'))) {
-        const place = () => this.d.workspaces.list().find(x => x.id === ws), w = place(), s: Snap = { answer, ws, dir, running: 0, queue: Promise.resolve() };
+        const place = () => this.d.workspaces.list().find(x => x.id === ws), w = place(), s: Snap = { answer, ws, dir, running: 0, trials: 0, queue: Promise.resolve() };
         if (w && !w.exists) return false;
         if (w) { try { s.now = this.saved(dir); await this.compare(s, 'unsure'); } catch (e) { if (place()?.exists === false) return false; this.failed(s, e); } }
       }
@@ -284,7 +286,7 @@ export class BeforeCommand {
     if (!now.whole) this.lost(s, '.', NOT_ALL);
     if (was.git !== now.git) this.lost(s, '.git', HISTORY);
     s.now = now;
-    if (more && by === 'command') await this.copy(s, now.files);
+    if (more && s.running) await this.copy(s, now.files);
   }
   /** Where capitals make no difference, a file or folder whose name got others is still the same one: moved, not made. */
   private capitals(s: Snap, was: Look, now: Look, there: (p: string) => boolean, by: By, enter: [string, () => void][]) {

@@ -119,7 +119,16 @@ export type Beside = { files: Record<string, string>; env: (dir: string, env: Re
 /** over: asked after `soon` of silence, with what was printed. true: nothing more can come, so it is stopped then. */
 export type Quiet = { ms: number; after: RegExp; soon?: number; over?: (printed: string) => boolean };
 
+/** A command that Atlas tries in a copy of the project (parts/trials.ts): where it runs, what it finds in its environment and what is typed. Its two ways of printing are kept apart. */
+export type Trial = { dir: string; home: string; env?: Record<string, string>; input?: string; started?: (id: string) => void };
+/** The beginning and the end of what came out one way: a program may print without end. */
+type Way = { head: string; tail: string; n: number };
+const WAY = 512 * 1024;
+const fits = (w: Way, text: string) => { w.n += text.length; const room = WAY - w.head.length; if (room > 0) { w.head += text.slice(0, room); text = text.slice(room); } if (text) w.tail = (w.tail + text).slice(-WAY); };
+const wayText = (w: Way) => w.head + (w.n > w.head.length + w.tail.length ? '\n[...]\n' : '') + w.tail;
+
 type Live = RunInfo & {
+  trial?: Trial; ways?: [Way, Way];
   beside?: Beside; laid?: string; left?: string;
   child: ChildProcess | null;          // null while a careful command's folder is still being made ready
   buf: string; base: number; ended: Promise<RunInfo>; done: (r: RunInfo) => void;
@@ -430,7 +439,7 @@ export class Terminal extends EventEmitter {
    * setting those run with reduced rights. A careful command whose workspace folder must first be made ready
    * is already 'running' (and can be stopped or sent text) while that happens.
    */
-  start(workspaceId: unknown, commandLine: unknown, o: { userId: string; timeoutMs?: number; forBrain?: boolean; strict?: Rules; apartLifted?: boolean; quiet?: Quiet; beside?: Beside }): RunInfo {
+  start(workspaceId: unknown, commandLine: unknown, o: { userId: string; timeoutMs?: number; forBrain?: boolean; strict?: Rules; apartLifted?: boolean; quiet?: Quiet; beside?: Beside; trial?: Trial }): RunInfo {
     const w = this.need(workspaceId);
     if (typeof commandLine !== 'string' || !commandLine.trim()) throw new TermError(400, 'Type a command');
     if (commandLine.length > MAX_LINE) throw new TermError(400, `A command can be up to ${MAX_LINE.toLocaleString('en-US')} characters long`);
@@ -438,6 +447,7 @@ export class Terminal extends EventEmitter {
     const ms = limitMs(o.timeoutMs, DEFAULT_LIMIT_MS);
     if (this.running() >= MAX_RUNNING) throw new TermError(429, `${MAX_RUNNING} commands are already running. Wait for one to end, or stop one.`);
     const sh = shellFor(commandLine);
+    if (o.trial && ![...this.trials].some(d => o.trial!.dir.startsWith(d + path.sep))) throw new TermError(400, 'Choose a workspace');      // only a folder that trialFolder made
     const rights = this.rightsFor(w, o.forBrain === true, o.strict);
     if (rights.rights === 'refused') throw new TermError(403, rights.why!);
     const careful = rights.rights === 'reduced';
@@ -445,13 +455,13 @@ export class Terminal extends EventEmitter {
     let done!: (r: RunInfo) => void;
     const run: Live = { id: crypto.randomBytes(6).toString('hex'), workspaceId: w.id, command: commandLine, startedAt: Date.now(), endedAt: null, exitCode: null, state: 'running', userId: String(o.userId).slice(0, 80),
       careful, how: careful ? canConfine().how : 'none', note: null,
-      child: null, buf: '', base: 0, beside: o.beside, ended: new Promise<RunInfo>(res => { done = res; }), done: r => done(r), stopAsked: false, timedOut: false, input: [], quiet: o.quiet };
+      child: null, buf: '', base: 0, beside: o.beside, ended: new Promise<RunInfo>(res => { done = res; }), done: r => done(r), stopAsked: false, timedOut: false, input: [], quiet: o.quiet, trial: o.trial, ways: o.trial ? [{ head: '', tail: '', n: 0 }, { head: '', tail: '', n: 0 }] : undefined };
 
     if (!careful) {
       let child: ChildProcess;
       try {
-        const env = this.lay(run, commandEnv(this.browser()?.env), os.tmpdir());
-        child = spawn(sh.program, sh.args, { cwd: fs.realpathSync(w.path), env, shell: false, windowsHide: true, detached: !WIN, windowsVerbatimArguments: sh.verbatim === true, stdio: ['pipe', 'pipe', 'pipe'] });
+        const env = this.lay(run, commandEnv({ ...this.browser()?.env, ...run.trial?.env }), os.tmpdir());
+        child = spawn(sh.program, sh.args, { cwd: run.trial?.dir ?? fs.realpathSync(w.path), env, shell: false, windowsHide: true, detached: !WIN, windowsVerbatimArguments: sh.verbatim === true, stdio: ['pipe', 'pipe', 'pipe'] });
       } catch (e) { throw new TermError(500, `The command could not be started: ${(e as Error).message}`); }
       this.runs.set(run.id, run);
       this.attach(run, child, ms, 'The command could not be started');
@@ -475,8 +485,8 @@ export class Terminal extends EventEmitter {
       const ready = await this.careful!.prepare(w, () => { run.note = PREPARING_NOTE; this.emit('prepare', view(run)); }, () => { run.note = WAITING_NOTE; this.emit('prepare', view(run)); });
       if (run.state !== 'running') return;                     // stopped while the folder was made ready
       if (run.note === PREPARING_NOTE || run.note === WAITING_NOTE) { run.note = null; this.emit('prepare', view(run)); }
-      const cwd = ready.folder;
-      const c = confine({ program: sh.program, args: sh.args, cwd, env: this.lay(run, commandEnv(this.browser()?.env), this.careful!.ownScratch(w.id)), show: this.browser()?.dir, workspace: cwd, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), verbatim: sh.verbatim, launcher: ready.launcher, outside: this.apart(apartLifted) ? ready.outside : undefined, noNetwork }, run.how);
+      const cwd = run.trial?.dir ?? ready.folder;
+      const c = confine({ program: sh.program, args: sh.args, cwd, env: this.lay(run, commandEnv({ ...this.browser()?.env, ...run.trial?.env }), this.careful!.ownScratch(w.id)), show: this.browser()?.dir, workspace: ready.folder, lookOnly: !!run.trial, home: run.trial?.home, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), verbatim: sh.verbatim, launcher: ready.launcher, outside: this.apart(apartLifted) ? ready.outside : undefined, noNetwork }, run.how);
       child = spawn(c.program, c.args, { cwd, env: c.env, shell: false, windowsHide: true, detached: !WIN, stdio: ['pipe', 'pipe', 'pipe'] });
     } catch (e) {
       this.finish(run, null, `The command was not run, because Atlas could not set up reduced rights for it: ${(e as Error).message}`);
@@ -523,9 +533,11 @@ export class Terminal extends EventEmitter {
   private attach(run: Live, child: ChildProcess, ms: number, cannot: string) {
     run.child = child;
     run.timer = setTimeout(() => { run.timedOut = true; killTree(child, () => run.state === 'running'); }, ms);
-    for (const stream of [child.stdout!, child.stderr!]) { const dec = new StringDecoder('utf8'); stream.on('data', (b: Buffer) => { if (run.state === 'running') this.add(run, dec.write(b)); }); stream.on('error', () => { /* a closed pipe */ }); }
+    for (const [i, stream] of [child.stdout!, child.stderr!].entries()) { const dec = new StringDecoder('utf8'); stream.on('data', (b: Buffer) => { if (run.state !== 'running') return; const text = dec.write(b); this.add(run, text); if (run.ways) fits(run.ways[i], text); }); stream.on('error', () => { /* a closed pipe */ }); }
     child.stdin!.on('error', () => { /* the command stopped reading */ });
     for (const text of run.input.splice(0)) child.stdin!.write(text);   // sent while the folder was made ready
+    // Nobody sits at a trial: what is typed is all there is, and then the input ends.
+    if (run.trial) child.stdin!.end(run.trial.input ?? '');
     child.once('error', err => this.finish(run, null, `${cannot}: ${err.message}`));
     // 'close' comes when the last of the output has arrived. Something left running in the background can hold
     // the output open for ever, so after the shell itself has ended we wait only a moment for it.
@@ -568,6 +580,19 @@ export class Terminal extends EventEmitter {
   }
   /** The last part of what a command printed. */
   tail(id: string, chars: number): string { return this.get(id).buf.slice(-chars); }
+
+  /** What a trial printed so far, the ordinary output and the errors apart, and how long each was. */
+  printed(id: string): { out: string; err: string; outAll: number; errAll: number } { const w = this.get(id).ways; return w ? { out: wayText(w[0]), err: wayText(w[1]), outAll: w[0].n, errAll: w[1].n } : { out: '', err: '', outAll: 0, errAll: 0 }; }
+  private trials = new Set<string>();
+  /** A new folder for a copy of this workspace, where its commands may work. Whoever asked for it gives it back with trialOver. */
+  async trialFolder(workspaceId: string, rules: Rules): Promise<string> {
+    const w = this.need(workspaceId), r = this.rightsFor(w, true, rules); if (r.rights === 'refused') throw new TermError(403, r.why!);
+    if (!this.careful) throw new TermError(400, 'Careful commands are not possible here.');
+    await this.afterRelay(w.id);
+    const dir = await this.careful.trialFolder(w, r.rights === 'reduced'); this.trials.add(dir); return dir;
+  }
+  trialOver(dir: string) { this.trials.delete(dir); }
+  oldTrials(): string[] { return this.careful?.oldTrials().filter(d => !this.trials.has(d)) ?? []; }
 
   /** Sends text to a running command's input, exactly as given (end it with a new line to answer a question). */
   write(id: string, text: unknown) {

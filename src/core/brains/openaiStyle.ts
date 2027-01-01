@@ -17,6 +17,13 @@ export type Made = { thinking: Record<string, number>; plain: Record<string, num
 const MADE: [RegExp, Made][] = [
   [/qwen[-_ ]?4(?!b)/i, { thinking: { temperature: 1, top_p: 0.95, top_k: 20, min_p: 0 }, plain: { temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0 } }],
 ];
+/**
+ * How a small model picks its words when it writes code and asks for tools (strength.ts), instead of its makers' values, which are made for talk.
+ * temperature: lower, because one unlikely sign in a path, in a copied line or in JSON spoils the whole step; not 0, because then a small model that begins to repeat itself never gets out.
+ * top_k and min_p: unlikely signs are not taken at all. Strong compression makes just those a little more likely than they were.
+ * repeat_penalty 1 is none, and is said because some servers have one: code and JSON say the same words again and again, and with a penalty names and brackets go wrong.
+ */
+export const CAREFUL: Made = { thinking: { temperature: 0.6, top_p: 0.95, top_k: 20, min_p: 0.05, repeat_penalty: 1 }, plain: { temperature: 0.3, top_p: 0.9, top_k: 20, min_p: 0.05, repeat_penalty: 1 } };
 export const madeFor = (kind: string): Made | undefined => MADE.find(([re]) => re.test(kind))?.[1];
 
 export type OpenAiOpts = {
@@ -28,6 +35,7 @@ export type OpenAiOpts = {
   levels?: string[];               // the levels of thinking its own template knows (see effort.ts)
   canSkip?: boolean;               // its own template can leave the thinking out
   lora?: number;                   // how strongly the add-on of a built-in model counts, 1 = as it was made. Sent with every request: the engine's own option for it cannot take a Windows path
+  ownValues?: boolean;             // the owner gave the engine settings of their own: Atlas sends none
   made?: Made;                     // the settings its makers recommend, where Atlas knows them
 };
 
@@ -55,7 +63,7 @@ export async function openAiChat(o: OpenAiOpts, req: ChatRequest, ctx: RunCtx): 
     const least = req.think === false && !continuing && !o.canSkip && (o.levels?.length ?? 0) > 1 ? o.levels!.find(l => l === 'minimal' || l === 'low') : undefined;
     if (plain) body.chat_template_kwargs = { enable_thinking: false, ...(least ? { reasoning_effort: least } : {}) }; else if (level) body.chat_template_kwargs = { reasoning_effort: level };
     // Someone who asks for a temperature of their own gets that one, and the engine's other values with it.
-    if (o.made && req.temperature === undefined) Object.assign(body, plain ? o.made.plain : o.made.thinking);
+    const made = req.careful && !o.ownValues ? CAREFUL : o.made; if (made && req.temperature === undefined) Object.assign(body, plain ? made.plain : made.thinking);
   }
   const ask = () => fetch(o.baseUrl.replace(/\/$/, '') + '/chat/completions', { redirect: 'error',
     method: 'POST',

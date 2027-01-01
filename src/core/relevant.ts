@@ -52,7 +52,7 @@ export function relevant(m: CodeMap, root: string, request: string, o: { open?: 
   return [readmeFor(root, { near: fits ? (all.find(x => !isTest(x.f)) ?? all[0]).f : undefined, open: o.open, request, most: o.room }), fits ? codeFor(m, all, request, o.room) : ''].filter(Boolean).join('\n\n');
 }
 /** '' : the project is so small that there is nothing to pick. */
-function codeFor(m: CodeMap, all: Scored[], request: string, most: number): string {
+export function codeFor(m: CodeMap, all: Scored[], request: string, most: number): string {
   const files = Object.keys(m.files); if (files.length < 4 || most < 700) return '';
   const best = all.filter(x => x.score >= all[0].score * 0.3).slice(0, SHOWN), v = viewOf(m), q = wordsOf(request), out: string[] = []; let room = Math.min(7000, most) - 420;
   /** The places in a file that say most of the request's words, the smallest that do. */

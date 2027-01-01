@@ -64,6 +64,14 @@ test('the list: what Atlas tried, what only the model says, what is open and wha
   r = reportOf({ plan: [mine, bad], ran: [page({ state: 'failed', failed: 1, stale: true })] }, files('i.html'))!; assert.deepEqual([r.result, r.passed], ['open', []]);
 });
 
+test('the list of a program: tried and works, does not, said by the model, nobody; background counts for nothing', () => {
+  const check = { page: '', steps: [], expect: [], program: ['run x', 'says 5'] }, mine = { what: 'a', done: true, own: true as const, by: 'atlas' as const, seen: 'x', check }, page = (o = {}) => ran({ what: 'page', command: '', passed: 1, failed: 0, ...o }), skip = { what: 'I run a shop', done: false, own: true as const, skip: 'it asks for nothing' };
+  let r = reportOf({ plan: [mine, skip], ran: [page()] }, files('a.py'))!; assert.deepEqual([r.result, r.head], ['checked', 'Everything on the list works. Atlas tried it.']);
+  r = reportOf({ plan: [mine, skip, { what: 'b', done: true, seen: 'I ran it' }, { what: 'c', done: false, failed: 'it said 4' }, { what: 'd', done: false }], ran: [page({ failed: 1, state: 'failed' })] }, files('a.py'))!;
+  assert.deepEqual([texts(r.passed), texts(r.failed)], [['Atlas tried it and it works: 1 of 4 on the list.'], ['Does not work: 1 of 4 on the list.']]);
+  for (const t of ['Only the model says that it works: 1 of 4 on the list.', 'Not confirmed: 1 of 4 on the list.']) assert.ok(texts(r.unchecked).includes(t), t);
+});
+
 test('a repair without success: the test, how often, and what was changed for it; the step of a flow says the same', () => {
   const look = { names: (d: string) => (d ? [] : [{ name: 'a.test.js', dir: false }]), text: () => 'test("adds", () => {});' }, t = new Trail(), bad = { failures: [{ name: 'adds', message: 'no' }], out: '', all: true };
   t.ran(bad, look); assert.equal(t.worst(), null, 'once is not a repair');

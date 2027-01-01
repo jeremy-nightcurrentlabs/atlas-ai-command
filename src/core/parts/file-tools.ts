@@ -8,12 +8,13 @@ import path from 'node:path';
 import type { Core } from '../core.ts';
 import type { Part } from '../parts.ts';
 import type { ToolCtx, ToolDef } from '../tools/types.ts';
-import { MOST_STEPS, of, parseSteps, report, roomCommand, tryPage, type Step, type Trial } from '../try-page.ts';
+import { MOST_STEPS, of, parseSteps, report, roomCommand, tryPage, type Site, type Step, type Trial } from '../try-page.ts';
 import { CHECKED_AGAIN, scratch } from './plan.ts';
 import { aiLog } from '../log.ts';
 import { locate, named, placeholder, unnumbered } from '../patch.ts';
 import { faultIn } from '../codecheck.ts';
 import { LEFT } from '../toolbox.ts';
+import { lost, WHOLE_LETTERS, WHOLE_LINES } from '../small.ts';
 import { Workspaces, type Hit } from '../workspace.ts';
 import { isTest } from '../codemap.ts';
 import { mereTry } from '../test-trail.ts';
@@ -97,6 +98,7 @@ function tools(core: Core): ToolDef[] {
   const room = roomCommand(); let trying: Promise<unknown> = Promise.resolve();
   // The checks of a list are many and short: some of them run side by side.
   const SIDE = 3; let beside = 0; const waiting: (() => void)[] = [];
+  const aside = async <T>(go: () => Promise<T>): Promise<T> => { while (beside >= SIDE) await new Promise<void>(r => waiting.push(r)); beside++; try { return await go(); } finally { beside--; waiting.shift()?.(); } };
   /** One trial of a page of a workspace, under the rules of the file tools. Also used by the checks of the list (parts/plan.ts). */
   const pages = core.parts.pages = { room, find, async trial(w: { id: string; path: string }, p: string, steps: Step[], ctx: ToolCtx, pictures = false, longest?: number, /** a check of Atlas itself: beside others, and ended when the page breaks while it opens. 'whole': not ended. 'glance': without comparing pictures */ side: boolean | 'whole' | 'glance' = false, looks?: boolean): Promise<{ start: string; trial: Trial }> {
     const read = (f: string) => {
@@ -109,14 +111,13 @@ function tools(core: Core): ToolDef[] {
     const start = path.relative(w.path, ws.resolve(ws.get(w.id), meant(ws.get(w.id), p, true))).replace(/\\/g, '/');
     read(start);
     const go = () => tryPage({ start, steps, read, signal: ctx.signal, command: pages.room, pictures, longest, halt: side === true || side === 'glance', glance: side === 'glance', ...(looks === undefined ? {} : { looks }) });
-    if (side) {
-      while (beside >= SIDE) await new Promise<void>(r => waiting.push(r));
-      beside++; try { return { start, trial: await go() }; } finally { beside--; waiting.shift()?.(); }
-    }
+    if (side) return { start, trial: await aside(go) };
     const turn = trying.then(go);
     trying = turn.catch(() => {});
     return { start, trial: await turn };
   },
+  /** The same browser for a page of a server that parts/trials.ts has just started. It reaches the ports of that server and nothing else. */
+  site: (site: Site, steps: Step[], signal: AbortSignal, o: { longest?: number; halt?: boolean; glance?: boolean; looks?: boolean } = {}): Promise<Trial> => aside(() => tryPage({ start: '', site, steps, signal, command: pages.room, ...o })),
   /** Said before a round in which a file that is there would not fit into the answer: a model wrote one anew for two minutes, ran out of room, and nothing was kept. */
   long(job: { workspaceId?: string; touchedAny?: string[] }, room: number): string {
     let most = 0, name = '';
@@ -138,8 +139,18 @@ function tools(core: Core): ToolDef[] {
     (m.kept ??= new Set()).add(full);
     throw new Error(`${shown(p)} was not changed, because this takes out or alters what its tests expect: ${gone.slice(0, 3).map(l => `"${l.slice(0, 140)}"`).join(', ')}${gone.length > 3 ? ` and ${gone.length - 3} more lines` : ''}. These tests were there before you: they say how the program must keep working for those who use it, also what it answers. Leave them as they are, add new ones beside them, and repair the code until all pass. Only if the request itself asks for the different behavior, send this once more.`);
   };
+  /** A small model that writes a file anew forgets parts of it. Much is gone: nothing is written, once for each file, because the person may really want it gone. A little: it is written, and said. */
+  const shrinks = (w: { id: string }, p: string, was: string, now: string, ctx: ToolCtx): string => {
+    const l = ctx.small && !ctx.remote ? lost(was, now, p) : null; if (!l) return '';
+    const m = about(ctx), full = nameOf(w.id, p), names = `${l.gone.slice(0, 12).join(', ')}${l.gone.length > 12 ? ` and ${l.gone.length - 12} more` : ''}`;
+    if (l.much && ctx.jobId && !m.shrunk?.has(full)) {
+      (m.shrunk ??= new Set()).add(full); aiLog(ctx.jobId, 'a file written anew had lost much of the old one', { gone: l.gone.length, before: lines(was), after: lines(now) });
+      throw Object.assign(new Error(`Nothing was written, because the new text of ${shown(p)} has lost much of what is in the file: ${lines(was)} lines before, ${lines(now)} now. Send the whole file once more, with everything that must stay. Only if all of that should go, send the same again.`), names ? { forModel: `Missing in the new text: ${names}.` } : {});
+    }
+    return names ? `\n\n[Atlas] These were in the file before and are gone now: ${names}. If you did not mean that, put them back.` : '';
+  };
   // For each answer still going on: the files it made itself, and how often it tried its pages.
-  const mine = new Map<string, { made: Set<string>; trials: number; same: number; /** test files as they were before it changed them */ given: Map<string, string>; /** tests it wanted to change or delete, and was told to keep */ kept?: Set<string>; /** lines of a file it was shown with their numbers */ shown?: Map<string, { text: string; spans: [number, number][] }>; /** changes to a file that did not work, in a row */ missed?: Map<string, number> }>();
+  const mine = new Map<string, { made: Set<string>; trials: number; same: number; /** test files as they were before it changed them */ given: Map<string, string>; /** tests it wanted to change or delete, and was told to keep */ kept?: Set<string>; /** lines of a file it was shown with their numbers */ shown?: Map<string, { text: string; spans: [number, number][] }>; /** changes to a file that did not work, in a row */ missed?: Map<string, number>; /** files whose new text had lost much of the old one, and that was said */ shrunk?: Set<string> }>();
   const about = (ctx: ToolCtx) => { const id = ctx.jobId ?? ''; let m = mine.get(id); if (!m) { m = { made: new Set(), given: new Map(), trials: 0, same: 0 }; if (id) mine.set(id, m); } return m; };
   core.tools.on('job ended', (id: string) => { mine.delete(id); readBy.delete(id); });
   /** Which lines of which file an answer has read. A model read the same eight lines eleven times and changed nothing. The text is given all the same, because it may have been shortened in its memory. */
@@ -171,6 +182,9 @@ function tools(core: Core): ToolDef[] {
     // More than one place: they are named, so that the next try can say which.
     const at: number[] = []; if (same) for (let i = text.indexOf(same); i >= 0 && at.length < 8; i = text.indexOf(same, i + same.length)) at.push(text.slice(0, i).split('\n').length);
     const done = at.length ? `It begins at these lines: ${at.join(', ')}.\n` : there < 0 ? '' : `The new text is in the file already, at line ${text.slice(0, there).split('\n').length}. This change may be done: then go on with the next thing.\n`;
+    const small = !!ctx.small && rows <= WHOLE_LINES && text.length <= WHOLE_LETTERS;
+    // Copying is what a small model cannot do, and writing is what it can. So a short file is sent whole from the second time on.
+    if (small && n >= 2) return Object.assign(new Error(why), { forModel: `${done}That was change ${n} in a row that did not work on ${name}. Do not use edit_file for this file again. Send the whole file with write_file: all of it as it is here, with your change in it.${n >= 6 ? ' If the program works without this change, leave it out, finish, and say in your answer what you could not change.' : ''}\n${text.length <= 6000 ? `The file as it is now:\n${text}` : 'Read it once with read_file first, without its line numbers in what you send.'}` });
     if (n < 2) return Object.assign(new Error(why), near || done ? { forModel: `${done}${near ? `The lines that come closest, as they are in the file now:\n${near.text}` : ''}`.trim() } : {});
     const lines = near ? piece(ctx, full, raw, near.line, near.line + near.text.split('\n').length - 1) : text.length <= 4000 ? piece(ctx, full, raw, 1, rows) : '';
     const how = `That was change ${n} in a row that did not work on ${name}. Do not copy the old text again. Name the lines by their number instead: call edit_file with "find" set to "lines 12-18" (with the right numbers) and "replace" set to the new text for exactly those lines.`;
@@ -202,9 +216,6 @@ function tools(core: Core): ToolDef[] {
     const pages = (dir: string) => { try { return fs.readdirSync(ws.resolve(ws.get(w.id), dir)).some(f => /\.html?$/i.test(f)); } catch { return false; } };
     if (!/\.html?$/i.test(p) && !pages(path.posix.dirname(p)) && !pages('.')) return '';
     if (!ctx.root && !scratch(p, core.jobs.live.get(ctx.jobId ?? '')) && core.jobs.live.get(ctx.jobId ?? '')?.plan?.length) return ' This has not been tried yet. Send the lines this is about with keep_plan now, each with its check: Atlas tries them all at once and tells you what does not work.';
-    const job = ctx.root ? undefined : core.jobs.live.get(ctx.jobId ?? ''), asked = job?.messages?.findLast(m => m.role === 'user' && !m.own)?.content ?? '';
-    // Asked for many things, a model that made no list worked 37 rounds without one check.
-    if (job && !job.plan && !scratch(p, job) && asked.length >= 250 && !/\n```/.test(asked) && core.tools.offer(ctx, ['keep_plan']).length) return ' This has not been tried yet. Make your list with keep_plan now: one line for each single thing that was asked for, each with "page", "steps" and "expect". Atlas tries them all at once and tells you what does not work, now and after each later change.';
     return ` This has not been tried yet. ${/\.html?$/i.test(p) ? 'Open it with try_page now' : 'Open the page that uses it with try_page now'}, use it the way a person would, and repair what is wrong before you say it is finished.`;
   };
   /** What changed belongs to the answer the person sees, also when a helper did it. */
@@ -224,9 +235,11 @@ function tools(core: Core): ToolDef[] {
   /** After a change: code that cannot even be read is said at once. Otherwise the model is told to try its page. */
   const after = async (w: { id: string }, p: string, now: string, ctx: ToolCtx, whole = false) => {
     const fault = await faultIn(p, now);
-    if (!fault) { const seen = await core.parts.firstLook?.after(ctx, p, whole); return (seen?.includes(CHECKED_AGAIN) ? '' : nowTry(w, p, ctx)) + (seen ? `\n\n${seen}` : ''); }
+    if (!fault) { const list = await core.parts.plan?.written?.(ctx, p) ?? '', seen = [await core.parts.firstLook?.after(ctx, p, whole) ?? '', list].filter(Boolean).join('\n\n'); return (seen?.includes(CHECKED_AGAIN) ? '' : nowTry(w, p, ctx)) + (seen ? `\n\n${seen}` : ''); }
     aiLog(ctx.jobId ?? '--------', 'wrote code that cannot be read', { kind: path.extname(p).slice(0, 8) });
     // The reason can name something in the file. A model on another PC may not have been allowed to read it.
+    const at = ctx.small && !ctx.remote ? Number(/^line (\d+)/.exec(fault)?.[1] ?? 0) : 0;      // a small model gets the lines at once, instead of a step to read them
+    if (at) return ` BUT the file is broken as it is now, at ${fault}. Repair that first. The lines there:\n${piece(ctx, nameOf(w.id, p), now, at - 6, at + 4)}`;
     return ` BUT the file is broken as it is now, at ${ctx.remote ? /^line \d+/.exec(fault)?.[0] ?? 'a place that was not found' : fault}. Repair that first: read the lines around it, then use edit_file.`;
   };
   /** Who else uses what is declared differently now. It names other files, so a model on another PC is not told. */
@@ -414,8 +427,9 @@ function tools(core: Core): ToolDef[] {
         if (gap) throw Object.assign(new Error(`Nothing was written, because the text has a line that stands for code you left out, and the file would have lost that code. Use edit_file to change only a part, or write the whole file.`), { forModel: `The line: ${gap}` });
         if (had?.kind === 'text' && args.content.replace(/\r\n/g, '\n') === had.text.replace(/\r\n/g, '\n')) throw new Error('That is word for word what is in this file already, so nothing was written and nothing is different now. If something does not work, the reason is still there: change something, or look somewhere else.');
         if (had?.kind === 'text') keepsTests(w, p, had.text, args.content, ctx);
+        const less = had?.kind === 'text' ? shrinks(w, p, had.text, args.content, ctx) : '';
         const r = ws.write(w.id, p, args.content); about(ctx).missed?.delete(nameOf(w.id, p)); wrote(w, r.path, ctx, r.created); core.answers.wrote(answerOf(ctx), w.id, r); old(w, ctx, r.path);
-        return `${r.created ? 'Created' : 'Replaced'} the file ${r.path} in "${w.name}" (${count(lines(args.content), 'line')}).${r.kept ? ' A copy of the earlier version is kept.' : ''}${await after(w, r.path, args.content, ctx, true)}${had?.kind === 'text' ? others(w, r.path, had.text, args.content, ctx) : ''}${took(w, ctx)}`;
+        return `${r.created ? 'Created' : 'Replaced'} the file ${r.path} in "${w.name}" (${count(lines(args.content), 'line')}).${r.kept ? ' A copy of the earlier version is kept.' : ''}${await after(w, r.path, args.content, ctx, true)}${had?.kind === 'text' ? others(w, r.path, had.text, args.content, ctx) : ''}${less}${took(w, ctx)}`;
       },
     }),
 
@@ -442,7 +456,7 @@ function tools(core: Core): ToolDef[] {
         if (f.sensitive && !core.guards.lifted('private', ctx)) throw new Error(PRIVATE);
         if (f.kind !== 'text') throw new Error(f.message ?? 'That is not a text file, so it cannot be changed this way.');
         const full = nameOf(w.id, p), miss = (why: string, near?: { line: number; text: string }, put = '', same = '') => missed(ctx, full, f.path, f.text, why, near, put, same);
-        if (args.find === args.replace) throw miss('"find" and "replace" are the same, so nothing would change.');
+        if (args.find === args.replace) throw miss('"find" and "replace" are the same, so nothing would change.', undefined, ctx.small ? args.replace : '');
         // The brain is shown and writes plain line ends. Only the piece it changes is touched: its lines get the ends the file mostly has.
         const raw: string = f.text, before = raw.replace(/\r\n/g, '\n'), eol = (t: string) => (f.lineEnding === 'crlf' ? t.replace(/\r?\n/g, '\r\n') : t);
         const find1 = args.find.replace(/\r\n/g, '\n'), put1 = args.replace.replace(/\r\n/g, '\n');

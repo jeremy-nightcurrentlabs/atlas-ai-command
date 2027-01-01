@@ -9,6 +9,11 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Every wish is on the list:** Atlas itself cuts a coding request into its single wishes, so that none is forgotten, and says at the end which it tried and found working, which do not work, and which nobody tried.
+- **Atlas tries programs and servers itself:** it runs them in a copy of your project, with made-up data, and compares what comes out with your words. Web pages that come from a project's own server are opened and used too.
+- **Large coding requests are built in parts:** each part is done with a fresh memory, tried by Atlas and repaired before the next one begins. A repair that breaks something else is taken back. You see which part is at work.
+- **Coding with small models:** models of up to about 12 billion parameters get fewer tools, the files of your request at once, shorter instructions and an easier way to change files. They begin with about a fifth of what they had to read before.
+
 ## 0.1.0-beta.11 (2027-01-01)
 
 - **Bug fix, models that were all "too big":** while another program held the graphics card, the Models page called nearly every model too big and switched its download off. What suits your PC now goes by its graphics card at idle, with nothing loaded, and the page says separately when the card is busy right now. The same holds for the welcome setup and for several PCs together. A model that you download meanwhile is no longer set up to run slowly for good.
