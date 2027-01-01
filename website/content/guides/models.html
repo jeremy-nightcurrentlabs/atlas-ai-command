@@ -16,7 +16,8 @@
 <p>Models come from Hugging Face, a public website for AI models. Each has a license of its own, and some do not allow use for business. The card says so where Atlas knows it. The <b class="ui">Detailed</b> view, which you choose under <b class="ui">Display</b> in the menu, shows the license and a link to the model's page.</p>
 
 <h2 id="fit">What the fit notes mean</h2>
-<p>The note says whether the model fits in the memory of your graphics card, because that decides most of the speed. Each model has one of these:</p>
+<p>The note says whether the model fits in the memory of your graphics card, because that decides most of the speed. It goes by the card when nothing else uses it, and the page says so when the card is busy right now. {{since:0.1.0-beta.11}}</p>
+<p> Each model has one of these:</p>
 <div class="table"><table class="stack"><thead><tr><th scope="col">Note</th><th scope="col">What to expect</th></tr></thead><tbody>
 <tr><th scope="row">Runs well</th><td>All of it fits on the graphics card, with room to spare.</td></tr>
 <tr><th scope="row">Fits, only just</th><td>It fits, but there is little room left. Close games and other programs that use the card first.</td></tr>
