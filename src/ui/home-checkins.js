@@ -61,7 +61,7 @@ function drawEye() {
     h('p', { class: 'home-p', text: 'Write what you want to hear about. Now and then a model compares your list with the weather, your calendar, reminders, parcels, your searches, and the senders and subjects of unread email. It speaks up only when something fits. It cannot do anything else.' }),
     tick('ck-eye-on', e.on, 'Look by itself', on => save('/eye', { on })),
     e.list.length ? h('ul', { class: 'home-list ck-list' }, e.list.map(i => h('li', {}, h('span', { translate: 'no', text: i.text }),
-      h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'ck-del-' + i.id, title: 'Take it off the list', onclick: ev => act(ev.currentTarget, () => save('/list/' + i.id, undefined, 'DELETE')) }, icon('remove', 16), h('span', { class: 'sr-only', text: `Take "${i.text}" off the list` })))))
+      h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'ck-del-' + i.id, title: 'Take it off the list', onclick: ev => act(ev.currentTarget, async () => { if (await save('/list/' + i.id, undefined, 'DELETE')) toast('Taken off the list.', { undo: () => save('/list', { text: i.text }) }); }) }, icon('remove', 16), h('span', { class: 'sr-only', text: `Take "${i.text}" off the list` })))))
       : h('p', { class: 'empty', text: 'Nothing is on the list yet.' }));
   el.add.hidden = e.list.length >= e.most;
   const last = e.last ? `Looked ${when(e.last)}, ${e.came.replace(/\.$/, '')}.` : e.on ? 'It has not looked yet.' : '';

@@ -1704,7 +1704,9 @@ function renderAskHead() {
 function startAgain() {
   for (const t of st.ask.turns) if (t.flow?.state === 'waiting') flows.stop(t);
   window.atlasKeep.set(FRESH, JSON.stringify(Object.fromEntries([...Object.entries(freshAt()).filter(([id]) => id !== st.id).slice(-30), [st.id, Date.now()]])));
-  st.ask.turns = [];
+  const talk = st.ask, gone = talk.turns, from = st.id; talk.turns = [];
+  // Held here only, and only as long as the message with Undo stands there.
+  if (gone.length) toast('A new conversation.', { undo: () => { const t = from === st.id ? st.ask : talks.get(from); if (!t) return; t.turns = [...gone, ...t.turns]; if (t === st.ask) { renderAskHead(); renderAskLog(); renderAskForm(); } } });
   renderAskForm();
 }
 

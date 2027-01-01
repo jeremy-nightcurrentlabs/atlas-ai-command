@@ -36,6 +36,10 @@ button.pick-pill:hover { background: var(--surface-3); }
 .home-chips .btn { white-space: normal; text-align: start; }
 .home-chips[hidden] { display: none; }
 .home-at { margin-inline-start: 8px; font-weight: 400; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.home-soon-go { display: grid; gap: 2px; width: calc(100% + 16px); margin: -4px -8px; padding: 4px 8px; border: 0; border-radius: var(--r-ctl); background: none; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.home-soon-go:hover { background: var(--surface-3); }
+.home-log .text.rich :is(p, li) { white-space: pre-line; }
+.home-log .pic-keep { margin-bottom: 8px; }
 .home-pic { display: block; max-width: min(100%, 420px); height: auto; margin: 6px 0; border-radius: var(--r-ctl); }
 
 .home-side { min-width: 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: 4px 0 12px; }

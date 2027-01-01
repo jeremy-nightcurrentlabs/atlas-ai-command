@@ -178,6 +178,7 @@ export class Reminders {
     return this.get(id)!;
   }
   update(id: string, b: any): Reminder {
+    this.before.delete(id);          // changed by hand since: there is nothing to go back to
     const old = this.get(id); if (!old) throw new ReminderError(404, 'That reminder does not exist.');
     const text = b?.text === undefined ? old.text : this.text(b.text);
     let repeat = b?.repeat === undefined ? old.repeat : this.repeat(b.repeat);
@@ -204,6 +205,28 @@ export class Reminders {
     if (b?.ahead && !this.aheadAt(dueAt, ahead, zone)) throw new ReminderError(400, `${sayAhead(b.ahead)} before that has already passed.`);
     this.s.run('UPDATE reminders SET text = ?, repeat = ?, kind = ?, brain_id = ?, due_at = ?, done = ?, month_day = CASE WHEN ? THEN ? ELSE month_day END, day_minute = CASE WHEN ? THEN ? ELSE day_minute END, paused = ?, until_at = ?, times_left = ?, ahead = ?, ahead_at = CASE WHEN ? THEN ? ELSE ahead_at END, zone = ? WHERE id = ?',
       text, repeat, kind, brainId, dueAt, done ? 1 : 0, moved ? 1 : 0, w.d, moved ? 1 : 0, w.h * 60 + w.mi, paused ? 1 : 0, end.until, end.times, ahead, anew ? 1 : 0, this.aheadAt(dueAt, ahead, zone), zone, id);
+    return this.get(id)!;
+  }
+  // What stood in a row before "Done" was pressed: numbers only, in memory only, for a short while.
+  private before = new Map<string, { at: number; row: any }>();
+  /** "Done": a reminder that repeats goes on to its next time, unless `all` ends it. Anything else is finished. It can be taken back for ten minutes. */
+  finish(id: string, all = false): Reminder {
+    const old = this.get(id); if (!old) throw new ReminderError(404, 'That reminder does not exist.');
+    if (old.done) return old;
+    const now = this.now(), row = this.s.get<any>('SELECT due_at, done, times_left, ahead_at, last_fired_at, paused FROM reminders WHERE id = ?', id);
+    this.before.delete(id); this.before.set(id, { at: now, row }); while (this.before.size > 50) this.before.delete(this.before.keys().next().value!);
+    const next = all || old.repeat === 'none' || old.times === 1 ? null : this.next(old);
+    if (next === null || (old.until !== null && next > old.until)) this.s.run('UPDATE reminders SET done = 1, last_fired_at = ? WHERE id = ?', now, id);
+    else this.s.run('UPDATE reminders SET due_at = ?, ahead_at = ?, times_left = times_left - 1 WHERE id = ?', next, this.aheadAt(next, old.ahead, old.zone), id);
+    return this.get(id)!;
+  }
+  /** Takes the last "Done" of this reminder back, exactly as it was. */
+  unfinish(id: string): Reminder {
+    const old = this.get(id), was = this.before.get(id); if (!old) throw new ReminderError(404, 'That reminder does not exist.');
+    if (!was || this.now() - was.at > 600_000) throw new ReminderError(409, 'That cannot be undone any more.');
+    if (old.done && this.open(old.userId).length >= MAX_OPEN) throw new ReminderError(409, `There are already ${MAX_OPEN} reminders waiting. Cancel some first.`);
+    this.before.delete(id); const w = was.row;
+    this.s.run('UPDATE reminders SET due_at = ?, done = ?, times_left = ?, ahead_at = ?, last_fired_at = ?, paused = ? WHERE id = ?', w.due_at, w.done, w.times_left, w.ahead_at, w.last_fired_at, w.paused, id);
     return this.get(id)!;
   }
   remove(id: string): boolean {

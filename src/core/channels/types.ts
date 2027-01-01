@@ -29,7 +29,7 @@ export type Reply = {
   /** Replaces the last thing said (for a "working on it" line that becomes the answer). Channels that cannot edit send a new message. */
   update?(text: string): Promise<void>;
   typing?(on: boolean): Promise<void>;
-  picture?(png: Buffer, caption: string): Promise<void>;
+  picture?(png: Buffer, caption: string, id?: string): Promise<void>;
   /** Sends a file. A channel that cannot do that leaves this out, and the person is told. */
   file?(f: { name: string; type: string; data: Buffer }): Promise<void>;
 };

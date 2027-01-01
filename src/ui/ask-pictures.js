@@ -55,6 +55,7 @@ export function askPictures(redraw) {
   };
   const pictureFiles = files => [...(files || [])].filter(f => f.kind !== 'string').map(f => (f.getAsFile ? f.getAsFile() : f)).filter(f => f && /^image\//.test(f.type));
   const me = {
+    add,
     get count() { return list.length; },
     /** The pictures, taken off the box: they go with the request now. */
     take() { const out = list.map(p => p.url); list = []; return out; },
