@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeRig, finished, textCfg, tmpDir } from './helpers.ts';
+import { faultsOf } from '../src/core/parts/helpers.ts';
 import { counts, reportOf, type ReportLine } from '../src/core/report.ts';
 import { checkAtEnd } from '../src/core/flows.ts';
 import { Trail } from '../src/core/test-trail.ts';
@@ -70,6 +71,20 @@ test('the list of a program: tried and works, does not, said by the model, nobod
   r = reportOf({ plan: [mine, skip, { what: 'b', done: true, seen: 'I ran it' }, { what: 'c', done: false, failed: 'it said 4' }, { what: 'd', done: false }], ran: [page({ failed: 1, state: 'failed' })] }, files('a.py'))!;
   assert.deepEqual([texts(r.passed), texts(r.failed)], [['Atlas tried it and it works: 1 of 4 on the list.'], ['Does not work: 1 of 4 on the list.']]);
   for (const t of ['Only the model says that it works: 1 of 4 on the list.', 'Not confirmed: 1 of 4 on the list.']) assert.ok(texts(r.unchecked).includes(t), t);
+});
+
+test('what a helper found is named, and a page that was opened is not called untried', () => {
+  const said = '1. Opened index.html: works.\n- **FAULT:** The menu stays open after a click.\nFAULT: "Send" does nothing.\nFAULT: none\nRESULT: PROBLEMS', faults = faultsOf(said);
+  assert.deepEqual(faults, ['The menu stays open after a click.', '"Send" does nothing.']); assert.deepEqual(faultsOf('Everything works. No fault: fine.\nRESULT: GOOD'), []);
+  let r = reportOf({ verdict: 'problems', faults }, files('index.html'))!;
+  assert.deepEqual([r.result, r.failed[0].names, r.blocker], ['failed', faults, 'The helper said: "The menu stays open after a click."']);
+  r = reportOf({ verdict: 'problems', faults, changed: ['index.html'] }, files('index.html'))!; assert.match(r.head, /Files were changed after it/);
+  r = reportOf({ verdict: 'problems' }, files('index.html'))!; assert.match(r.head, /did not say clearly which/); assert.equal(r.blocker, undefined);
+  const seen = (o = {}) => [{ page: 'index.html', at: 1, errors: 0, ...o }], last = (pagesSeen: any) => reportOf({ pagesSeen }, files('index.html'))!;
+  r = last(seen()); assert.deepEqual([r.result, r.head], ['unchecked', 'The page opens without errors. Nobody compared it with everything you asked for.']); assert.match(r.unchecked.at(-1)!.text, /^Opened without errors/);
+  r = last(seen({ stale: true })); assert.equal(r.head, 'Files changed after the last check.'); assert.match(r.unchecked.at(-1)!.text, /^Opened before the last change/);
+  r = last(seen({ errors: 2 })); assert.match(r.unchecked.at(-1)!.text, /reported errors/); r = last([]); assert.match(r.unchecked.at(-1)!.text, /^Nobody opened this page/);
+  r = reportOf({ unmade: { files: ['a.png'], added: 0 } }, files('index.html'))!; assert.deepEqual(r.missing!.names, ['a.png']);
 });
 
 test('a repair without success: the test, how often, and what was changed for it; the step of a flow says the same', () => {

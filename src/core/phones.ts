@@ -18,7 +18,7 @@
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { Core } from './core.ts';
-import { GAME_SPACE, type Job } from './jobs.ts';
+import { GAME_SPACE, UNDO_LATER, type Job } from './jobs.ts';
 import { APP_VERSION } from './app.ts';
 import { aiLog, log } from './log.ts';
 import { sealOf, tidyCode } from './sealed.ts';
@@ -237,6 +237,7 @@ export class Phones extends EventEmitter {
       await body();
       const a = this.work(answer[1]);
       if (a.live) throw new PhoneError(409, 'This answer is still being worked on. Stop it first, or wait until it has ended.');
+      if (core.jobs.worksIn(a.ws)) throw new PhoneError(409, UNDO_LATER);
       const { left } = core.answers.undo(a.id, a.ws); core.parts.solutions?.forget(a.id);
       aiLog(a.id, 'undone from the owner\'s phone', { phone: phone.id, left: left.length });
       return { ...this.changes(a), left };

@@ -48,6 +48,7 @@ import { Asks, type AskTiming } from './asks.ts';
 import type { Part } from './parts.ts';
 import type { UpdatesOpts } from './updates.ts';
 import { inServiceMode, shareWithOwners } from './startup.ts';
+import { haltWords } from './project-pictures.ts';
 
 export { APP_NAME, APP_VERSION } from './app.ts';
 import { APP_NAME, APP_VERSION, buildId } from './app.ts';
@@ -102,6 +103,8 @@ function lockDownFolder(dir: string) {
 function ownerOnly(dir: string) { if (process.platform !== 'win32') { try { fs.chmodSync(dir, inServiceMode() && process.env.ATLAS_OWNER_GROUP ? 0o710 : 0o700); } catch { /* not ours to change */ } } }
 
 const PROGRAM_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+/** Whoever is sent back to finish something hears again that pictures the person stopped are missing on purpose. */
+const stoppedToo = (job: { unmade?: { files: string[] } }, say: string | null): string | null => (say && job.unmade ? `${say}\n\n${haltWords(job.unmade.files)}` : say);
 const inUse = new Set<string>();   // data folders in use by a core in this same process
 
 function pidAlive(pid: number): boolean { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; } }
@@ -226,7 +229,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   safety.onPin = () => tools.endSession(() => true, 'the PIN was set');
   let mesh: Mesh | null = null;
   const jobs = new Jobs({ late: (job, ctx) => core.parts.plan?.late(job, ctx) ?? '', stale: job => core.parts.plan?.stale(job) ?? false, conduct: async (job, ctx, brain, hear) => await core.parts.conduct?.run(job, ctx, brain, hear) ?? null,
-    nudge: async (job, ctx) => core.parts.conduct?.settled(job) ? null : core.parts.emailWords?.nudge(job, ctx) ?? core.parts.helpers?.nudge(job, ctx) ?? await core.parts.checks?.retest(job, ctx) ?? await core.parts.plan?.nudge(job, ctx) ?? await core.parts.blind?.nudge(job, ctx) ?? null, stand: job => { core.parts.solutions?.ends(job, core.parts.checks?.proof(job) ?? null); return [core.parts.checks?.stand(job), core.parts.blind?.stand(job)].filter(Boolean) as string[]; },
+    nudge: async (job, ctx) => stoppedToo(job, core.parts.conduct?.settled(job) ? null : core.parts.emailWords?.nudge(job, ctx) ?? core.parts.helpers?.nudge(job, ctx) ?? await core.parts.checks?.retest(job, ctx) ?? await core.parts.plan?.nudge(job, ctx) ?? await core.parts.blind?.nudge(job, ctx) ?? null), stand: job => { core.parts.solutions?.ends(job, core.parts.checks?.proof(job) ?? null); return [core.parts.checks?.stand(job), core.parts.blind?.stand(job)].filter(Boolean) as string[]; },
     effort: job => ({ words: asked((job.messages ?? []).findLast(m => m.role === 'user' && !m.own)?.content ?? '').words, files: core.parts.codeMap?.size(job.workspaceId!) ?? 0, trouble: core.parts.checks?.trouble(job.helperOf ?? job.id) === true || (job.verdict === 'problems' && (job.checks ?? 0) > 1) }),
     pick: (job, ctx, all, memory, about) => core.parts.small.pick(job, all, memory, about),
     long: (job, room) => core.parts.pages?.long?.(job, room) ?? '',

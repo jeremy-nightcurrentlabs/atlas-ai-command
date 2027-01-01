@@ -3,7 +3,7 @@ import { BusyMeter } from './busy.ts';
 import { aboutAtlas, steps } from './home/about.ts';
 import { LOAN } from './split.ts';
 import { keptScript } from './parts/screens.ts';
-import type { Job } from './jobs.ts';
+import { UNDO_LATER, type Job } from './jobs.ts';
 import { reportOf } from './report.ts';
 // The local web address the window and the browser talk to. This machine only (127.0.0.1),
 // and every request needs the sign-in token.
@@ -428,7 +428,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     [`POST ${W}/draft/drop`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => workspaces.dropDraft(m[1], (await readJson(req)).path),
     [`POST ${W}/rename`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req); return workspaces.rename(m[1], b.from, b.to); },
     [`POST ${W}/delete`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return workspaces.delete(m[1], (await readJson(req)).path); },
-    [`POST ${W}/undo-answer`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const id = String((await readJson(req)).answer), r = core.answers.undo(id, m[1]); core.parts.solutions?.forget(id); return r; },
+    [`POST ${W}/undo-answer`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const id = String((await readJson(req)).answer); if (jobs.worksIn(m[1])) throw new HttpError(409, UNDO_LATER); const r = core.answers.undo(id, m[1]); core.parts.solutions?.forget(id); return r; },
     [`POST ${W}/restore`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return workspaces.restore(m[1], (await readJson(req)).kept); },
     // The computer's own windows: the file manager at a file or at the workspace folder itself, and the browser for a web page. opened: false when none could be opened.
     [`POST ${W}/show`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const t = workspaces.toShow(m[1], (await readJson(req)).path); return { path: t.path, opened: await startOutside(showCommand(t.path, t.folder)) }; },

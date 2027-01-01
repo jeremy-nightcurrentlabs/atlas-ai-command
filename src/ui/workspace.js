@@ -2524,7 +2524,7 @@ function renderAskLog() {
     }
     // what stands under the words
     const prop = proposalOf(t), open = t.done && !t.undone && !st.ask.jobId && canWrite() ? openOf(st.ask.turns, t) : [];
-    const extraKey = JSON.stringify([pictures.covers(t), t.done, t.jobId, t.toolKey || '', (t.used || []).length, t.files || [], t.note || '', prop !== null, canWrite(), t.notes || [], (t.pics || []).length, t.route?.why || '', t.teamKey || '', t.done || t.partsKey || '', t.plan || [], t.undoneKey || '', open, t.report || null]);
+    const extraKey = JSON.stringify([pictures.covers(t), t.done, t.jobId, t.toolKey || '', (t.used || []).length, t.files || [], t.note || '', prop !== null, canWrite(), t.notes || [], (t.pics || []).length, t.route?.why || '', t.teamKey || '', t.done || t.partsKey || '', t.plan || [], t.undoneKey || '', open, t.report || null, !!st.ask.jobId]);
     if (t.extraKey !== extraKey) {
       t.extraKey = extraKey;
       const rep = t.done ? t.report : null, pageOf = rep && !t.undone ? rep.changed.find(f => f.change !== 'deleted' && isPage(f.path))?.path : '';
@@ -2537,7 +2537,7 @@ function renderAskLog() {
           h('span', {}, f.change === 'made' ? 'Made ' : f.change === 'deleted' ? 'Deleted ' : 'Changed ', h('strong', { text: f.path })),
           f.change === 'deleted' || t.undone || f.path.endsWith('/') ? null : h('button', { type: 'button', class: 'linkish', 'data-key': 'made-open', onclick: () => openFile(f.path) }, 'Open'),
           isPage(f.path) && f.change !== 'deleted' && !t.undone ? h('button', { type: 'button', class: 'linkish', 'data-key': 'made-preview', onclick: () => openPreview(f.path) }, 'Preview') : null))) : null,
-        t.done && t.canUndo && (!t.undone || t.undone.again) && canWrite() ? h('div', { class: 'row wrap ws-turn-go' }, h('button', { type: 'button', class: 'btn small', 'data-key': 'review-answer', onclick: () => openReview(t.jobId) }, label('eye', 'Review changes', 15)), pageOf ? h('button', { type: 'button', class: 'btn small', 'data-key': 'made-preview', title: pageOf, onclick: () => openPreview(pageOf) }, label('window', 'Preview', 15)) : null, h('button', { type: 'button', class: 'btn small', 'data-key': 'undo-answer', onclick: e => undoAnswer(t, e.currentTarget) }, label('history', t.undone ? 'Try to undo the rest' : 'Undo these changes', 15))) : null,
+        t.done && t.canUndo && (!t.undone || t.undone.again) && canWrite() ? h('div', { class: 'row wrap ws-turn-go' }, h('button', { type: 'button', class: 'btn small', 'data-key': 'review-answer', onclick: () => openReview(t.jobId) }, label('eye', 'Review changes', 15)), pageOf ? h('button', { type: 'button', class: 'btn small', 'data-key': 'made-preview', title: pageOf, onclick: () => openPreview(pageOf) }, label('window', 'Preview', 15)) : null, h('button', { type: 'button', class: 'btn small', 'data-key': 'undo-answer', disabled: !!st.ask.jobId, title: st.ask.jobId ? 'Atlas is at work right now. You can undo this when it has finished.' : null, onclick: e => undoAnswer(t, e.currentTarget) }, label('history', t.undone ? 'Try to undo the rest' : 'Undo these changes', 15))) : null,
         t.undone ? h('p', { class: 'hint', role: 'status', text: [t.undone.undone.length ? `Undone: ${t.undone.undone.join(', ')}.` : '', ...t.undone.left.map(l => `Left as it is: ${l.path}, because ${l.why}.`)].filter(Boolean).join(' ') }) : null,
         (t.pics || []).map(p => p.el),
         t.done ? notesLines(t.notes, !!rep) : null,

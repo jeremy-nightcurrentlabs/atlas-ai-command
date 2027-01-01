@@ -231,6 +231,14 @@ export function makePictures(o) {
     }
     return was;
   }
+  // A picture model that was added or taken away meanwhile belongs in the list at once.
+  let models = '';
+  o.live.on('state', s => {
+    const is = JSON.stringify((s?.brains || []).map(b => [b.id, b.name]));
+    if (is === models) return;
+    models = is;
+    if (now && el.isConnected) load();
+  });
   o.live.on('pictures', b => {
     if (!b?.id) return;
     const was = take(b);

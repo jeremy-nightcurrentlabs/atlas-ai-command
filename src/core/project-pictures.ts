@@ -124,3 +124,7 @@ export function greyPlace(width: number, height: number, person = false): Buffer
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), crcChunk('IHDR', head), crcChunk('IDAT', zlib.deflateSync(raw)), crcChunk('IEND', Buffer.alloc(0))]);
 }
 export const isPng = (b: Buffer) => b.length > 24 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+
+/** What every model hears that works on an answer whose pictures the person stopped. Told to draw instead, one wrote a program for it and worked 25 minutes longer. (Jan 1, 2027) */
+export const haltWords = (files: string[]) =>
+  `The person stopped the making of these pictures, so they are missing on purpose:\n${files.map(f => `- ${f}`).join('\n')}\nWhat is at each of these paths now, a plain grey picture or the earlier one, stays there, so use the paths as they are. Do not make anything in their place: no SVG files, no drawings, and no script or program that makes pictures. Do not ask for them again. That they are missing is no fault to repair. Finish only the rest of the work. In your answer, say which pictures are missing because the person stopped them, and that they can have them made under "Pictures" at the top of the workspace.`;

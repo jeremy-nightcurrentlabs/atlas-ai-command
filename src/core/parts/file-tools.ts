@@ -401,7 +401,8 @@ function tools(core: Core): ToolDef[] {
         const w = find(args.workspace, ctx);
         const p = text(args.path, 'The path of the page', MAX_PATH), steps = parseSteps(args.steps);
         if (!/\.html?$/i.test(p)) throw new Error('Only a web page (a file ending in .html) can be tried. For a script or a style sheet, try the page that uses it.');
-        const { start, trial: t } = await pages.trial(w, p, steps, ctx, !!ctx.show);
+        const began = Date.now(), { start, trial: t } = await pages.trial(w, p, steps, ctx, !!ctx.show);
+        if (w.id === ctx.workspaceId) core.jobs.opens(answerOf(ctx), p.replace(/\\/g, '/').replace(/^(?:\.?\/)+/, ''), t.faults.filter(f => !f.text.startsWith('console.')).length + t.missing.length + (t.stuck === undefined ? 0 : 1), began);
         aiLog(ctx.jobId ?? '--------', 'tried a page', { steps: steps.length, faults: t.faults.reduce((n, f) => n + f.times, 0), stuck: t.stuck !== undefined, missingFiles: t.missing.length, internet: t.outside.length });
         if (t.pictures?.length) ctx.show?.(t.pictures.map(p => ({ of: of(p.step, steps), data: p.data })));
         const over = Array.isArray(args.steps) ? args.steps.length - steps.length : 0;

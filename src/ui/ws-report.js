@@ -73,6 +73,7 @@ export function reportCard(r, o) {
       h('div', { class: 'ws-rep-all' }, o.list || null, lines('Failed', r.failed), lines('Not checked', r.unchecked), lines('Passed', r.passed), changed),
     ),
     r.blocker ? h('p', { class: 'ws-rep-why', text: r.blocker }) : null,
+    r.missing ? h('div', { class: 'ws-rep-missing' }, h('p', { text: r.missing.text }), h('ul', { class: 'ws-rep-names', translate: 'no' }, r.missing.names.map(n => h('li', { text: n })))) : null,
     o.finish ? h('div', { class: 'ws-rep-go' }, o.finish) : null,
   );
 }

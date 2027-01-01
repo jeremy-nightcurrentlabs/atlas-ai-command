@@ -191,14 +191,53 @@ test('stopping only the pictures lets the work go on, and stopping the work leav
     await d.call(`${d.w.id}/stop`, { id: b.id });
     const done = await finished(d.core, a.id);
     assert.equal(done.result, 'ok');
-    assert.match(done.partial, /The person stopped this/);
+    assert.match(done.partial, /The person stopped the making of these pictures/);
+    assert.doesNotMatch(done.partial, /draw something simple/);
     const c = d.ask([stage, shoes]);
     await until(making);
     await d.core.jobs.stopJob(c.id);
     assert.equal((await finished(d.core, c.id)).result, 'stopped');
     await until(() => d.core.jobs.live.size === 0);
     await sleep(50);
-    assert.ok(!fs.existsSync(path.join(d.dir, stage.path)));
+    assert.equal((await d.call(d.w.id)).data.pictures.find((p: any) => p.path === stage.path).due, true, 'only the plain one of the first answer is there');
+  } finally { await d.close(); }
+});
+
+test('stopped pictures stay stopped: plain ones keep the places, a second call makes nothing, and the report names them until they are made', async () => {
+  const d = await desk({}, { delay: 60 });
+  const report = async (id: string) => ((await (await fetch(`${d.core.url}/api/jobs/${id}`, { headers: { Authorization: `Bearer ${d.core.token}` } })).json()) as any).report;
+  const undo = (answer: string) => fetch(`${d.core.url}/api/workspaces/${d.w.id}/undo-answer`, { method: 'POST', headers: { Authorization: `Bearer ${d.core.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ answer }) });
+  try {
+    const first = d.ask([anna]);
+    assert.equal((await finished(d.core, first.id)).result, 'ok');
+    const call = { id: 'p', name: 'make_pictures', args: { pictures: [stage, shoes] } },
+      heard: string[] = [],
+      steps: any[] = [call, { ...call, id: 'q', args: { pictures: [{ ...stage, path: 'other.png' }] } }, 'Done.'];
+    (d.core.brains.get(d.text) as any).chat = async ({ messages }: any, ctx: any) => {
+      heard.push(String(messages.at(-1).content));
+      const s = steps.shift();
+      if (typeof s === 'string') ctx.onDelta(s);
+      else ctx.onToolCalls([s]);
+      return { tokensIn: 1, tokensOut: 1 };
+    };
+    const j = d.core.jobs.submitText({ brainId: d.text, space: 'workspace', workspaceId: d.w.id, tools: true, messages: [{ role: 'user', content: 'a gallery' }] });
+    await until(() => [...d.core.jobs.live.values()].some(x => x.kind === 'image' && x.state === 'running'));
+    const no = await undo(first.id);
+    assert.equal(no.status, 409, 'not under the hands of an answer that is at work');
+    assert.ok(fs.existsSync(path.join(d.dir, anna.path)));
+    await d.call(`${d.w.id}/stop`, { id: (await d.call(d.w.id)).data.batches.at(-1).id });
+    assert.equal((await finished(d.core, j.id)).result, 'ok');
+    assert.equal(heard.length, 3);
+    for (const said of heard.slice(1)) assert.match(said, /missing on purpose:\n- assets\/images\/stage\.png\n- assets\/images\/shoes\.png\n[^]*no script or program/);
+    assert.ok(!fs.existsSync(path.join(d.dir, 'other.png')), 'asked for again under another name');
+    assert.ok(isPng(d.read(stage.path)), 'the page is whole');
+    const all = (await d.call(d.w.id)).data;
+    assert.equal(all.pictures.find((p: any) => p.path === stage.path).due, true);
+    assert.deepEqual((await report(j.id)).missing.names, [stage.path, 'assets/images/shoes.png']);
+    await d.call(`${d.w.id}/again`, { path: stage.path });
+    await until(async () => (await d.call(d.w.id)).data.batches.at(-1).phase === 'done');
+    assert.deepEqual((await report(j.id)).missing.names, ['assets/images/shoes.png']);
+    assert.equal((await undo(first.id)).status, 200);
   } finally { await d.close(); }
 });
 

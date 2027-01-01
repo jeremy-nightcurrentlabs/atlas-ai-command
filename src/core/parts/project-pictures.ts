@@ -16,7 +16,7 @@ import type { Job } from '../jobs.ts';
 import { aiLog, log } from '../log.ts';
 import type { Part, PartDeps } from '../parts.ts';
 import { writeFileAtomic } from '../paths.ts';
-import { MOST, isOpen, isPng, middle, greyPlace, photoPlace, pickPainter, promptOf, timeFor, wantsFrom, type Item, type Made, type Painter, type Phase, type Want } from '../project-pictures.ts';
+import { MOST, haltWords, isOpen, isPng, middle, greyPlace, photoPlace, pickPainter, promptOf, timeFor, wantsFrom, type Item, type Made, type Painter, type Phase, type Want } from '../project-pictures.ts';
 import { OFFER_YES, WHY, offerSaid, planSaid } from '../project-pictures-said.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { Workspaces } from '../workspace.ts';
@@ -202,6 +202,7 @@ function install(d: PartDeps) {
         delete item.of;
         if (j.result === 'ok' && j.pictureFile) {
           try {
+            isThere(b.ws, item.path);
             save(r, item, fs.readFileSync(j.pictureFile), { seed: j.image?.seed, model: p.name }, of);
             item.state = 'done';
             took.push(j.runMs);
@@ -271,6 +272,38 @@ function install(d: PartDeps) {
         Object.assign(i, { state: 'failed', why: (error as Error).message });
       }
     }
+  };
+
+  // ---------- the person stopped the pictures, and the work goes on
+
+  /** The answer, also when it has ended. */
+  const answerJob = (id?: string) => (id ? jobs.get(id) : undefined);
+  /**
+   * A plain grey picture stands at each place, so that the pages are whole and nobody takes them for broken. What was there before stays.
+   * The answer remembers it: nothing else may take their place (jobs.unmade), and its report names them.
+   */
+  const halted = (r: Running, items: Item[], of?: Job) => {
+    const root = answerJob(r.view.answer),
+      gone = items.filter(i => i.state === 'failed');
+    for (const i of gone) {
+      if (fullOf(r.view.ws, i.path)) continue;
+      try {
+        save(r, i, greyPlace(i.width, i.height), { due: true }, of);
+        i.at = undefined;
+      } catch (error) {
+        log('pictures', `the place of a picture could not be kept: ${(error as Error).message}`);
+      }
+    }
+    if (!root || gone.length === 0) return;
+    root.unmade = { files: [...new Set([...(root.unmade?.files ?? []), ...gone.map(i => i.path)])], added: root.added ?? 0 };
+    jobs.keep(root);
+  };
+  /** There is a picture now, so nothing is missing there any more. */
+  const isThere = (ws: string, made: string) => {
+    const root = answerJob(load(ws).find(m => same(m.path, made))?.answer);
+    if (!root?.unmade) return;
+    const files = root.unmade.files.filter(f => !same(f, made));
+    root.unmade = files.length > 0 ? { ...root.unmade, files } : undefined;
   };
 
   // ---------- work that is built in parts
@@ -344,13 +377,15 @@ function install(d: PartDeps) {
       throw new Error('Stopped.');
     }
     job.conduct!.pictures = undefined;
-    ended(r, r.stop.signal.aborted ? 'stopped' : why ? 'failed' : 'done', r.stop.signal.aborted ? undefined : why || undefined);
+    const halt = r.stop.signal.aborted;
+    ended(r, halt ? 'stopped' : why ? 'failed' : 'done', halt ? undefined : why || undefined);
+    if (halt) halted(r, items, job);
     const good = items.filter(i => i.state === 'done').length,
       bad = items.length - good;
     return [
       good > 0 ? `${count(good, 'picture')} for this work ${good === 1 ? 'was' : 'were'} made by a picture model and put in place. Nobody looked at ${good === 1 ? 'it' : 'them'} yet; the person can, under "Pictures", and have any of them made anew.` : '',
       items.some(i => i.state === 'done' && i.people === 'made_up') ? 'The people in them are made up. Say so.' : '',
-      bad > 0 ? `${count(bad, 'picture')} ${bad === 1 ? 'was' : 'were'} not made (${r.stop.signal.aborted ? 'the person stopped this' : why || items.find(i => i.state === 'failed')?.why}), so a plain grey picture is still there. The person can have ${bad === 1 ? 'it' : 'them'} made under "Pictures". Say so.` : '',
+      bad > 0 ? `${count(bad, 'picture')} ${bad === 1 ? 'was' : 'were'} not made (${halt ? 'the person stopped this' : why || items.find(i => i.state === 'failed')?.why}), so a plain grey picture is still there. The person can have ${bad === 1 ? 'it' : 'them'} made under "Pictures". Say so.${halt ? ` Name what is missing: ${items.filter(i => i.state === 'failed').map(i => i.path).join(', ')}.` : ''}` : '',
       r.view.items.some(i => i.state === 'photo') ? 'Some pictures are grey places for photos of real people, which the person puts there under "Pictures". Say so.' : '',
     ]
       .filter(Boolean)
@@ -432,6 +467,9 @@ return planSaid({ n, model: p?.name, photos, name, had, later, ms, swap: swap?.r
         of = ctx.jobId ? jobs.live.get(ctx.jobId) : undefined;
       if (!may(ctx) || !of) throw new Error('Pictures can only be made by an answer in a workspace whose files may be changed.');
       if (Workspaces.inGit(all.map(w => w.path).join('/'))) throw new Error('Pictures cannot be saved there.');
+      // Stopped once means stopped for this answer, until the person says something new.
+      const root = jobs.live.get(answer);
+      if (root?.unmade && (root.added ?? 0) <= root.unmade.added) return haltWords(root.unmade.files);
       const before = load(ws);
       if (before.filter(m => m.answer === answer).length + all.length > MOST_IN_ANSWER) throw new Error('Enough pictures were made in this answer. Use those that are there.');
       // After a pause the same is asked for again: what is there already stays.
@@ -473,14 +511,17 @@ return planSaid({ n, model: p?.name, photos, name, had, later, ms, swap: swap?.r
           ended(r, 'stopped');
           throw new Error('Stopped.');
         }
-        ended(r, r.stop.signal.aborted ? 'stopped' : 'failed', r.stop.signal.aborted ? undefined : (error as Error).message);
-        return `${r.stop.signal.aborted ? 'The person stopped this' : `The picture model could not be used: ${(error as Error).message}`}. ${DRAW}`;
+        if (!r.stop.signal.aborted) {
+          ended(r, 'failed', (error as Error).message);
+          return `The picture model could not be used: ${(error as Error).message}. ${DRAW}`;
+        }
       }
       if (ctx.signal.aborted) {
         ended(r, 'stopped');
         throw new Error('Stopped.');
       }
       ended(r, r.stop.signal.aborted ? 'stopped' : 'done');
+      if (r.stop.signal.aborted) halted(r, items, of);
       return said(items, r.stop.signal.aborted);
     },
   });
@@ -494,9 +535,10 @@ return planSaid({ n, model: p?.name, photos, name, had, later, ms, swap: swap?.r
     return [
       good.length > 0 ? `Made and saved ${count(good.length, 'picture')}:\n${good.map(line).join('\n')}` : '',
       photos.length > 0
-        ? `Plain grey pictures that keep the place for photos of real people:\n${photos.map(line).join('\n')}\nUse them where the photos go. Write beside each, on the page or in its alt text, whose photo is missing, and tell the person in your answer that they can put the real photos in with "Pictures" at the top of the workspace.`
+        ? `Plain grey pictures that keep the place for photos of real people:\n${photos.map(line).join('\n')}\nUse them where the photos go, and make no other picture of these people. Write beside each, on the page or in its alt text, whose photo is missing, and tell the person in your answer that they can put the real photos in with "Pictures" at the top of the workspace.`
         : '',
-      bad.length > 0 ? `Not made:\n${bad.map(i => `- ${i.path}: ${i.why}`).join('\n')}\n${stopped ? 'The person stopped this. ' : ''}Do without these, or draw something simple as an SVG file.` : '',
+      bad.length > 0 && stopped ? haltWords(bad.map(i => i.path)) : '',
+      bad.length > 0 && !stopped ? `Not made:\n${bad.map(i => `- ${i.path}: ${i.why}`).join('\n')}\nDo without these, or draw something simple as an SVG file.` : '',
       'Use exactly these paths, each with width, height and an alt text. You have not seen the pictures, so do not say what they look like beyond what you asked for. Do not ask for the same ones again. The person can look at them and have any of them made anew.',
     ]
       .filter(Boolean)
@@ -601,9 +643,10 @@ return planSaid({ n, model: p?.name, photos, name, had, later, ms, swap: swap?.r
     r.stop.abort();
     // Nothing is being made yet, so nothing else would say that it has ended.
     if (r.view.phase === 'later') {
-      const c = jobs.live.get(r.view.answer ?? '')?.conduct;
-      if (c) c.pictures = undefined;
+      const j = jobs.live.get(r.view.answer ?? '');
+      if (j?.conduct) j.conduct.pictures = undefined;
       ended(r, 'stopped');
+      halted(r, r.view.items, j);
     }
     return { ok: true };
   };
@@ -630,6 +673,7 @@ return planSaid({ n, model: p?.name, photos, name, had, later, ms, swap: swap?.r
     const bytes = Buffer.concat(all);
     if (!isPng(bytes)) throw fail(400, WHY.kind);
     const out = workspaces.writePicture(ws, had.path, bytes);
+    isThere(ws, had.path);
     remember(ws, { ...had, was: about(had), kept: out.kept, photo: undefined, due: undefined, own: true, at: Date.now() });
     return view(ws);
   };

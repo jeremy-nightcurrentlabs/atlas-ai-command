@@ -16,9 +16,9 @@ export type ReportLine = { text: string; names?: string[]; command?: string; lis
  * result: failed, something was seen to be wrong. open: things on the list are not confirmed. checked: all tests passed, or the whole list
  * was tried on the page, or a helper tried the work. partly: only a part of that. unchecked: nobody tried it. none: there was nothing to check.
  */
-export type Report = { result: 'failed' | 'open' | 'checked' | 'partly' | 'unchecked' | 'none'; head: string; blocker?: string;
+export type Report = { result: 'failed' | 'open' | 'checked' | 'partly' | 'unchecked' | 'none'; head: string; blocker?: string; missing?: ReportLine;      // missing: pictures the person stopped
   changed: Pick<Reviewed, 'path' | 'change' | 'was' | 'dir'>[]; more?: number; commands?: true; passed: ReportLine[]; failed: ReportLine[]; unchecked: ReportLine[] };
-type Of = Partial<Pick<Job, 'ran' | 'commandAt' | 'plan' | 'notes' | 'verdict' | 'byTrying' | 'result' | 'messages'>>;
+type Of = Partial<Pick<Job, 'ran' | 'commandAt' | 'plan' | 'notes' | 'verdict' | 'byTrying' | 'faults' | 'changed' | 'unmade' | 'pagesSeen' | 'result' | 'messages'>>;
 
 // A .txt file is a note only by its name: many programs read their data or their packages from one.
 const NOTES = /\.(?:md|markdown|rst|adoc|log)$|(?:^|\/)(?:license|licence|notice|authors|changelog|readme|notes|todo)(?:\.txt)?$/i, PAGE = /\.html?$/i;
@@ -96,7 +96,7 @@ export function reportOf(job: Of, everyFile: readonly Reviewed[]): Report | null
   if (open) tell(unchecked, 'Not confirmed', open);
 
   // ---- a helper that looked for mistakes
-  if (job.verdict === 'problems') failed.push({ text: 'The last check by a helper found problems that may still be there.' });
+  if (job.verdict === 'problems') failed.push({ text: !job.faults?.length ? 'The last check by a helper found problems, but it did not say clearly which.' : job.changed?.length ? 'The last check by a helper found problems. Files were changed after it, but nobody checked again.' : 'The last check by a helper found problems that may still be there.', ...(job.faults?.length ? { names: job.faults } : {}) });
   const tried = job.verdict === 'good' && !!job.byTrying;
   if (tried) { passed.push({ text: 'A helper tried the work and found nothing wrong.' }); strong.push('A helper tried the work and found nothing wrong.'); }
   else if (job.verdict === 'good') { passed.push({ text: 'A helper read the work and found nothing wrong.' }); unchecked.push({ text: 'The helper only read the work, and did not try it.' }); part ||= code.some(f => PAGE.test(f.path) && f.change !== 'deleted') ? 'Checked by reading only. Open the page to see if it works.' : 'Checked by reading only. Try it to see if it works.'; }
@@ -104,7 +104,14 @@ export function reportOf(job: Of, everyFile: readonly Reviewed[]): Report | null
   if (said(/check of the work did not finish/)) unchecked.push({ text: 'A helper was to check the work, but did not finish.' });
 
   const seen = new Set([page?.command.split(', ') ?? [], plan.map(l => l.check?.page ?? '')].flat()), alone = tried ? [] : code.filter(f => PAGE.test(f.path) && f.change !== 'deleted' && !f.dir && !seen.has(f.path)).map(f => f.path);
-  if (alone.length) unchecked.push({ text: alone.length === 1 ? 'Atlas did not try this page itself:' : 'Atlas did not try these pages itself:', names: alone.slice(0, 5) });
+  // Opened and used by the model or a helper. That is more than nothing, and less than a check of what was asked for.
+  const opened = new Map((job.pagesSeen ?? []).map(p => [p.page.toLowerCase(), p])), group = (text: string, those: string[]) => { if (those.length) unchecked.push({ text, names: those.slice(0, 5) }); };
+  const clean = alone.filter(f => { const o = opened.get(f.toLowerCase()); return o && !o.stale && !o.errors; }), faulty = alone.filter(f => { const o = opened.get(f.toLowerCase()); return o && !o.stale && o.errors; });
+  const older = alone.filter(f => opened.get(f.toLowerCase())?.stale), never = alone.filter(f => !opened.has(f.toLowerCase()));
+  group('Opened without errors, but nobody compared it with everything you asked for:', clean);
+  group('Opened, and the page reported errors:', faulty);
+  group('Opened before the last change, and not again since:', older);
+  group(never.length === 1 ? 'Nobody opened this page:' : 'Nobody opened these pages:', never);
   if (!stale && said(/changed code after it last tried it/)) { stale = true; unchecked.push({ text: 'Code changed after it was last tried.' }); }
   // Tests or a try on the page count here. A build after the command does not say that the work still does what it should.
   const last = Math.max(0, ...(fresh.length || (page && !page.stale) ? ran.filter(r => r.what === 'tests' || r.what === 'page') : ran).filter(r => !r.stale).map(r => r.at)), since = !!last && (job.commandAt ?? 0) > last;
@@ -118,11 +125,12 @@ export function reportOf(job: Of, everyFile: readonly Reviewed[]): Report | null
       : strong.length ? [early || since || unrun ? 'partly' : 'checked', strong.slice(0, 2).join(' ') + (since ? ' A command ran after that.' : '') + cut]
         : part ? ['partly', part + cut]
           : stale ? ['unchecked', LATER + cut]
-            : code.length || (job.commandAt && !files.length) || word ? ['unchecked', (form ? form + ' Nobody tried the work yet.' : said(/check of the work did not finish/) ? 'The check did not finish.' : 'Nobody checked this yet.') + cut]
+            : code.length || (job.commandAt && !files.length) || word ? ['unchecked', (form ? form + ' Nobody tried the work yet.' : said(/check of the work did not finish/) ? 'The check did not finish.' : clean.length && clean.length === alone.length ? 'The page opens without errors. Nobody compared it with everything you asked for.' : older.length ? LATER : 'Nobody checked this yet.') + cut]
               : passed.length ? ['partly', passed[0].text + cut] : ['none', files.length ? 'No code changed, so there was nothing to check.' : 'Nothing was changed.'];
   const top = head.includes('tests were run') ? head : head + unrun;
-  const blocker = blockerOf(tests.filter(r => !(whole?.state === 'passed' && r.at < whole.at)), failed.length > 0 || stale, bad.length ? bad[0].what : '');
-  return { result, head: top, ...(blocker ? { blocker } : {}), changed: files.slice(0, MOST_FILES).map(({ path, change, was, dir }) => ({ path, change, ...(was ? { was } : {}), ...(dir ? { dir } : {}) })), ...(files.length > MOST_FILES ? { more: files.length - MOST_FILES } : {}), ...(job.commandAt ? { commands: true as const } : {}), passed, failed, unchecked };
+  const blocker = blockerOf(tests.filter(r => !(whole?.state === 'passed' && r.at < whole.at)), failed.length > 0 || stale, bad.length ? bad[0].what : '') || (job.verdict === 'problems' && job.faults?.length ? `The helper said: "${job.faults[0]}"` : '');
+  const missing: ReportLine | undefined = job.unmade?.files.length ? { text: 'You stopped these pictures, so they are missing. You can have them made under "Pictures".', names: job.unmade.files.slice(0, 12) } : undefined;
+  return { result, head: top, ...(blocker ? { blocker } : {}), ...(missing ? { missing } : {}), changed: files.slice(0, MOST_FILES).map(({ path, change, was, dir }) => ({ path, change, ...(was ? { was } : {}), ...(dir ? { dir } : {}) })), ...(files.length > MOST_FILES ? { more: files.length - MOST_FILES } : {}), ...(job.commandAt ? { commands: true as const } : {}), passed, failed, unchecked };
 }
 
 /** What stands in the way when a repair ended without success: which test, how often it was tried, and what was changed for it. */

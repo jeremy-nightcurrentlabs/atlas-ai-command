@@ -142,6 +142,10 @@ dialog.confirm.ws-team-box { --box-w: 620px; }
 .ws-rep-count, .ws-rep-how { color: var(--text-2); font-size: 14px; }
 .ws-report details[open] .ws-rep-turn .ico { transform: rotate(180deg); }
 .ws-rep-why { margin: -4px 0 0; padding: 0 12px 11px 38px; padding-inline: 38px 12px; color: var(--text-2); overflow-wrap: anywhere; }
+.ws-rep-missing { padding: 0 12px 11px 38px; padding-inline: 38px 12px; color: var(--text-2); overflow-wrap: anywhere; }
+.ws-rep-missing p { margin: 0 0 4px; color: var(--text); }
+.ws-rep-missing ul { margin: 0; padding-inline-start: 18px; font-size: 14px; }
+.ws-report details[open] + .ws-rep-missing { padding-top: 10px; border-top: 1px solid var(--line); }
 .ws-report details[open] + .ws-rep-why { margin: 0; padding-top: 10px; border-top: 1px solid var(--line); }
 .ws-rep-go { padding: 0 12px 12px 38px; padding-inline: 38px 12px; }
 .ws-rep-go .plan-finish { margin: 0; }
