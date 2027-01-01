@@ -23,10 +23,13 @@ test('Windows: the card Atlas uses, one line for each program, without the engin
   assert.deepEqual(await holders(card(), new Set(), { platform: 'win32', run: async () => { throw new Error('no counters'); } }), { known: false, programs: [] }, 'never a guess');
 });
 
-test('Linux: nvidia-smi for the first card, and the drivers of AMD and Intel', async () => {
+test('Linux: nvidia-smi for the first card', async () => {
   const p = (pid: number, name: string, mem: string) => `<process_info><pid>${pid}</pid><type>G</type><process_name>${name}</process_name><used_memory>${mem}</used_memory></process_info>`;
   const xml = `<nvidia_smi_log><gpu id="1"><processes>${p(5, '/usr/lib/xorg/Xorg', '310 MiB')}${p(6, '/opt/a&amp;b/blender --x', '2000 MiB')}${p(7, '/x/llama-server', '4000 MiB')}${p(8, 'quiet', 'N/A')}</processes></gpu><gpu id="2"><processes>${p(9, 'other', '99 MiB')}</processes></gpu></nvidia_smi_log>`;
   assert.deepEqual((await holders(card(), new Set([7]), { platform: 'linux', run: async () => xml })).programs, [{ name: 'blender', mb: 2000, count: 1 }, { name: 'Xorg', mb: 310, count: 1 }, { name: 'quiet', mb: null, count: 1 }]);
+});
+
+test('Linux: the drivers of AMD and Intel', { skip: process.platform === 'win32' && 'Windows writes links in another way, and has no /proc' }, async () => {
   const proc = tmpDir('proc'), put = (pid: string, name: string, fds: [string, string][]) => { const d = path.join(proc, pid); fs.mkdirSync(path.join(d, 'fd'), { recursive: true }); fs.mkdirSync(path.join(d, 'fdinfo')); fs.writeFileSync(path.join(d, 'comm'), name + '\n'); fds.forEach(([to, t], i) => { fs.symlinkSync(to, path.join(d, 'fd', String(i))); fs.writeFileSync(path.join(d, 'fdinfo', String(i)), t); }); };
   const info = (id: number, kb: number, key = 'drm-memory-vram') => `pos:\t0\ndrm-pdev:\t0000:03:00.0\ndrm-client-id:\t${id}\n${key}:\t${kb} KiB\n`;
   put('20', 'game', [['/dev/dri/renderD128', info(1, 512_000)], ['/dev/dri/renderD128', info(1, 512_000)], ['/dev/dri/card0', info(2, 102_400, 'drm-resident-vram0')], ['/tmp/x', info(3, 999_999)]]); put('21', 'text', [['/dev/null', '']]);

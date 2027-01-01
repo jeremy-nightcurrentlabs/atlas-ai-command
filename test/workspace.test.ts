@@ -320,14 +320,16 @@ test('a saved version shows what it changed, and going back to one makes a new v
     assert.equal((await call(git, { action: 'back', hash: 'b'.repeat(40) })).status, 404);
     const back = await call(git, { action: 'back', hash: first.hash });
     assert.equal(back.status, 200, JSON.stringify(back.body)); assert.deepEqual(back.body.files.filter((f: any) => f.path !== 'left-out.txt'), []);
-    assert.deepEqual([has('a b.txt'), has('sub/settings.txt'), has('new.txt'), has('pic.bin'), has('left-out.txt')], ['one\ntwo\n', 'old settings\n', null, '\0\x01', 'mine\n']);
+    // Git for Windows writes the ends of lines as Windows does, unless it is told not to.
+    const text = (p: string) => has(p)?.replaceAll('\r\n', '\n') ?? null;
+    assert.deepEqual([text('a b.txt'), text('sub/settings.txt'), has('new.txt'), has('pic.bin'), has('left-out.txt')], ['one\ntwo\n', 'old settings\n', null, '\0\x01', 'mine\n']);
     const now = await log();
     assert.deepEqual(now.map((c: any) => c.subject), ['Back to: First', 'Before going back to: First', 'Second', 'First']);
     assert.deepEqual(now.slice(2).map((c: any) => c.hash), [second.hash, first.hash], 'the history itself is as it was');
     const kept = (await call(`/api/workspaces/${w.id}/kept`)).body;
     assert.deepEqual(kept.map((k: any) => k.path), ['sub/settings.txt']); await call(`/api/workspaces/${w.id}/restore`, { kept: kept[0].id }); assert.equal(has('sub/settings.txt'), 'my own settings\n');
     await call(git, { action: 'undo-file', files: ['sub/settings.txt'] });
-    assert.equal((await call(git, { action: 'back', hash: now[1].hash })).status, 200); assert.equal(has('a b.txt'), 'one\nTHREE\n', 'and forward again');
+    assert.equal((await call(git, { action: 'back', hash: now[1].hash })).status, 200); assert.equal(text('a b.txt'), 'one\nTHREE\n', 'and forward again');
     await call(`/api/workspaces/${w.id}`, { write: false }, 'PATCH');
     for (const b of [{ action: 'back', hash: first.hash }, { action: 'who', name: 'A', email: 'a@b.c' }]) assert.equal((await call(git, b)).status, 403);
   } finally { await rig.close(); }

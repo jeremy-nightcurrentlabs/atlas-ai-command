@@ -44,6 +44,13 @@ async function bench() {
   return { by, rig, core, dir, ws, main, back, far, call, ok, use, write, work, reviews, end, close: async () => { await rig.close(); by.close(); } };
 }
 
+/** A file that says it is so large and takes no room on the disk. Windows has to be told so first, or it sets all of it aside. */
+function pretend(file: string, gb: number) {
+  fs.writeFileSync(file, '');
+  if (process.platform === 'win32') execFileSync('fsutil', ['sparse', 'setflag', file]);
+  fs.truncateSync(file, Math.round(gb * 1024 ** 3));
+}
+
 test('the primary works, the backup finds the fault and repairs it itself, once, and undo takes only that back', async () => {
   const b = await bench();
   try {
@@ -105,7 +112,7 @@ test('what the owner chose: two models, none on the internet, each project its o
 test('the same model under two names does not check itself, also not as the reviewer of one project, and a better pair is proposed', async () => {
   const b = await bench();
   try {
-    const dir = tmpDir('pair'), model = (name: string, file: string, gb: number, more: object = {}) => { const at = path.join(dir, file); if (!fs.existsSync(at)) { fs.writeFileSync(at, ''); fs.truncateSync(at, Math.round(gb * 1024 ** 3)); } return b.core.brains.add({ name, kind: 'builtin-text', config: { ...textCfg(5000, ['--delay', '5', '--words', '10']), ctx: 32_768, modelPath: at, ...more } }).row.id; };
+    const dir = tmpDir('pair'), model = (name: string, file: string, gb: number, more: object = {}) => { const at = path.join(dir, file); if (!fs.existsSync(at)) pretend(at, gb); return b.core.brains.add({ name, kind: 'builtin-text', config: { ...textCfg(5000, ['--delay', '5', '--words', '10']), ctx: 32_768, modelPath: at, ...more } }).row.id; };
     const qwen = model('Qwen', 'Qwen3-4B-Q4_K_M.gguf', 2.4), twin = model('Qwen again', 'Qwen3-4B-Q4_K_M.gguf', 2.4); let n = 0;
     const note = async () => { const j = await b.work(b.write(`n${n++}.js`, 'let n = 1;\n'), qwen); await until(async () => (await b.reviews()).some(r => r.answer === j.id), 5000, 'a note'); return (await b.reviews()).find(r => r.answer === j.id); };
     assert.match((await b.call('PUT', 'coding-models', { primary: qwen, backup: twin })).body.error, /two different models/);
@@ -130,10 +137,7 @@ test('which two are proposed: the strongest checks, the primary is quick, fully 
 test('two models that do not fit together take turns on the card', async () => {
   const b = await bench();
   try {
-    const file = path.join(tmpDir('backup-file'), 'large.gguf'); fs.writeFileSync(file, '');
-    // It takes no room on the disk. Windows has to be told so first, or it sets all of it aside.
-    if (process.platform === 'win32') execFileSync('fsutil', ['sparse', 'setflag', file]);
-    fs.truncateSync(file, 900 * 1024 ** 3);
+    const file = path.join(tmpDir('backup-file'), 'large.gguf'); pretend(file, 900);
     const big = b.core.brains.add({ name: 'Large', kind: 'builtin-text', config: { ...textCfg(6000, ['--delay', '5', '--words', '10']), ctx: 32_768, modelPath: file } }).row.id;
     await b.ok('PUT', 'coding-models', { primary: b.main, backup: big }); const page = await b.ok('GET', 'coding-models'), of = (id: string) => page.choices.find((c: any) => c.id === id); assert.match(pairWords(of(b.main), of(big), page.roomMb), /unloads one/); assert.equal(of(big).fit, 'no'); assert.match(of(big).fitWords, /^Too big for this computer/, 'a model that cannot run here is called that before it is chosen');
     const r = await b.end((await b.work()).id); assert.equal(r.state, 'done', r.note); assert.equal(r.opinion.verdict, 'unclear');
