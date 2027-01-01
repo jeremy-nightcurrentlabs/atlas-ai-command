@@ -14,6 +14,7 @@ export type GgufInfo = {
   compression?: string;                 // how the numbers are stored, e.g. "Q4_K_M"
   contextLength?: number; layers?: number; width?: number; vocabulary?: number;
   hasChatTemplate: boolean;
+  thinkSwitch?: true;              // its template can leave thinking out (enable_thinking)
   thinkLevels?: string[];          // how much it can be told to think, when its template knows levels (see ../effort.ts)
   parts: number;                        // number of tensors
   parameters: number;                   // how many numbers the model is made of
@@ -183,7 +184,7 @@ export function readGguf(file: string, wholeBytes?: number): GgufInfo {
       compression: FILE_TYPES[num('general.file_type') ?? -1],
       contextLength: arch ? num(`${arch}.context_length`) : undefined, layers: arch ? num(`${arch}.block_count`) : undefined, width: arch ? num(`${arch}.embedding_length`) : undefined,
       vocabulary: Array.isArray(tokens) ? tokens.length : tokens?.count,
-      hasChatTemplate: typeof meta.get('tokenizer.chat_template') === 'string', ...(levels.length ? { thinkLevels: levels } : {}),
+      hasChatTemplate: typeof meta.get('tokenizer.chat_template') === 'string', ...(levels.length ? { thinkLevels: levels } : {}), ...(/\benable_thinking\b/.test(String(meta.get('tokenizer.chat_template') ?? '')) ? { thinkSwitch: true as const } : {}),
       parts, parameters, fileBytes, partKinds, partsStart, headerBytes, kvMb, experts,
     };
   } catch (e) {

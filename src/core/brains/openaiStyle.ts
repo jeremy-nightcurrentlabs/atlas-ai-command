@@ -26,6 +26,7 @@ export type OpenAiOpts = {
   llamaExtras?: boolean;           // the built-in engine understands a few extra request fields
   thinking?: boolean;              // false: ask the model to skip its hidden thinking phase
   levels?: string[];               // the levels of thinking its own template knows (see effort.ts)
+  canSkip?: boolean;               // its own template can leave the thinking out
   lora?: number;                   // how strongly the add-on of a built-in model counts, 1 = as it was made. Sent with every request: the engine's own option for it cannot take a Windows path
   made?: Made;                     // the settings its makers recommend, where Atlas knows them
 };
@@ -50,18 +51,25 @@ export async function openAiChat(o: OpenAiOpts, req: ChatRequest, ctx: RunCtx): 
     // A reply that is being continued must not start a new hidden thinking phase.
     const plain = continuing || o.thinking === false || req.think === false;
     const level = plain ? undefined : toldAs(req.effort, o.levels ?? []);
-    // One that cannot do without thinking, but knows levels of it, is told the least.
-    const least = req.think === false && !continuing && (o.levels?.length ?? 0) > 1 ? o.levels!.find(l => l === 'minimal' || l === 'low') : undefined;
+    // One that cannot do without thinking, but knows levels of it, is told the least. One that can is not: Qwen4 refuses a level beside "no thinking".
+    const least = req.think === false && !continuing && !o.canSkip && (o.levels?.length ?? 0) > 1 ? o.levels!.find(l => l === 'minimal' || l === 'low') : undefined;
     if (plain) body.chat_template_kwargs = { enable_thinking: false, ...(least ? { reasoning_effort: least } : {}) }; else if (level) body.chat_template_kwargs = { reasoning_effort: level };
     // Someone who asks for a temperature of their own gets that one, and the engine's other values with it.
     if (o.made && req.temperature === undefined) Object.assign(body, plain ? o.made.plain : o.made.thinking);
   }
-  const res = await fetch(o.baseUrl.replace(/\/$/, '') + '/chat/completions', { redirect: 'error',
+  const ask = () => fetch(o.baseUrl.replace(/\/$/, '') + '/chat/completions', { redirect: 'error',
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(o.apiKey ? { Authorization: `Bearer ${o.apiKey}` } : {}) },
     body: JSON.stringify(body),
     signal: ctx.signal,
   });
+  let res = await ask();
+  // The template of a model may refuse what it is told about thinking, and says so before it writes a word. Then it is told less: an answer with some thinking is better than none.
+  while (!res.ok && body.chat_template_kwargs && /jinja|chat.?template/i.test(await res.clone().text().catch(() => ''))) {
+    const { reasoning_effort: level, ...rest } = body.chat_template_kwargs as Record<string, unknown>;
+    if (level !== undefined && Object.keys(rest).length) body.chat_template_kwargs = rest; else delete body.chat_template_kwargs;
+    await res.body?.cancel().catch(() => {}); res = await ask();
+  }
   if (!res.ok) throw await httpError(res, 'The model server');
   let tin = 0, tout = 0, chunks = 0, exact = false, arrived = 0, finish: string | undefined, counts = o.llamaExtras === true;     // counts: the server says how many tokens it wrote with every piece
   // A request for tools arrives in pieces: the name once, the details as fragments of JSON text.

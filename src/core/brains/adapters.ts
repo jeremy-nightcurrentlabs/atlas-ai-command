@@ -94,12 +94,12 @@ export class BuiltinTextBrain implements Brain {
   /** What its file says about it, read once. */
   private about() {
     const c = this.row.config; if (typeof c.modelPath !== 'string') return undefined;
-    if (this.known?.file !== c.modelPath) { let made, levels: string[] = []; try { const g = readGguf(c.modelPath); made = madeFor(`${g.architecture} ${g.name}`); levels = g.thinkLevels ?? []; } catch { /* not a file Atlas can read: the engine's own values */ } this.known = { file: c.modelPath, made, levels }; }
+    if (this.known?.file !== c.modelPath) { let made, levels: string[] = [], canSkip = false; try { const g = readGguf(c.modelPath); made = madeFor(`${g.architecture} ${g.name}`); levels = g.thinkLevels ?? []; canSkip = g.thinkSwitch === true; } catch { /* not a file Atlas can read: the engine's own values */ } this.known = { file: c.modelPath, made, levels, canSkip }; }
     return this.known!;
   }
-  private known?: { file: string; made: ReturnType<typeof madeFor>; levels: string[] };
+  private known?: { file: string; made: ReturnType<typeof madeFor>; levels: string[]; canSkip: boolean };
   chat(req: ChatRequest, ctx: RunCtx) {
-    return openAiChat({ baseUrl: ctx.engineUrl + '/v1', apiKey: engineAuth().Authorization?.slice(7), llamaExtras: !this.row.config.engineCmd || this.row.config.llamaExtras !== false, thinking: this.row.config.thinking, made: this.made(), levels: this.about()?.levels, ...(addOn(this.row.config) && this.row.config.lora?.strength ? { lora: this.row.config.lora.strength } : {}) }, req, ctx);
+    return openAiChat({ baseUrl: ctx.engineUrl + '/v1', apiKey: engineAuth().Authorization?.slice(7), llamaExtras: !this.row.config.engineCmd || this.row.config.llamaExtras !== false, thinking: this.row.config.thinking, made: this.made(), levels: this.about()?.levels, canSkip: this.about()?.canSkip, ...(addOn(this.row.config) && this.row.config.lora?.strength ? { lora: this.row.config.lora.strength } : {}) }, req, ctx);
   }
 }
 

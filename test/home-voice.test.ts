@@ -196,3 +196,13 @@ test('Refresh finds the small speech models, keeps them apart, and shows a chang
   } finally { await rig.close(); srv.closeAllConnections(); srv.close(); }
   assert.equal(hearsSpeech({ id: 'google/gemma-4-E2B-it-qat-q4_0-gguf', kind: 'text', mmproj: {} as any }), true); assert.equal(hearsSpeech({ id: 'x/gemma-4-12B-GGUF', kind: 'text', mmproj: {} as any }), false); assert.equal(hearsSpeech({ id: 'x/gemma-4-E2B-GGUF', kind: 'text' }), false, 'without its second file it is deaf');
 });
+
+test('a built-in model is told to leave the thinking out in the words its own template takes', async () => {
+  const dir = tmpDir('switch'), told: any[] = [], srv = http.createServer(async (q, s) => { let b = ''; for await (const c of q) b += c; told.push(JSON.parse(b).chat_template_kwargs); s.end('data: [DONE]\n\n'); }); await new Promise<void>(r => { srv.listen(0, '127.0.0.1', r); });
+  const ask = async (template: string) => { const f = path.join(dir, `m${told.length}.gguf`); fs.writeFileSync(f, gguf({ 'general.architecture': 'llama', 'tokenizer.chat_template': template })); await new BuiltinTextBrain({ id: 'b', name: 'b', kind: 'builtin-text', config: { modelPath: f } } as any).chat({ messages: [{ role: 'user', content: 'x' }], partial: '', think: false }, { signal: AbortSignal.timeout(5000), engineUrl: `http://127.0.0.1:${(srv.address() as any).port}` }); return told.at(-1); };
+  try {
+    // Qwen4 knows both, and refuses a level beside "no thinking". Mistral 5 Nano knows only levels.
+    assert.deepEqual(await ask("{%- if reasoning_effort not in ('xhigh', 'high', 'low', 'off') -%}{{ raise_exception('x') }}{%- endif -%}{%- if enable_thinking is false -%}{%- endif -%}"), { enable_thinking: false });
+    assert.deepEqual(await ask("{%- if reasoning_effort not in ('low', 'high', 'max') -%}{%- endif -%}"), { enable_thinking: false, reasoning_effort: 'low' }); assert.deepEqual(await ask('{{ messages }}'), { enable_thinking: false });
+  } finally { srv.close(); }
+});

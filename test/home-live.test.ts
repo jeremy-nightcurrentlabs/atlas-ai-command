@@ -209,7 +209,9 @@ test('a model that is loaded already answers, the built-in engine does not think
   // A model that cannot do without thinking is told the least of the levels it knows.
   let body: any; const srv = http.createServer(async (q, s) => { let b = ''; for await (const c of q) b += c; body = JSON.parse(b); s.end('data: [DONE]\n\n'); }); await new Promise<void>(r => srv.listen(0, '127.0.0.1', r));
   const o = { baseUrl: `http://127.0.0.1:${(srv.address() as AddressInfo).port}`, llamaExtras: true, levels: ['low', 'medium', 'high'] }, req = { messages: [{ role: 'user' as const, content: 'x' }], partial: '' }, ctx = { signal: AbortSignal.timeout(5000) };
-  try { await openAiChat(o, { ...req, think: false }, ctx); assert.deepEqual(body.chat_template_kwargs, { enable_thinking: false, reasoning_effort: 'low' }); await openAiChat({ ...o, levels: [] }, { ...req, think: false }, ctx); assert.deepEqual(body.chat_template_kwargs, { enable_thinking: false }); await openAiChat(o, req, ctx); assert.equal(body.chat_template_kwargs, undefined); } finally { srv.close(); }
+  try { await openAiChat(o, { ...req, think: false }, ctx); assert.deepEqual(body.chat_template_kwargs, { enable_thinking: false, reasoning_effort: 'low' }); await openAiChat({ ...o, levels: [] }, { ...req, think: false }, ctx); assert.deepEqual(body.chat_template_kwargs, { enable_thinking: false }); await openAiChat(o, req, ctx); assert.equal(body.chat_template_kwargs, undefined);
+    // One that can leave it out, such as Qwen4, is told only that.
+    await openAiChat({ ...o, canSkip: true }, { ...req, think: false }, ctx); assert.deepEqual(body.chat_template_kwargs, { enable_thinking: false }); } finally { srv.close(); }
 });
 
 test('the same in the Workspace: it says first what it will do, is quiet while it works, and a spoken word deletes and answers nothing', async () => {
@@ -246,4 +248,16 @@ test('the same on Try it: the answer is heard while it is written, more words en
     await call('/api/chat', { brainId: ai.id, messages: [{ role: 'user', content: 'What can you do?' }] }); await until(() => ai.asked.length === n + 2); assert.match(system(n + 1), /Atlas AI Command/); assert.doesNotMatch(system(n + 1), /spoken aloud/);
     rig.core.governor.setOpen(false); assert.equal((await ask('Hello')).status, 409);
   } finally { ear.close(); ai.close(); await rig.close(); }
+});
+
+test('a model whose template refuses what it is told about thinking still answers', async () => {
+  // As the engine answers with Qwen4. no: what the template does not take.
+  const asked: any[] = []; let no: (k: any) => boolean = () => false, other = false; const srv = http.createServer(async (q, s) => { let b = ''; for await (const c of q) b += c; const k = JSON.parse(b).chat_template_kwargs; asked.push(k); if (other || no(k)) { s.statusCode = 500; s.end(JSON.stringify({ error: { code: 500, message: other ? 'out of memory' : 'Jinja Exception: Conflicting thinking settings' } })); return; } s.end('data: {"choices":[{"delta":{"content":"Hello."}}]}\n\ndata: [DONE]\n\n'); }); await new Promise<void>(r => { srv.listen(0, '127.0.0.1', r); });
+  const o = { baseUrl: `http://127.0.0.1:${(srv.address() as AddressInfo).port}`, llamaExtras: true, levels: ['low', 'high', 'xhigh'] }, req = { messages: [{ role: 'user' as const, content: 'x' }], partial: '', think: false as const }, say = async (more = {}) => { asked.length = 0; let said = ''; await openAiChat({ ...o, ...more }, req, { signal: AbortSignal.timeout(5000), onDelta: (t: string) => { said += t; } } as any); return said; };
+  try {
+    no = k => k?.enable_thinking === false && !!k.reasoning_effort; assert.equal(await say({ canSkip: true }), 'Hello.'); assert.deepEqual(asked, [{ enable_thinking: false }], 'at the first try');
+    assert.equal(await say(), 'Hello.'); assert.deepEqual(asked, [{ enable_thinking: false, reasoning_effort: 'low' }, { enable_thinking: false }]);
+    no = k => !!k; assert.equal(await say(), 'Hello.'); assert.equal(asked.length, 3);
+    no = () => true; await assert.rejects(say(), /code 500/); assert.equal(asked.length, 3, 'it ends'); other = true; await assert.rejects(say(), /code 500/); assert.equal(asked.length, 1, 'another fault is not asked about again');
+  } finally { srv.close(); }
 });
