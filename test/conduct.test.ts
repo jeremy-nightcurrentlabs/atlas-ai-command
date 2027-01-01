@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeRig, finished, textCfg, tmpDir, until } from './helpers.ts';
-import { against, buildTask, byHeadings, checksFrom, isLarge, mended, namesOn, onlyPage, outlineOf, planFrom, readJson, shorter, wholeOf, type Conduct, type Part } from '../src/core/conduct.ts';
+import { against, buildTask, byHeadings, checksFrom, isLarge, mended, namesOn, onlyPage, outlineOf, planFrom, readJson, shorter, testTask, wholeOf, type Conduct, type Part } from '../src/core/conduct.ts';
 import { wishesOf } from '../src/core/wishes.ts';
 
 const items = (n: number, of = 'thing') => Array.from({ length: n }, (_, i) => `- it can do ${of} number ${i + 1}`).join('\n');
@@ -322,4 +322,12 @@ test('a wish for tests counts only when they ran: nobody may run commands here, 
     j = await b.run(WANTS_TESTS); assert.deepEqual([line(j).done, line(j).by, line(j).seen], [true, 'atlas', 'the tests were run, and 13 passed'], JSON.stringify(j.plan)); assert.match(b.calls.at(-1)!.text, /they work:[^]*node --test/); assert.doesNotMatch(b.calls.at(-1)!.text, /Nobody has run/);
     bad = 1; fs.rmSync(path.join(b.dir, 'c.test.mjs'), { force: true }); j = await b.run(WANTS_TESTS); assert.deepEqual([line(j).done, line(j).failed], [false, 'the tests were run: 12 passed and 1 failed']);
   } finally { await b.close(); }
+});
+
+test('who writes the checks is pointed to "all" and to a form left as it shows, and only where a sentence speaks of them', () => {
+  const wishes = wishesOf('- a form to add an entry with an amount and a type\n- a table of all entries\n- the title is green'), c = { asked: 'x', before: '', wishes, design: '', start: '', checks: [], added: [] } as unknown as Conduct, part = (w: number[]): Part => ({ title: '', wishes: w, files: [], state: 'open' });
+  const names = namesOn('<input id="amount"><select id="type"><option>Expense</option><option selected>Income</option></select>'); assert.deepEqual(names, ['input #amount', 'select #type (shows "Income" at first)']);
+  const ways = { pages: [{ path: 'index.html', names, says: '' }], program: false }, t = testTask(c, part([1, 2, 3]), ways);
+  assert.match(t, /For sentence 2: "all" or "every"/); assert.match(t, /For sentence 1: where the page has a form/); assert.match(t, /shows "Income" at first/);
+  assert.doesNotMatch(testTask(c, part([3]), ways), /For sentence/); assert.doesNotMatch(testTask(c, part([1]), { pages: [], program: true }), /has a form/);
 });
