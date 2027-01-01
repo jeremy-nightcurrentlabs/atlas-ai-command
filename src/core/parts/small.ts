@@ -9,7 +9,7 @@ import { aiLog } from '../log.ts';
 import { briefOf, readmeFor } from '../brief.ts';
 import { codeFor, score } from '../relevant.ts';
 import { isTest } from '../codemap.ts';
-import { aboutPage, fewTools } from '../small.ts';
+import { aboutPage, aboutPictures, fewTools } from '../small.ts';
 import { Workspaces } from '../workspace.ts';
 import { asked } from './first-look.ts';
 
@@ -31,7 +31,7 @@ function install({ core }: PartDeps) {
       const page = aboutPage(words) || html(open) || !!job.touchedAny?.some(html) || (() => { try { return (ws.tree(id, '').entries as { path: string }[]).some(e => html(e.path)); } catch { return false; } })();
       // What Atlas says itself, in its instructions and on the way. What files say does not count.
       const own = (job.messages ?? []).filter(m => m.own && m.role === 'user').slice(-4).map(m => m.content), said = [about.replace(/<(file_text|project_\w+|sheet|code)\b[^>]*>[\s\S]*?<\/\1>/g, ''), ...own].join('\n');
-      return { tools: fewTools(all, { page, said, opened: job.opened, plan: !!job.plan }, memory, job.toolShare), left: [] };
+      return { tools: fewTools(all, { page, pictures: aboutPictures(words), said, opened: job.opened, plan: !!job.plan }, memory, job.toolShare), left: [] };
     },
     /** What is in the workspace, in place of the longer words of brief.ts. */
     brief: (job: Job, share: number) => briefOf(ws, job.workspaceId!, Math.min(share, MOST_NOTES), false, files(job.workspaceId!).map(f => f.path)),

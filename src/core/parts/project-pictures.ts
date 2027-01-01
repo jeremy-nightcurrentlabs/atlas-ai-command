@@ -16,7 +16,7 @@ import type { Job } from '../jobs.ts';
 import { aiLog, log } from '../log.ts';
 import type { Part, PartDeps } from '../parts.ts';
 import { writeFileAtomic } from '../paths.ts';
-import { MOST, aboutTime, isOpen, isPng, middle, photoPlace, pickPainter, promptOf, sizeOf, timeFor, wantsFrom, type Item, type Made, type Painter, type Phase, type Want } from '../project-pictures.ts';
+import { MOST, aboutTime, isOpen, isPng, middle, greyPlace, photoPlace, pickPainter, promptOf, timeFor, wantsFrom, type Item, type Made, type Painter, type Phase, type Want } from '../project-pictures.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { Workspaces } from '../workspace.ts';
 
@@ -67,7 +67,7 @@ function install(d: PartDeps) {
     }
   };
   /** What belongs to one version of a picture, and so goes back with it. */
-  const about = ({ shows, people, model, seed, photo, own }: Made): Made['was'] => ({ shows, people, model, seed, photo, own });
+  const about = ({ shows, people, model, seed, photo, own, due }: Made): Made['was'] => ({ shows, people, model, seed, photo, own, due });
   // A workspace that was taken out of Atlas takes its descriptions along.
   try {
     const there = new Set(workspaces.list().map(w => `${w.id}.json`));
@@ -260,10 +260,111 @@ function install(d: PartDeps) {
     }
   };
 
+  /** For real people: a plain picture, until the person puts a photo there. */
+  const keepPlaces = (r: Running, of?: Job) => {
+    for (const i of r.view.items.filter(x => x.state === 'waiting' && x.people === 'real')) {
+      try {
+        save(r, i, photoPlace(i.width, i.height), { photo: true }, of);
+        i.state = 'photo';
+      } catch (error) {
+        Object.assign(i, { state: 'failed', why: (error as Error).message });
+      }
+    }
+  };
+
+  // ---------- work that is built in parts
+
+  const putOffOf = (answer: string) => [...batches.values()].find(r => r.view.answer === answer && r.view.phase === 'later');
+  /** Each part may ask for pictures. Plain ones of the right size are there at once, and the real ones are made together at the end. */
+  const putOff = (build: Job, ws: string, items: Item[], key: string, of: Job): string => {
+    const wait = (build.conduct!.pictures ??= { items: [] }),
+      r = putOffOf(build.id) ?? begin({ ws, answer: build.id, phase: 'later', model: painter()?.name ?? '', items: [] }),
+      asked = r.view.items.filter(i => !items.some(x => same(x.path, i.path)));
+    if (key) wait.key = key;
+    r.view.items = [...asked, ...items];
+    keepPlaces(r, of);
+    for (const i of items.filter(x => x.state === 'waiting')) {
+      const had = load(ws).find(m => same(m.path, i.path));
+      try {
+        if (had?.due && had.answer === build.id && had.width === i.width && had.height === i.height && fullOf(ws, i.path)) remember(ws, { ...had, shows: i.shows, style: i.style, place: i.place, people: i.people });
+        else save(r, i, greyPlace(i.width, i.height), { due: true }, of);
+        i.at = undefined;
+        const { path: p, shows, style, place, people, width, height } = i;
+        wait.items = [...wait.items.filter(x => !same(x.path, p)), { path: p, shows, style, place, people, width, height }];
+      } catch (error) {
+        Object.assign(i, { state: 'failed', why: (error as Error).message });
+      }
+    }
+    jobs.keep(build);
+    tell(r);
+    const bad = items.filter(i => i.state === 'failed');
+    return [
+      `These pictures are made when all parts of the work are built. Until then a plain grey picture of the right size is at each path, so use them now:\n${items
+        .filter(i => i.state !== 'failed')
+        .map(i => `- ${i.path}, ${i.width} x ${i.height}: ${i.shows.slice(0, 140)}${i.people === 'real' ? ' (stays grey: the person puts their own photo there)' : ''}`)
+        .join('\n')}`,
+      bad.length > 0 ? `Not possible:\n${bad.map(i => `- ${i.path}: ${i.why}`).join('\n')}` : '',
+      'Use exactly these paths, each with width, height and an alt text. Do not ask for the same ones again, and do not draw them yourself.',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+  };
+  /** All parts are built, and the turn of the answer is given away: the real pictures are made. What is said of it goes to the model that writes the answer. */
+  const finish = async (job: Job, signal: AbortSignal): Promise<string> => {
+    const wait = job.conduct?.pictures;
+    if (!wait) return '';
+    const ws = job.workspaceId!,
+      made = load(ws),
+      // A part may have been taken back, and the person may have put a photo of their own there meanwhile.
+      items = wait.items.filter(i => fullOf(ws, i.path) && made.some(m => same(m.path, i.path) && m.due)).map((i): Item => ({ ...i, state: 'waiting' }));
+    const r = putOffOf(job.id) ?? begin({ ws, answer: job.id, phase: 'later', model: '', items: [] });
+    if (r.stop.signal.aborted || items.length === 0) {
+      job.conduct!.pictures = undefined;
+      if (!over(r.view)) ended(r, r.stop.signal.aborted ? 'stopped' : 'done');
+      return '';
+    }
+    r.view.items = [...r.view.items.filter(i => i.state === 'photo' || i.state === 'done'), ...items];
+    r.view.startedAt = Date.now();
+    const both = AbortSignal.any([signal, r.stop.signal]),
+      writer = brains.get(job.brainId);
+    let why = '';
+    try {
+      const p = painter() ?? (wait.key ? await fetched(r, wait.key, both) : undefined);
+      if (!p) throw new Error('there is no model on this PC that can make pictures');
+      const away = swaps(writer, p.brain);
+      if (away) r.view.writer = writer!.row.name;
+      await paint(r, p, both, job, away ? (governor.loadTimes.get(writer!.row.id) ?? LOAD_MS) : 0);
+    } catch (error) {
+      why = (error as Error).message;
+    }
+    if (signal.aborted) {
+      // Paused or stopped: those that are still due are made when the work goes on.
+      ended(r, 'stopped');
+      throw new Error('Stopped.');
+    }
+    job.conduct!.pictures = undefined;
+    ended(r, r.stop.signal.aborted ? 'stopped' : why ? 'failed' : 'done', r.stop.signal.aborted ? undefined : why || undefined);
+    const good = items.filter(i => i.state === 'done').length,
+      bad = items.length - good;
+    return [
+      good > 0 ? `${count(good, 'picture')} for this work ${good === 1 ? 'was' : 'were'} made by a picture model and put in place. Nobody looked at ${good === 1 ? 'it' : 'them'} yet; the person can, under "Pictures", and have any of them made anew.` : '',
+      items.some(i => i.state === 'done' && i.people === 'made_up') ? 'The people in them are made up. Say so.' : '',
+      bad > 0 ? `${count(bad, 'picture')} ${bad === 1 ? 'was' : 'were'} not made (${r.stop.signal.aborted ? 'the person stopped this' : why || items.find(i => i.state === 'failed')?.why}), so a plain grey picture is still there. The person can have ${bad === 1 ? 'it' : 'them'} made under "Pictures". Say so.` : '',
+      r.view.items.some(i => i.state === 'photo') ? 'Some pictures are grey places for photos of real people, which the person puts there under "Pictures". Say so.' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+  };
+
   // ---------- the tool
 
   const placeOf = (ctx: ToolCtx) => workspaces.list().find(w => w.id === ctx.workspaceId);
   const may = (ctx: ToolCtx) => ctx.isOwner && !ctx.remote && !core.guards.strict(ctx) && !!ctx.aside && placeOf(ctx)?.write === true;
+  /** The answer whose parts are being built one after the other (parts/conduct.ts), when a builder of it asks. */
+  const inParts = (ctx: ToolCtx): Job | undefined => {
+    const j = ctx.root ? jobs.live.get(ctx.root) : undefined;
+    return j?.conduct && !j.conduct.ended ? j : undefined;
+  };
   const answerOf = (ctx: ToolCtx) => ctx.root ?? ctx.jobId ?? '';
   const writerOf = (ctx: ToolCtx) => {
     const j = ctx.jobId ? jobs.live.get(ctx.jobId) : undefined;
@@ -318,10 +419,12 @@ function install(d: PartDeps) {
         name = placeOf(ctx)?.name ?? '',
         had = all.filter(w => fullOf(ctx.workspaceId!, w.path)).length;
       const swap = p && n && swaps(writer, p.brain) ? writer : undefined,
-        ms = p && n ? likely(n, p.brain, swap) : undefined;
+        ms = p && n ? likely(n, p.brain, swap) : undefined,
+        later = n > 0 && !!inParts(ctx);
       return [
         n && p ? `Make ${count(n, 'picture')} with ${p.name} and save ${n === 1 ? 'it' : 'them'} in "${name}".` : '',
         photos ? `Keep ${count(photos, 'place')} for photos of real people in "${name}". Atlas does not make up their faces.` : '',
+        later ? 'They are made when all parts of the work are built.' : '',
         ms ? `This takes ${aboutTime(ms)}.` : '',
         swap ? `${swap.row.name} makes room for it and is loaded again afterwards.` : '',
         had ? `${count(had, 'picture')} that ${had === 1 ? 'is' : 'are'} there now will be replaced. A copy is kept.` : '',
@@ -342,7 +445,7 @@ function install(d: PartDeps) {
       // After a pause the same is asked for again: what is there already stays.
       const items = all.map((w): Item => {
         const had = before.find(m => same(m.path, w.path));
-        const there = had && had.answer === answer && had.shows === w.shows && had.style === w.style && had.width === w.width && had.height === w.height && fullOf(ws, w.path);
+        const there = had && !had.due && had.answer === answer && had.shows === w.shows && had.style === w.style && had.width === w.width && had.height === w.height && fullOf(ws, w.path);
         return { ...w, state: there ? (had.photo ? 'photo' : 'done') : 'waiting', ...(there ? { at: had.at } : {}) };
       });
       const due = () => items.filter(i => i.state === 'waiting' && i.people !== 'real');
@@ -353,18 +456,13 @@ function install(d: PartDeps) {
         if ('no' in got) return `No pictures were made, because ${got.no}. ${DRAW}`;
         key = got.key;
       }
+      const build = inParts(ctx);
+      if (build) return putOff(build, ws, items, key, of);
       const writer = writerOf(ctx),
         r = begin({ ws, answer, phase: key ? 'download' : 'load', model: p?.name ?? '', items }),
         signal = AbortSignal.any([ctx.signal, r.stop.signal]);
       try {
-        for (const i of items.filter(x => x.state === 'waiting' && x.people === 'real')) {
-          try {
-            save(r, i, photoPlace(i.width, i.height), { photo: true }, of);
-            i.state = 'photo';
-          } catch (error) {
-            Object.assign(i, { state: 'failed', why: (error as Error).message });
-          }
-        }
+        keepPlaces(r, of);
         if (due().length > 0) {
           tell(r);
           await ctx.aside!(async () => {
@@ -501,7 +599,7 @@ function install(d: PartDeps) {
     workspaces.restore(ws, had.kept);
     // What was there until now was kept by that, so the same button brings it back.
     const kept = workspaces.kept(ws).find((k: { path: string }) => same(k.path, had.path)) as { id: string } | undefined;
-    remember(ws, { ...had, photo: undefined, own: undefined, ...had.was, was: about(had), kept: kept?.id, at: Date.now() });
+    remember(ws, { ...had, photo: undefined, own: undefined, due: undefined, ...had.was, was: about(had), kept: kept?.id, at: Date.now() });
     return view(ws);
   };
   routes[`POST ${W}/stop`] = async (req, _r, _u, m) => {
@@ -509,6 +607,12 @@ function install(d: PartDeps) {
       r = batches.get(String(b.id));
     if (!r || r.view.ws !== m[1] || over(r.view)) throw fail(404, 'That has ended already.');
     r.stop.abort();
+    // Nothing is being made yet, so nothing else would say that it has ended.
+    if (r.view.phase === 'later') {
+      const c = jobs.live.get(r.view.answer ?? '')?.conduct;
+      if (c) c.pictures = undefined;
+      ended(r, 'stopped');
+    }
     return { ok: true };
   };
   routes[`PUT ${W}`] = async (req, _r, _u, m) => {
@@ -534,11 +638,11 @@ function install(d: PartDeps) {
     const bytes = Buffer.concat(all);
     if (!isPng(bytes)) throw fail(400, 'That is not a picture Atlas can use.');
     const out = workspaces.writePicture(ws, had.path, bytes);
-    remember(ws, { ...had, was: about(had), kept: out.kept, photo: undefined, own: true, at: Date.now() });
+    remember(ws, { ...had, was: about(had), kept: out.kept, photo: undefined, due: undefined, own: true, at: Date.now() });
     return view(ws);
   };
 
-  core.parts.projectPictures = { may };
+  core.parts.projectPictures = { may, finish };
   live.add({ core, batches });
 }
 

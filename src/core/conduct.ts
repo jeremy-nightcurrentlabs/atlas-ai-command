@@ -5,6 +5,7 @@
 import { extract, isTest, langOf } from './codemap.ts';
 import { FORMS, checkOf, type Check } from './proof.ts';
 import { addressOf, served } from './served.ts';
+import type { Want } from './project-pictures.ts';
 import { HOW } from './trials.ts'; import { asksFirst, kindOf, type Wish } from './wishes.ts'; import type { Strength } from './strength.ts';
 
 export type Part = { title: string; wishes: number[]; files: string[]; state: 'open' | 'working' | 'done' | 'faults' };
@@ -17,6 +18,7 @@ export type Conduct = {
   /** of the part at hand: it was built, its checks were written, and how often it was repaired */ built?: true; tested?: true; tries: number; /** what earlier parts left broken: it waits for the end */ kept: string[]; /** the list of what was asked is of the conductor's making */ listed?: true;
   /** how many tests failed before anything was done */ base: number; changed: string[]; tests?: { passed: number; failed: number };
   /** wishes that only tell what it is about: numbers */ background?: number[]; /** wishes no check had said anything about were gone over once more at the end */ again?: true;
+  /** pictures that were described while the parts were built. They are made in one go at the end, so that the models change places once. key: the download of a picture model */ pictures?: { items: Want[]; key?: string };
   /** what the person added, and which part has it */ added: { text: string; part?: number }[];
   /** done: all parts had their turn. limit: rounds or time were used up. left: it could not go on. nothing: no model wrote anything. */ ended?: 'done' | 'limit' | 'left' | 'nothing'; tried?: true };
 

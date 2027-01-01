@@ -20,6 +20,8 @@ export function phaseWords(b) {
   const all = due(b),
     good = made(b);
   switch (b.phase) {
+    case 'later':
+      return all ? `${plural(all, 'picture')} to be made when the work is built` : `${plural(photos(b), 'place')} for your photos`;
     case 'download':
       return 'Downloading a picture model';
     case 'load':
@@ -41,7 +43,7 @@ export function phaseWords(b) {
 /** How long it is likely to take still. */
 export function leftWords(b, now = Date.now()) {
   if (b.phase === 'download') return b.download?.total ? `${bytes(b.download.done)} of ${bytes(b.download.total)}` : 'Starting';
-  if (!isBusy(b) || b.phase === 'back') return '';
+  if (!isBusy(b) || b.phase === 'back' || b.phase === 'later') return '';
   if (b.until === undefined) return 'The first time, so Atlas does not know yet how long it takes';
   const s = Math.ceil((b.until - now) / 1000);
   if (s <= 0) return 'Almost ready';
@@ -50,6 +52,7 @@ export function leftWords(b, now = Date.now()) {
 
 /** Why the model that writes is not writing just now. */
 export function roomWords(b) {
+  if (b.phase === 'later') return due(b) ? 'They are made together at the end, so that the models change places only once. Until then plain grey pictures stand in for them.' : '';
   if (b.phase === 'download') return 'This happens once. The model stays on this PC for the next pictures.';
   if (!b.writer) return '';
   if (b.phase === 'load') return `${b.writer} leaves the graphics card for a moment, to make room. It comes back when all pictures are there.`;
@@ -75,7 +78,7 @@ export function cropOf(w, hi, width, height) {
 const stateWords = i => ({ waiting: 'Waits', making: i.of ? `Step ${i.step} of ${i.of}` : 'Being made', failed: 'Not made', photo: 'Your photo goes here' })[i.state] || '';
 const fileName = p => p.split('/').at(-1);
 /** The words for somebody who cannot see the picture: what was asked for. */
-const altOf = p => (p.photo ? 'A grey place for your photo' : p.own ? 'Your own picture' : p.shows);
+const altOf = p => (p.photo || p.due ? 'A plain grey picture that keeps the place' : p.own ? 'Your own picture' : p.shows);
 
 /**
  * o: { live, here(): the workspace on screen, talk(id): its conversation, write(): may files be changed, show(): brings the Pictures tab to the front,
@@ -156,7 +159,7 @@ export function makePictures(o) {
       card.classList.toggle('short', s === 'warn' || s === 'stop');
       if (title.textContent !== words) title.textContent = words;
       clock(b);
-      barBox.hidden = !busy;
+      barBox.hidden = !busy || b.phase === 'later';
       barBox.classList.toggle('wp-unknown', far === undefined);
       bar.style.width = far === undefined ? '' : `${far}%`;
       if (far === undefined) barBox.removeAttribute('aria-valuenow');
@@ -205,7 +208,7 @@ export function makePictures(o) {
     if (kids.length !== t.picEl.children.length || kids.some((k, n) => t.picEl.children[n] !== k)) swap(t.picEl, kids);
   }
   /** While they are made the card says all there is to say, so the line "Using a tool" is not needed. */
-  const covers = t => [...batches.values()].some(b => isBusy(b) && b.answer && (b.answer === t.jobId || t.picIds?.has(b.id)));
+  const covers = t => [...batches.values()].some(b => isBusy(b) && b.phase !== 'later' && b.answer && (b.answer === t.jobId || t.picIds?.has(b.id)));
 
   function clocks() {
     const busy = [...batches.values()].filter(isBusy);
@@ -311,7 +314,7 @@ export function makePictures(o) {
   };
 
   const busyOf = p => here().find(b => isBusy(b) && b.items.some(i => i.path === p.path && (i.state === 'waiting' || i.state === 'making')));
-  const tagOf = p => (p.photo ? 'Your photo goes here' : p.own ? 'Your own' : p.people === 'made_up' ? 'Made-up people' : '');
+  const tagOf = p => (p.photo ? 'Your photo goes here' : p.due ? 'Not made yet' : p.own ? 'Your own' : p.people === 'made_up' ? 'Made-up people' : '');
 
   function chooser() {
     const m = now.models;
@@ -353,7 +356,7 @@ export function makePictures(o) {
               { type: 'button', class: 'wp-cell', 'data-key': `pick:${p.path}`, onclick: () => choose(p.path) },
               h('img', { src: src(o.here(), p.path, p.changedAt), alt: altOf(p), loading: 'lazy' }),
               h('span', { class: 'wp-name', translate: 'no', text: fileName(p.path) }),
-              busyOf(p) ? h('span', { class: 'wp-tag busy', text: 'Being made anew' }) : tagOf(p) ? h('span', { class: `wp-tag${p.photo ? ' due' : ''}`, text: tagOf(p) }) : null,
+              busyOf(p) ? h('span', { class: 'wp-tag busy', text: p.due ? 'Made at the end' : 'Being made anew' }) : tagOf(p) ? h('span', { class: `wp-tag${p.photo || p.due ? ' due' : ''}`, text: tagOf(p) }) : null,
             ),
           ),
         ),
@@ -375,7 +378,7 @@ export function makePictures(o) {
       oninput: e => typed.set(p.path, e.target.value),
     });
     area.value = text;
-    const remake = button(p.photo ? '' : 'primary', 'pictures-again', 'refresh', b ? 'Being made...' : 'Make a new one', e => again(p, e.currentTarget), { disabled: !!b || !now.model });
+    const remake = button(p.photo ? '' : 'primary', 'pictures-again', 'refresh', b ? 'Being made...' : p.due ? 'Make this picture' : 'Make a new one', e => again(p, e.currentTarget), { disabled: !!b || !now.model });
     const mine = button(p.photo ? 'primary' : '', 'pictures-own', 'upload', 'Use my own photo...', e => own(p, e.currentTarget), { disabled: !!b });
     return [
       h(
@@ -383,7 +386,7 @@ export function makePictures(o) {
         { class: 'wp-top' },
         button('ghost', 'pictures-all', 'left', 'All pictures', () => choose('')),
         h('span', { class: 'ws-path', translate: 'no', title: p.path, text: fileName(p.path) }),
-        tagOf(p) ? h('span', { class: `wp-tag${p.photo ? ' due' : ''}`, text: tagOf(p) }) : null,
+        tagOf(p) ? h('span', { class: `wp-tag${p.photo || p.due ? ' due' : ''}`, text: tagOf(p) }) : null,
       ),
       h(
         'div',
@@ -409,7 +412,7 @@ export function makePictures(o) {
           write && !now.models.length ? h('p', { class: 'hint' }, 'There is no model on this PC that can make pictures. ', h('a', { href: '#/models', text: 'Get one on the Models screen' }), '.') : null,
           write ? h('div', { class: 'row wrap' }, remake, p.photo ? null : mine, p.back ? button('', 'pictures-back', 'history', 'Put the earlier one back', e => putBack(p, e.currentTarget), { disabled: !!b }) : null) : null,
           write && now.models.length ? chooser() : null,
-          h('p', { class: 'meta' }, `${p.width} x ${p.height}`, p.model && !p.own && !p.photo ? ` · ${p.model}` : ''),
+          h('p', { class: 'meta' }, `${p.width} x ${p.height}`, p.model && !p.own && !p.photo && !p.due ? ` · ${p.model}` : ''),
         ),
       ),
     ];

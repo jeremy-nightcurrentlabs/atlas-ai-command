@@ -23,6 +23,7 @@ const WORDS: Record<string, { is: string; args: Record<string, string> }> = {
   try_page: { is: 'Opens a web page anew, does the steps and says after each one what the page shows and which errors came.', args: { path: 'The page, such as "index.html".', steps: 'In order, for example ["click New game", "press ArrowLeft x3", "type hello in #name", "wait 500", "js score"].' } },
   keep_plan: { is: 'The list of what was asked for. Send only lines that are new or finished. Give a check with a line, and Atlas does it and ticks the line.', args: { lines: '' } },
   how_to: { is: 'Reads a sheet with tested code.', args: { name: 'The name of the sheet.' } },
+  make_pictures: { is: 'Has photos and other pictures made by a picture model and saved as PNG files in the workspace. Ask for all of them in one call, before you write the page.', args: { pictures: '' } },
   delete_file: { is: 'Deletes a file. Only when the person asked for that.', args: { path: 'The file.' } },
   rename_file: { is: 'Renames or moves a file.', args: { from: 'The file now.', to: 'Its new path.' } },
 };
@@ -46,13 +47,15 @@ export function inShort(t: ToolDef): ReturnType<typeof slim> {
 const FIRST = ['list_files', 'read_file', 'search_files', 'write_file', 'edit_file', 'check_project', 'run_command'];
 /** Is the request about something that is opened in a browser? */
 export const aboutPage = (words: string) => /\b(?:html?|web ?(?:page|site|app)s?|pages?|sites?|browser|games?|canvas|css|buttons?|screen)\b/i.test(words);
+/** Is the request about something that shows pictures? A website mostly does, a program with a window mostly does not. */
+export const aboutPictures = (words: string) => /\b(?:pictures?|photos?|images?|illustrations?|portraits?|galler(?:y|ies)|banners?|backgrounds?|web ?sites?|home ?pages?|landing pages?)\b/i.test(words);
 /**
  * The tools a small model is told about: the few every job needs, those Atlas itself speaks of (said), those it fetched (opened), and the one that gets the others.
  * said: what Atlas tells it, without the text of files. Named there and not offered, a tool would be guessed.
  */
-export function fewTools(all: ToolDef[], o: { page: boolean; said: string; opened?: string[]; plan?: boolean }, memory: number, share = 0.4): ToolDef[] {
+export function fewTools(all: ToolDef[], o: { page: boolean; pictures?: boolean; said: string; opened?: string[]; plan?: boolean }, memory: number, share = 0.4): ToolDef[] {
   if (!all.length) return [];
-  const names = new Set([...FIRST, ...(o.page ? ['try_page'] : []), ...(o.plan ? ['keep_plan'] : []), ...(o.opened ?? []).slice(0, 8), ...(o.said.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [])]);
+  const names = new Set([...FIRST, ...(o.page ? ['try_page'] : []), ...(o.pictures ? ['make_pictures'] : []), ...(o.plan ? ['keep_plan'] : []), ...(o.opened ?? []).slice(0, 8), ...(o.said.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? [])]);
   const few = fitTools(all.filter(t => names.has(t.name)).map(t => ({ ...t, ...inShort(t) })), {}, Math.floor(memory * share / 0.4), FIRST), rest = all.filter(t => !few.some(f => f.name === t.name));
   const real = all.filter(t => few.some(f => f.name === t.name));
   return rest.length ? [...real, moreTool(rest, true)] : real;

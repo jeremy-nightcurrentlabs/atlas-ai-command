@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { aboutTime, isPng, pathOf, photoPlace, pickPainter, sizeOf, wantsFrom } from '../src/core/project-pictures.ts';
+import { aboutPictures, fewTools } from '../src/core/small.ts';
+import type { ToolDef } from '../src/core/tools/types.ts';
 import { finished, makeRig, picCfg, sleep, tmpDir, until, type Rig } from './helpers.ts';
 
 const stage = { path: 'assets/images/stage.png', shows: 'An empty theatre stage with a wooden floor in warm light.', people: 'none', width: 1200, height: 600, place: 'top of index.html' };
@@ -197,4 +199,14 @@ test('stopping only the pictures lets the work go on, and stopping the work leav
     await sleep(50);
     assert.ok(!fs.existsSync(path.join(d.dir, stage.path)));
   } finally { await d.close(); }
+});
+
+test('a small model is told about it only when the request is about pictures, and in few words', () => {
+  for (const t of ['Build a website for my group', 'Add a photo of the stage at the top', 'a gallery']) assert.ok(aboutPictures(t), t);
+  for (const t of ['Repair the login', 'Make a game with a canvas', 'Write a program that sorts a list']) assert.ok(!aboutPictures(t), t);
+  const tool = (name: string) => ({ name, title: name, group: 'Files', risk: 'change', description: 'x', parameters: { type: 'object', properties: {} }, run: async () => '' }) as unknown as ToolDef;
+  const all = ['read_file', 'write_file', 'make_pictures'].map(tool),
+    names = (pictures: boolean) => fewTools(all, { page: true, pictures, said: '' }, 32_000).map(t => t.name);
+  assert.ok(names(true).includes('make_pictures'));
+  assert.ok(!names(false).includes('make_pictures'));
 });

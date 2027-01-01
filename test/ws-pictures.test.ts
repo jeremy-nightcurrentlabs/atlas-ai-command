@@ -20,6 +20,8 @@ test('each step says in plain words what happens', () => {
   assert.equal(phaseWords(batch('done', ['done', 'photo'])), '1 picture made with Painter');
   assert.equal(phaseWords(batch('done', ['photo', 'photo'])), '2 places for your photos');
   assert.equal(phaseWords(batch('done', ['done', 'failed'])), '1 of 2 pictures made');
+  assert.equal(phaseWords(batch('later', ['waiting', 'waiting', 'photo'])), '2 pictures to be made when the work is built');
+  assert.equal(leftWords(batch('later', ['waiting'])), '');
   assert.equal(phaseWords(batch('stopped', ['done', 'failed'])), 'Stopped after 1 picture');
   assert.equal(phaseWords(batch('stopped', ['failed'])), 'No pictures were made, because this was stopped');
 });

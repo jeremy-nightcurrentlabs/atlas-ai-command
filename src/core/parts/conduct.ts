@@ -22,11 +22,11 @@ import { Workspaces } from '../workspace.ts';
 import { asked } from './first-look.ts';
 import { scratch } from './plan.ts'; import { briefOf, readmeFor } from '../brief.ts';
 import { TEST_ORDER, WEIGH_ORDER, PLAN_ORDER, against, buildOrder, buildTask, byHeadings, checksFrom, doneBy, factsOf, isLarge, mostOf, namesOn, onlyPage, planFrom, planTask, repairTask, roomIn, testTask, weighTask, type Conduct, type Source, type Ways, type WishCheck } from '../conduct.ts';
-import { odd, parseProgram, type Outcome } from '../trials.ts'; import { kindOf, lineOf, wishesOf } from '../wishes.ts'; import { strengthOf } from '../strength.ts';
+import { odd, parseProgram, type Outcome } from '../trials.ts'; import { kindOf, lineOf, wishesOf } from '../wishes.ts'; import { strengthOf } from '../strength.ts'; import { aboutPage, aboutPictures } from '../small.ts';
 
 /** For one answer. Rounds are those of all its helpers together. */
 const LIMITS = { rounds: 500, ms: 4 * 3_600_000, build: 26, repair: 14, tries: 3 };
-const TOOLS = ['read_file', 'write_file', 'edit_file', 'run_command', 'check_project', 'try_page'], LOOK = ['search_files', 'code_find'];
+const TOOLS = ['read_file', 'write_file', 'edit_file', 'run_command', 'check_project', 'try_page', 'make_pictures'], LOOK = ['search_files', 'code_find'];
 const TEXT = /\.(?:html?|css|m?[jt]sx?|cjs|cts|mts|py|java|kts?|cs|c|cc|cpp|h|hpp|go|rs|rb|php|swift|lua|sh|ps1|bat|sql|vue|svelte|json|ya?ml|toml|ini|xml|svg|md|txt|csv)$|^(?:Dockerfile|Makefile)$/i, NOT = /^(?:package-lock\.json|.*\.min\.\w+|.*\.lock)$/i;
 const MOST_FILES = 200, MOST_FAULTS = 8, MOST_WEIGHED = 8, ONE = 60_000, ALL = 240_000;
 class Limit extends Error {}
@@ -77,7 +77,14 @@ function install({ core }: PartDeps) {
       c = job.conduct = { asked: words, before, wishes, design: '', start: '', checks: [], rounds: 0, ms: 0, tries: 0, kept: [], base: 0, changed: [], added: [] };
       aiLog(job.id, 'a large request is built in parts', { wishes: wishes.length, letters: words.length, model: small });
     } else if (!mayRun(job, ctx, brain, c.asked)) { c.ended = 'left'; return c.changed.length ? tell(job, c, [], false) : null; }
-    try { return await ctx.aside!(() => conduct(job, c, ctx, brain, hear)); }
+    try {
+      return await ctx.aside!(async () => {
+        const out = await conduct(job, c, ctx, brain, hear);
+        // The pictures the parts asked for, all in one go, so that the models change places once (parts/project-pictures.ts).
+        const seen: string = c.pictures && !ctx.signal.aborted ? await core.parts.projectPictures.finish(job, ctx.signal) : ''; jobs.keep(job);
+        return out && seen ? { ...out, say: `${seen}\n\n${out.say}` } : out;
+      });
+    }
     catch (e) {
       if (ctx.signal.aborted) return null;      // paused or stopped: where it stood is kept
       aiLog(job.id, 'BUILDING IN PARTS ENDED WITH A FAULT', { why: String((e as Error).message).slice(0, 200) }); c.ended = 'left'; jobs.keep(job);
@@ -87,7 +94,8 @@ function install({ core }: PartDeps) {
 
   async function conduct(job: Job, c: Conduct, ctx: ToolCtx, brain: Brain, hear: () => boolean): Promise<{ say: string; done: boolean } | null> {
     const id = job.workspaceId!, w = core.workspaces.get(id), conf = brain.row.config, memory = Number(conf.ctx ?? conf.numCtx) || (brain.managed ? 8192 : 32_000), room = roomIn(memory), most = mostOf(strengthOf(brain));
-    const run = commands(job, ctx) === 'free', pages = !!core.parts.pages?.room && tools.offer(ctx, ['try_page']).length > 0, trials = run && core.parts.trials?.may(ctx) === true, order = buildOrder(w.name.replace(/["\n]/g, ' '));
+    const pictures = (aboutPage(c.asked) || aboutPictures(c.asked)) && tools.offer(ctx, ['make_pictures']).length > 0;
+    const run = commands(job, ctx) === 'free', pages = !!core.parts.pages?.room && tools.offer(ctx, ['try_page']).length > 0, trials = run && core.parts.trials?.may(ctx) === true, order = buildOrder(w.name.replace(/["\n]/g, ' ')) + (pictures ? ' When your part should show photos or other pictures, ask for them with make_pictures, all in one call, before you write the page; draw only icons and simple shapes yourself, and never invent the face of a real person.' : '');
     let since = Date.now(); const keep = () => { const now = Date.now(); c.ms += now - since; since = now; jobs.keep(job); };
     const stopped = () => { if (ctx.signal.aborted) throw new Error('Stopped.'); };
     const doing = async <T>(name: string, what: () => Promise<T>): Promise<T> => { job.tool = { name, title: tools.get(name)?.title ?? name, state: 'working', own: true }; jobs.emit('job', job); try { return await what(); } finally { job.tool = undefined; jobs.emit('job', job); } };
@@ -97,7 +105,7 @@ function install({ core }: PartDeps) {
     /** One helper. Its line on the screen goes when it has ended, unless it is the one that built a part: weighing alone would fill the list. */
     const ask = async (role: HelperRole, task: string, how: string, rounds: number, stays = false) => {
       stopped(); keep(); const left = limits.ms - c.ms, may = Math.min(rounds, limits.rounds - c.rounds); if (left < 1000 || may < 1) throw new Limit();
-      const names = role === 'builder' ? [...TOOLS, ...(files.length > 60 ? LOOK : [])].filter(n => run || (n !== 'run_command' && n !== 'check_project')) : [];
+      const names = role === 'builder' ? [...TOOLS, ...(files.length > 60 ? LOOK : [])].filter(n => (run || (n !== 'run_command' && n !== 'check_project')) && (pictures || n !== 'make_pictures')) : [];
       const j = await core.parts.helpers.piece({ role, task, rounds: may }, how, names, job, { ...ctx, signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(left)]) });
       c.rounds += (j.toolSteps ?? 0) + 1; if (!stays && job.helpers) job.helpers = job.helpers.filter(h => h.id !== j.id);
       if (role === 'builder') { if (j.changed?.length) jobs.touched(job, j.changed); renew(); }

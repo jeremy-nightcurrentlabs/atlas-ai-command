@@ -173,6 +173,9 @@ on private network addresses, and only once the owner opened it for people, link
   yes is a question of the tool registry that only Atlas can bring up; it covers one answer, and what it rests on is looked at again
   while the model works. Without a yes the usual model does the part and the answer says so. The tool `ask_expert` puts one question
   to a stronger model.
+- **Pictures of a project** (`parts/project-pictures.ts`, `project-pictures.ts`, screen in `ui/ws-pictures.js`): the tool `make_pictures`
+  takes all pictures of a request at once, gives the turn of the answer away (`ctx.aside`), has them made and takes the turn back. Work that is
+  built in parts collects them in `conduct.pictures`; plain grey ones stand in until they are made at the end.
 - **Second opinion** (`parts/online-review.ts`, `review.ts`, screen in `ui/ws-second.js`): a model the owner chose looks at finished work.
   `review.ts` is pure: it packs the request, the changes and the files around them (`codeMap.around`), reads the answer, and keeps a
   fault as "placed" only when the code it quotes is really in the file. The part shows the package, sends it only with the mark of the

@@ -69,7 +69,7 @@ test('checks are taken only for the sentences of the part, and a weighing counts
 const ASK = 'Make a small program for notes.\n- one is kept\n- two is kept\n- three is kept\n- four is kept\n- five is kept\n- six is kept';
 const PLAN = '{"design": "each word stands in a file of its own", "start": "node app.mjs", "parts": [{"title": "Begin", "wishes": [1, 2, 3], "files": ["a.txt"]}, {"title": "Middle", "wishes": [4, 5], "files": ["b.txt"]}, {"title": "End", "wishes": [6], "files": ["c.txt"]}]}';
 const NAMES = ['', 'small', 'one', 'two', 'three', 'four', 'five', 'six'];
-type Say = string | [string, string][];
+type Say = string | [string, string | object][];      // [file, text], or [tool, its details]
 /** A core whose model is played by `play`. A program check "run cat FILE", "says X" is really looked up in the project. */
 async function bench(o: { dir?: string; project?: string; strength?: string } = {}) {
   const rig = await makeRig({ delay: 5, ...(o.dir ? { dir: o.dir } : {}) }), core = rig.core, dir = o.project ?? tmpDir('conduct'); let ws = core.workspaces.list()[0]?.id;
@@ -89,7 +89,7 @@ async function bench(o: { dir?: string; project?: string; strength?: string } = 
     if (last.role === 'tool' && kind !== 'answer') { ctx.onDelta('Written.'); return; }
     calls.push({ kind, text: kind === 'answer' ? req.messages.map((m: any) => m.content).join('\n---\n') : first, tools: (req.tools ?? []).map((t: any) => t.name) }); turns.set(kind, (turns.get(kind) ?? 0) + 1);
     const said = await b.play(kind, first, turns.get(kind)!); if (ctx.signal.aborted) throw new Error('aborted');
-    if (typeof said === 'string') ctx.onDelta(said); else ctx.onToolCalls(said.map(([p, content]) => ({ id: `c${++n}`, name: 'write_file', args: { path: p, content } })));
+    if (typeof said === 'string') ctx.onDelta(said); else ctx.onToolCalls(said.map(([p, content]) => typeof content === 'object' ? { id: `c${++n}`, name: p, args: content } : ({ id: `c${++n}`, name: 'write_file', args: { path: p, content } })));
   };
   const submit = (content = ASK, more = {}) => core.jobs.submitText({ brainId: brain, messages: [{ role: 'user', content }], tools: true, workspaceId: ws, space: 'workspace', ...more });
   return Object.assign(b, { submit, run: async (content?: string, more = {}) => { for (const f of ['a.txt', 'b.txt', 'c.txt']) fs.rmSync(path.join(dir, f), { force: true }); return finished(core, submit(content, more).id, 40_000); }, close: () => rig.close() });
@@ -289,5 +289,21 @@ test('builders are told the notes of the project and what its README demands', a
   try {
     await b.run(); const of = (r: RegExp) => systems.filter(s => r.test(s)); assert.ok(of(/^You are a builder/).length >= 3);
     for (const s of of(/^You are a builder/)) { assert.match(s, /every file in small letters/); assert.match(s, /never stand in a file twice/); } assert.match(of(/^You plan work/)[0], /every file in small letters/); assert.doesNotMatch(of(/^You write checks/)[0], /small letters/);
+  } finally { await b.close(); }
+});
+
+test('pictures that the parts ask for are made together at the end, in one swap, and plain ones stand in until then', async () => {
+  const b = await bench(), made: string[] = [], phases: string[] = [], before: boolean[] = []; b.core.tools.setPolicy('make_pictures', 'allow');
+  const pic = (path: string, people = 'none') => ({ pictures: [{ path, shows: `A wooden stage in warm light, seen from ${path}.`, people, width: 640, height: 400 }] });
+  b.play = async (k, t) => { if (k === 'build') phases.push((await show()).batches[0]?.phase ?? 'none'); return (k === 'build' ? [...usual(k, t) as [string, string][], ...(partOf(t) === 1 ? [['make_pictures', pic('img/a.png')], ['make_pictures', pic('img/anna.png', 'real')]] : partOf(t) === 2 ? [['make_pictures', pic('img/b.png', 'made_up')]] : []) as [string, object][]] : usual(k, t)); };
+  b.core.jobs.on('job', (j: any) => { if (j.kind !== 'image' || j.state !== 'running' || made.includes(j.id)) return; made.push(j.id); before.push(fs.existsSync(path.join(b.dir, 'c.txt'))); });
+  const show = async () => (await fetch(`${b.core.url}/api/project-pictures/${b.ws}`, { headers: { Authorization: `Bearer ${b.core.token}` } })).json() as Promise<any>;
+  try {
+    const j = await b.run(`${ASK}\n- the web page shows photos of the stage`); assert.equal(j.result, 'ok', j.detail);
+    assert.ok(b.calls.filter(c => c.kind === 'build').every(c => c.tools.includes('make_pictures'))); assert.deepEqual(before, [true, true], 'after the last part, and only the two that are due');
+    const v = await show(), of = (p: string) => v.pictures.find((x: any) => x.path === p); assert.equal(v.batches.length, 1); assert.equal(v.batches[0].phase, 'done'); assert.equal(phases.join(), 'none,later,later,later');
+    assert.deepEqual(v.batches[0].items.map((i: any) => [i.path, i.state]).sort(), [['img/a.png', 'done'], ['img/anna.png', 'photo'], ['img/b.png', 'done']]); assert.equal(of('img/a.png').due, undefined); assert.ok(of('img/a.png').model); assert.equal(of('img/anna.png').photo, true);
+    const said = b.calls.at(-1)!.text; assert.match(said, /2 pictures for this work were made/); assert.match(said, /people in them are made up/); assert.match(said, /grey places for photos of real people/); assert.equal(j.conduct.pictures, undefined);
+    assert.deepEqual(b.core.answers.changes(j.id, b.ws).map((f: any) => f.path).sort(), ['a.txt', 'b.txt', 'c.txt', 'img/a.png', 'img/anna.png', 'img/b.png']);
   } finally { await b.close(); }
 });

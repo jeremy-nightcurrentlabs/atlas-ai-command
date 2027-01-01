@@ -9,10 +9,10 @@ export type Want = { path: string; shows: string; style: string; place: string; 
 export type ItemState = 'waiting' | 'making' | 'done' | 'failed' | 'photo';
 /** photo: a plain picture that keeps the place for a photo of the person's own. */
 export type Item = Want & { state: ItemState; why?: string; step?: number; of?: number; at?: number };
-export type Phase = 'download' | 'load' | 'make' | 'back' | 'done' | 'stopped' | 'failed';
-/** What is kept of a picture that was made. kept: the version before this one, under "Kept versions". own: the person put a picture of their own there. */
-/** What was made. kept: the version before it, and was: what belonged to that one. */
-type Version = { seed?: number; model?: string; photo?: true; own?: true };
+/** later: work that is built in parts (parts/conduct.ts) gets all its pictures in one go at the end. */
+export type Phase = 'later' | 'download' | 'load' | 'make' | 'back' | 'done' | 'stopped' | 'failed';
+/** What was made. kept: the version before it, under "Kept versions", and was: what belonged to that one. own: the person put a picture of their own there. due: a plain picture is there, and the real one was not made yet. */
+type Version = { seed?: number; model?: string; photo?: true; own?: true; due?: true };
 export type Made = Want & Version & { answer?: string; at: number; kept?: string; was?: Version & Pick<Want, 'shows' | 'people'> };
 
 export const MOST = 12;
@@ -106,7 +106,9 @@ const crcChunk = (type: string, data: Buffer) => {
 };
 
 /** A plain grey PNG with the outline of a head and shoulders: it says "a photo goes here" in every language, and nobody takes it for a person. */
-export function photoPlace(width: number, height: number): Buffer {
+export const photoPlace = (width: number, height: number): Buffer => greyPlace(width, height, true);
+/** A plain grey picture of the right size. person: with head and shoulders on it. */
+export function greyPlace(width: number, height: number, person = false): Buffer {
   const raw = Buffer.alloc((width + 1) * height),
     r = Math.min(width, height) * 0.17,
     cx = width / 2,
@@ -118,7 +120,7 @@ export function photoPlace(width: number, height: number): Buffer {
     for (let x = 0; x < width; x++) {
       const head = (x - cx) ** 2 + (y - cy) ** 2 <= r * r,
         body = y >= top && y <= top + tall && ((x - cx) / wide) ** 2 + ((y - top - tall) / tall) ** 2 <= 1;
-      raw[y * (width + 1) + 1 + x] = head || body ? 158 : 214;
+      raw[y * (width + 1) + 1 + x] = person && (head || body) ? 158 : 214;
     }
   }
   const head = Buffer.alloc(13);
