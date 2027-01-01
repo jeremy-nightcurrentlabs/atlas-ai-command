@@ -8,8 +8,10 @@ import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import type { ChatMessage } from '../src/core/brains/types.ts';
 import { Readings } from '../src/core/readings.ts';
+import { onlyReads } from '../src/core/connectors.ts';
+import { told, toldLater } from '../src/core/parts/browser-control.ts';
 import { tokens } from '../src/core/toolbox.ts';
-import { makeRig, tmpDir, until, type Rig } from './helpers.ts';
+import { makeRig, textCfg, tmpDir, until, type Rig } from './helpers.ts';
 // @ts-expect-error a page of the screens, without types
 import { earlier } from '../src/ui/ask-talk.js';
 
@@ -105,4 +107,40 @@ test('the room is kept: the newest first, cut with its end line, less when it wa
   const out = r.into(job.messages, one); assert.deepEqual(out.map(m => m.role), ['user', 'assistant', 'user', 'assistant', 'tool', 'assistant', 'user']); assert.ok(out.every(m => !('read' in m))); assert.equal(job.messages.length, 5); assert.ok(r.into(job.messages, null).every(m => !('read' in m)));
   // Somebody else's question, or one of a helper, gets nothing.
   for (const [who, mine] of [[{ ...job, userId: 'sam', messages: fresh('new') }, true], [{ ...job, messages: fresh('new') }, false], [{ ...job, workspaceId: 'x', messages: fresh('new') }, true]] as const) { r.takeIn(who, mine); assert.equal(r.has(who), false); }
+});
+
+test('emails, connectors and the browser: the same, with what their words ask for, and a step is never told as one to do again', async () => {
+  const rig = await makeRig(), ai = await talker(rig), { core } = rig, marks: any[] = [];
+  const tool = (name: string, group: string, more: object) => core.tools.register({ name, title: name, group, risk: 'look', usual: 'allow', description: name, parameters: { type: 'object', properties: {} }, ...more } as any);
+  tool('t_mail', 'Email', { theirs: true, reads: () => 'box', run: async () => 'The invoice says PAPAYA.' });
+  tool('t_do', 'Browser control', { theirs: true, reads: () => '', later: { as: 't_look', words: toldLater }, run: async () => '[3] button "Pay KUMQUAT"' }); tool('t_look', 'Browser control', { theirs: true, reads: () => '', run: async () => 'x' });
+  try {
+    const ask = async (messages: unknown[]) => { const { id } = await call(rig, '/api/chat', { brainId: ai.id, messages, tools: true }); marks.push(core.tools.marks({ jobId: id } as any)); await until(() => !!core.jobs.get(id)?.result); return id as string; };
+    ai.script.push({ name: 't_mail', args: {} }, { name: 't_do', args: {} }); const a = await ask([{ role: 'user', content: 'What is in the mail?' }]);
+    await ask([{ role: 'user', content: 'What is in the mail?' }, { role: 'assistant', content: 'An invoice.', job: a }, { role: 'user', content: 'More.' }]);
+    const q = ai.asked.at(-1), did = q.messages.flatMap((m: any) => m.tool_calls ?? []).map((c: any) => c.function.name);
+    assert.match(said(q), /PAPAYA/); assert.match(said(q), /- button "Pay KUMQUAT"/); assert.ok(!said(q).includes('[3]')); assert.deepEqual(did, ['t_mail', 't_look']); assert.deepEqual(marks.at(-1), { wary: true, outside: true });
+    assert.ok(!onDisk(rig.dir).includes('PAPAYA') || !JSON.stringify(core.jobs.get(a)).includes('tool'), 'not kept with the conversation');
+  } finally { ai.close(); await rig.close(); }
+  assert.match(toldLater(told({ title: 'Shop', lines: ['[1] link "A"', 'Words [2] stay', '[12] button "B"'], frames: [] } as any, 'https://x.example/')), /- link "A"\nWords \[2\] stay\n- button "B"[\s\S]*Look with browser_read/);
+  for (const [n, h, yes] of [['get_issue', undefined, true], ['github.searchCode', undefined, true], ['list', {}, true], ['getaway_book', undefined, false], ['send_mail', undefined, false], ['send_mail', { readOnlyHint: true }, true], ['get_it_done', { readOnlyHint: false }, false], ['read_and_burn', { destructiveHint: true }, false]] as const) assert.equal(onlyReads(n, h), yes, n);
+});
+
+test('work in steps: what the plan read counts for the work after it', () => {
+  const r = new Readings(), job = { id: 'now', userId: 'owner', space: 's', messages: [] as ChatMessage[] }, no = { wary: false, outside: false }, n = (id: string, text: string, w = no) => { r.note({ ...job, id }, 'b', { id, name: 'read_file', args: { path: text } }, text, '', w); };
+  n('plan', 'PLUM', { wary: false, outside: true }); r.hand('plan', 'build'); n('build', 'PEAR'); r.hand('none', 'build');
+  job.messages = [{ role: 'user', content: 'q' }, { role: 'assistant', content: 'a', read: 'build' }, { role: 'user', content: 'more' }];
+  r.takeIn(job, true); const got = r.pick(job, { place: 'this-pc', row: { id: 'b' } } as any, 32_000, null, () => true)!.turns.get('build')!.map(m => m.content).join(' '); assert.match(got, /PLUM/); assert.match(got, /PEAR/); assert.equal(r.knows('plan'), true);
+});
+
+test('a picture counts as words of strangers on every screen, also when it is added later', async () => {
+  const rig = await makeRig(), { core } = rig, png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  try {
+    const id = core.brains.add({ name: 'Eyes', kind: 'builtin-text', config: { ...textCfg(1000, ['--delay', '2', '--words', '400']), ctx: 32_768, mmprojPath: path.join(rig.dir, 'eyes.gguf') } }).row.id;
+    const ask = async (messages: unknown[]) => { const { id: j } = await call(rig, '/api/chat', { brainId: id, messages, space: 'workspace', tools: true }); return { j, heard: core.jobs.get(j)?.heard, given: core.tools.wasGiven(j) }; };
+    const plain = await ask([{ role: 'user', content: 'Hello' }]); assert.ok(!plain.heard && !plain.given);
+    const pic = await ask([{ role: 'user', content: 'What is this?', images: [png] }]); assert.ok(pic.heard); assert.ok(pic.given);
+    // Added while the model works.
+    const { id: late } = await call(rig, '/api/chat', { brainId: id, messages: [{ role: 'user', content: 'Write.' }], space: 'workspace', tools: true }); assert.ok(!core.tools.wasGiven(late)); await call(rig, `/api/jobs/${late}/remark`, { text: 'like this', images: [png] }); assert.ok(core.tools.wasGiven(late)); assert.ok(core.jobs.get(late)!.heard); await core.jobs.stopJob(late);
+  } finally { await rig.close(); }
 });

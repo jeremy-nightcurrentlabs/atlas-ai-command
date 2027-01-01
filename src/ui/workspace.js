@@ -26,6 +26,8 @@ import { liftButton } from './guards.js';
 import { handsBox } from './people-pool.js';
 import { planLine } from './plans.js';
 import { makePreview, startPreviews, isPage } from './ws-preview.js';
+import { canFind, openFind as findInPage } from './find-bar.js';
+import { inApp } from './text-keys.js';
 import { tooSoon, EARLY_WORDS } from './stop-guard.js';
 import { openList, isOpen as listOpen } from './ws-palette.js';
 import { makeTests } from './ws-tests.js';
@@ -1903,6 +1905,7 @@ function fileKey(k) {
   if (k === 's' && tab?.editor && canWrite()) return () => saveTab(tab);
   const words = text || (tab?.type === 'file' && tab.info.kind === 'text' && tab.info.language === 'markdown' ? tab : null);
   if (k === 'f' && words) return () => openFind(words);
+  if (k === 'f' && tab?.mode !== 'edit' && tab?.live?.el.isConnected && inApp() && canFind()) return () => findInPage(tab.live.finder);
   if (k === 'h' && words && canWrite()) return () => openFind(words, true);
   if (k === 'g' && text) return () => goToLine(text);
   if (k === 'w' && tab) return () => closeTab(tab).then(() => { if (document.activeElement === document.body) openText()?.editor.focus(); });

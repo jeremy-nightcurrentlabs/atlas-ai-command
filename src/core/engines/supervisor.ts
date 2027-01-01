@@ -32,6 +32,8 @@ export interface EngineProc {
 export interface Supervisor {
   start(spec: EngineSpec, signal?: AbortSignal): Promise<EngineProc>;
   stopAll(): Promise<void>;
+  /** The process numbers of the engines that run now. */
+  pids?(): Set<number>;
 }
 
 export function freePort(): Promise<number> {
@@ -205,5 +207,6 @@ export class ProcessSupervisor implements Supervisor {
     return proc;
   }
 
+  pids(): Set<number> { return new Set([...this.procs].map(p => p.pid).filter(p => p > 0)); }
   async stopAll() { await Promise.all([...this.procs].map(p => p.stop())); }
 }

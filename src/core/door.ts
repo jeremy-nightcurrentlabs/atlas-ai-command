@@ -471,7 +471,9 @@ export class Door extends EventEmitter {
         }
         if (!Array.isArray(b.messages) || !b.messages.length || b.messages.length > 100) throw new DoorError(400, 'Nothing to answer');
         const all = b.messages.map((m: any) => ({ role: m?.role === 'assistant' ? 'assistant' as const : 'user' as const, content: String(m?.content ?? '').slice(0, 100_000),
-          ...(phone && m?.role !== 'assistant' && m?.images !== undefined ? { images: takePictures(m.images) } : {}) }));
+          ...(phone && m?.role !== 'assistant' && m?.images !== undefined ? { images: takePictures(m.images) } : {}),
+          // What the answer read goes along with the owner's next question. An invited person gets no such thing: only the owner can say yes to what comes after words of strangers, so their lists and reminders would stop working.
+          ...(phone && m?.role === 'assistant' && typeof m.job === 'string' && /^[\w-]{1,64}$/.test(m.job) ? { read: m.job } : {}) }));
         // A question with no words in it is refused. Earlier turns that are empty (an answer that was stopped before its first word) are left out.
         if (!all[all.length - 1].content.trim()) throw new DoorError(400, 'There is nothing to answer. Write something first.');
         const messages = all.filter((m: { content: string }) => m.content.trim());

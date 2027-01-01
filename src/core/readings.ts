@@ -12,7 +12,7 @@ import { tokens, weightAll } from './toolbox.ts';
 import type { ToolCall } from './tools/types.ts';
 
 /** wary, outside: what the registry knew about the answer once this was read. mark: how the file was then. */
-type Reading = { call: ToolCall; text: string; brain: string; mark: string };
+type Reading = { call: ToolCall; text: string; brain: string; mark: string; moves?: boolean };      // moves: the same call shows something else each time, such as the page in a window
 type Read = { userId: string; space: string; workspaceId?: string; list: Reading[]; wary: boolean; outside: boolean; at: number };
 type From = { id: string; userId: string; space: string; workspaceId?: string; messages?: ChatMessage[] };
 export type Carried = { turns: Map<string, ChatMessage[]>; size: number };
@@ -39,12 +39,19 @@ export class Readings {
     while (this.held.size > ANSWERS) this.held.delete(this.held.keys().next().value!);
   }
   /** A tool has read something for an answer. */
-  note(job: From, brain: string, call: ToolCall, text: string, mark: string, marks: { wary: boolean; outside: boolean }) {
+  note(job: From, brain: string, call: ToolCall, text: string, mark: string, marks: { wary: boolean; outside: boolean }, moves = false) {
     if (job.userId !== 'owner') return;
     const r = this.held.get(job.id) ?? { userId: job.userId, space: job.space, workspaceId: job.workspaceId, list: [], wary: false, outside: false, at: 0 };
-    r.list = [...r.list, { call: { id: call.id, name: call.name, args: call.args }, text: begin(bare(text), LETTERS), brain, mark }].slice(-EACH);
+    r.list = [...r.list, { call: { id: call.id, name: call.name, args: call.args }, text: begin(bare(text), LETTERS), brain, mark, ...(moves ? { moves } : {}) }].slice(-EACH);
     r.wary = marks.wary; r.outside = marks.outside; r.at = Date.now(); this.held.delete(job.id); this.held.set(job.id, r); this.tidy();
   }
+  /** Work in steps: what the step before read counts as read by this one too, so that the next question finds all of it. */
+  hand(from: string, to: string) {
+    const was = this.held.get(from), now = this.held.get(to); if (!was || from === to) return;
+    this.held.delete(to); this.held.set(to, { ...was, list: [...was.list, ...now?.list ?? []].slice(-EACH), wary: was.wary || !!now?.wary, outside: was.outside || !!now?.outside, at: Date.now() }); this.tidy();
+  }
+  /** Did this answer read something that is still held? */
+  knows(id: string): boolean { return this.held.has(id); }
   /** A new question comes in. Turns keep the number of the answer that read something only when that was this person's, in this very place. Gives what the new answer counts as having read. */
   takeIn(job: From, mine: boolean): { wary: boolean; outside: boolean } {
     const out = { wary: false, outside: false }; this.tidy();
@@ -78,8 +85,8 @@ export class Readings {
     const turns = new Map<string, ChatMessage[]>(), had = new Set<string>(), home = brain.place === 'this-pc' && !brain.pool; let first = true;
     for (const key of msgs.map(m => m.read).filter(k => k !== undefined).reverse()) {
       const back: { call: ToolCall; text: string }[] = [];
-      for (const { call, text, brain: by, mark } of [...this.held.get(key)?.list ?? []].reverse()) {
-        const same = call.name + JSON.stringify(call.args), own = tokens(JSON.stringify(call)) + 24 + (first ? tokens(AGAIN) : 0), n = tokens(text);
+      for (const { call, text, brain: by, mark, moves } of [...this.held.get(key)?.list ?? []].reverse()) {
+        const same = call.name + JSON.stringify(call.args) + (moves ? text : ''), own = tokens(JSON.stringify(call)) + 24 + (first ? tokens(AGAIN) : 0), n = tokens(text);
         if (had.has(same) || left < own + Math.min(n, LEAST) || !(home || by === brain.row.id) || !may(call, mark)) continue;
         const words = n + own <= left ? text : begin(text, Math.floor(text.length * (left - own - 40) / n)); had.add(same);
         back.unshift({ call, text: first ? words + AGAIN : words }); left -= own + tokens(words); first = false;

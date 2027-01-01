@@ -3,7 +3,8 @@
 //
 // The page is a stranger, and this helper lives on its ground: the page can change it or send the same messages itself.
 // So nothing here is trusted. The screen checks every message again (src/ui/point-words.js) and treats it as words from the page.
-// In the other direction the screen sends two fixed words only, "start pointing" and "stop pointing", and the page learns nothing else.
+// In the other direction the screen sends two fixed words, "start pointing" and "stop pointing", and the words the person looks for on the page
+// (preview-find.ts). The page learns nothing else.
 
 /** Runs in the page. It must stand alone: it is sent as text, so it may use nothing from this file. before: how many lines were put in front of the page's own. */
 export function report(before = 0) {
