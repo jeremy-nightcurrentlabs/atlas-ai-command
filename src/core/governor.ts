@@ -474,7 +474,7 @@ export class Governor extends EventEmitter {
         const commit = shared ? await this.d.commitFreeMb?.() : undefined;
         if (wideMb) borrowed = await this.d.borrow!(brain, wideMb, before.freeMb - this.opts.marginMb, lease.abort!.signal);
         for (;;) {
-          const spec = await (this.d.brain(id) ?? brain).engineSpec!(this.d.env, shared ? { step, keepFreeMb: Math.max(LOAD_FREE_MB, this.opts.marginMb) + shareMb, ramFreeMb, ...(commit === undefined ? {} : { commitFreeMb: commit - before.freeMb }) } : undefined, borrowed ? { step, ...borrowed.wide } : undefined);
+          const spec = await (this.d.brain(id) ?? brain).engineSpec!(this.d.env, shared ? { step, keepFreeMb: Math.max(LOAD_FREE_MB, this.opts.marginMb) + shareMb, ramFreeMb, ramTotalMb: Math.floor(os.totalmem() / 1048576), ...(commit === undefined ? {} : { commitFreeMb: commit - before.freeMb }) } : undefined, borrowed ? { step, ...borrowed.wide } : undefined);
           try { proc = await this.d.supervisor.start(spec, lease.abort!.signal); break; } catch (e) {
             if (borrowed && !borrowed.alive) throw new Error(borrowed.why || 'another PC left');
             if (!(shared || borrowed) || !(e as any).stoppedLoading || lease.abort!.signal.aborted) throw e;
