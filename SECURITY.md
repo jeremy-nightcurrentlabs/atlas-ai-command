@@ -211,6 +211,12 @@ you choose to share with. This is what it does and does not defend against today
 - The key has two parts. Both lie in `paper-keys.json` in the data folder, not encrypted, readable only by your account. They are never shown again, never written to a log,
   and go only to Alpaca. A key for paper trading is enough. Do not use one of an account with real money.
 - Prices are asked for when somebody looks or trades, once a minute while the Paper trading tab is open, and once after the market closes on a weekday. Everyone together can ask 100 times a minute.
+  The line of past prices asks the same service, with the same key, for the last three months of one stock: the one in the form, or else the first one held or watched.
+
+## Lists and reminders
+
+- What stands on a list is kept in the database on this PC until it is taken off. Undo works for ten minutes and is in memory only. Each person has their own lists, and where others read along only what was put there from that room is told or changed.
+- The last 50 reminders that were told are kept as well, until the reminder is deleted. What a brain answered to a scheduled request is not.
 - Trades, polls and bets are on this PC only. Everyone who can write in a room with Atlas can see who is ahead. A poll is wiped when it ends, and what a person had is wiped when you remove them.
 - Buying, selling, voting and betting do not ask for your PIN, as nothing in them is worth anything. Saving a key and starting an account over do.
 - A stock that is split (two new shares for one old) is not adjusted, so a holding can look as if it lost half its worth.

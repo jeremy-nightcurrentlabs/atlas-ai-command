@@ -275,3 +275,16 @@ test('"Done" ends one time of a reminder that repeats, or all of it, and can be 
     assert.equal((await post(bins, 'done')).status, 423); assert.equal((await post(bins, 'done', {}, pin.body.ticket)).status, 200); assert.equal((await post(bins, 'undo')).status, 423);
   } finally { await rig.close(); }
 });
+
+test('what was told lately is still there after Atlas was closed, without the answer of a brain, and goes with its reminder', async () => {
+  const dir = tmpDir('told'), rig = await makeRig({ dir }); let again: any;
+  try {
+    const c = clock(rig), R = rig.core.parts.reminders, a = R.create('owner', { text: 'Water the plants', inMinutes: 1 }), b = R.create('owner', { text: 'Bins out', inMinutes: 2, repeat: 'daily' });
+    R.create('owner', { text: '.stats', inMinutes: 3, kind: 'ask' }); c.t += 3 * MIN + 1000; R.tick(); await until(() => R.delivered().length === 3);
+    const answered = R.delivered().find((x: any) => x.kind === 'ask'); assert.ok(answered.answer); await rig.close();
+    again = await makeRig({ dir }); const view = (await api(again)('/api/reminders')).body.delivered; assert.deepEqual(view.map((x: any) => x.text).sort(), ['.stats', 'Bins out', 'Water the plants']); assert.ok(view.every((x: any) => x.answer === undefined)); assert.equal(view.find((x: any) => x.id === a.id).dueAt, a.dueAt);
+    assert.equal((await api(again)(`/api/reminders/${b.id}`, undefined, 'DELETE')).status, 200); assert.equal(again.core.parts.reminders.delivered().length, 2); assert.equal(again.core.store.get("SELECT COUNT(*) n FROM reminders_told WHERE text = 'Bins out'").n, 0);
+    const more = again.core.parts.reminders, t = clock(again, c.t); for (let i = 0; i < 60; i++) more.create('owner', { text: `Number ${i}`, inMinutes: 1 }); t.t += 2 * MIN; more.tick();
+    assert.equal(more.delivered().length, 50); assert.equal(again.core.store.get('SELECT COUNT(*) n FROM reminders_told').n, 50); await again.close(); again = await makeRig({ dir }); assert.equal(again.core.parts.reminders.delivered().at(-1).text, 'Number 59');
+  } finally { await again?.close(); }
+});

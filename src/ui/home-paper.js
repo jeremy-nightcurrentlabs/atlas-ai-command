@@ -4,14 +4,17 @@ import { need } from './page-settings.js';
 import { locale } from './words.js';
 import { icon } from './icons.js';
 import { setupFold, steady } from './home.js';
+import { lineChart } from './chart-line.js';
 
 const M = 10_000, SHARE = 1_000_000;
 const p = {}, order = { side: 'buy', by: 'money' };
+const lines = new Map(), pasts = new Map();       // the charts as they are drawn, and the past prices of each stock: { read, days, error }
 let view = null, error = '', said = '', trouble = '', timer = 0, live = null;
 
 const usd = (units, sign = false) => { const n = units / M; return new Intl.NumberFormat(locale(), { style: 'currency', currency: 'USD', signDisplay: sign ? 'exceptZero' : 'auto', maximumFractionDigits: n && Math.abs(n) < 1 ? 4 : 2 }).format(n); };
 const percent = n => new Intl.NumberFormat(locale(), { style: 'percent', signDisplay: 'exceptZero', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n / 100);
 const count = n => new Intl.NumberFormat(locale(), { maximumFractionDigits: 6 }).format(n / SHARE);
+const short = units => { const n = units / M; return new Intl.NumberFormat(locale(), { style: 'currency', currency: 'USD', ...(Math.abs(n) >= 1000 ? { maximumFractionDigits: 0 } : {}) }).format(n); };
 const tone = n => (n > 0 ? ' home-up' : n < 0 ? ' home-down' : '');
 const away = (url, text, cls) => h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', class: cls || null }, text);
 
@@ -27,6 +30,8 @@ export const paper = {
     live = l; p.root = el;
     p.symbol = h('input', { type: 'text', id: 'pt-symbol', maxlength: 9, autocomplete: 'off', spellcheck: 'false', autocapitalize: 'characters', 'data-key': 'pt-symbol', placeholder: 'AAPL' });
     p.amount = h('input', { type: 'number', id: 'pt-amount', min: 0, step: 'any', inputmode: 'decimal', 'data-key': 'pt-amount' });
+    p.symbol.addEventListener('change', () => { if (view) steady(draw); });
+    p.chart = h('div', { class: 'pt-chart' }); p.worth = h('div', { class: 'pt-chart' });
     for (const k of ['main', 'trade', 'held', 'past', 'watch', 'board']) p[k] = h('div', { class: 'panel', id: 'pt-' + k });
     p.keys = setupFold('pt-service', 'Where the prices come from', 'panel'); p.service = p.keys.el;
     p.grid = h('div', { class: 'grid home-grid pt-grid' }, h('div', { class: 'stack' }, p.main, p.held, p.past), h('div', { class: 'stack' }, p.trade, p.watch, p.board, p.service));
@@ -65,7 +70,7 @@ function draw() {
       h('div', { class: 'row end' }, (() => { const x = button('pt-start', 'btn primary', 'Start', b => go(b, 'start', {})); x.disabled = !v.ready; return x; })()));
   } else swap(p.main, head('Your account', a ? `Since ${new Date(a.since).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })}` : ''), no, problem && !no ? bad(problem) : null,
     a ? [h('p', { class: 'pt-worth' }, h('span', { text: usd(a.worth) }), h('span', { class: 'pt-gain' + tone(a.gain), text: `${usd(a.gain, true)} (${percent(a.gainPercent)})` })),
-      h('p', { class: 'row-sub', text: `${usd(a.cash)} of it is cash to spend.` }), month(v, a),
+      h('p', { class: 'row-sub', text: `${usd(a.cash)} of it is cash to spend.` }), month(v, a), p.worth,
       a.complete ? null : h('p', { class: 'row-sub', text: 'Some stocks have no price right now. They count for what you paid.' })] : null,
     h('div', { class: 'row end' }, button('pt-over', 'btn small ghost', 'Start over', async b => { if (await confirmBox('Start over with $100,000?', 'Everything you hold and all your trades are wiped.', 'Yes, start over')) go(b, 'start', { over: true }); })));
   if (on && a) {
@@ -75,8 +80,9 @@ function draw() {
         h('div', { class: 'row wrap home-segs' }, seg('What do you want to do?', 'side', [['buy', 'Buy'], ['sell', 'Sell']]), seg('How do you count?', 'by', [['money', 'In dollars'], ['shares', 'In shares']])),
         h('div', { class: 'row wrap pt-fields' }, h('div', { class: 'field' }, h('label', { for: 'pt-symbol', text: 'Short name of the stock' }), p.symbol), h('div', { class: 'field' }, h('label', { for: 'pt-amount', text: money ? 'How many dollars?' : 'How many shares?' }), p.amount)),
         h('p', { class: 'hint', text: 'Every trade happens at the last price paid. When the market is closed, that is the last one of the day.' }),
-        h('div', { class: 'row end' }, h('button', { type: 'submit', class: 'btn primary', 'data-key': 'pt-go' }, h('span', { text: buy ? 'Buy' : 'Sell' })))));
-    swap(p.held, head('What you hold'), a.positions.length ? h('ul', { class: 'home-list home-points' }, a.positions.map(x => h('li', {}, h('span', { class: 'grow' }, h('span', { class: 'strong', text: x.symbol }), h('span', { class: 'row-sub', text: x.price === null ? `${count(x.shares)} shares, no price right now` : `${count(x.shares)} shares at ${usd(x.price)}` })),
+        h('div', { class: 'row end' }, h('button', { type: 'submit', class: 'btn primary', 'data-key': 'pt-go' }, h('span', { text: buy ? 'Buy' : 'Sell' })))), p.chart);
+    drawWorth(v); drawPast(v, a);
+    swap(p.held, head('What you hold'), a.positions.length ? h('ul', { class: 'home-list home-points' }, a.positions.map(x => h('li', {}, h('button', { type: 'button', class: 'pt-pick grow', title: `Put ${x.symbol} in the form`, 'data-key': 'pt-pick-' + x.symbol, onclick: () => choose(x.symbol, x) }, h('span', { class: 'strong', text: x.symbol }), h('span', { class: 'row-sub', text: x.price === null ? `${count(x.shares)} shares, no price right now` : `${count(x.shares)} shares at ${usd(x.price)}` })),
       h('span', { class: 'pt-num' }, h('span', { class: 'strong', text: usd(x.worth) }), x.gain === null ? null : h('span', { class: 'row-sub' + tone(x.gain), text: usd(x.gain, true) })),
       button('pt-all-' + x.symbol, 'btn small ghost', 'Sell all', async b => { if (await confirmBox(`Sell all your ${x.symbol}?`, 'It is sold at the last price, for pretend money.', 'Sell all')) go(b, 'order', { side: 'sell', symbol: x.symbol, all: true }, sold); })))) : h('p', { class: 'empty', text: 'Nothing yet. Buy something above.' }));
   }
@@ -91,13 +97,46 @@ function draw() {
     h('div', { class: 'row wrap home-acts' }, button('pt-key', `btn${v.ready ? ' small' : ' primary'}`, v.ready ? 'Change the key' : 'Add the key', keyBox, 'key'),
       v.ready ? button('pt-key-off', 'btn small quiet-danger', 'Remove', async b => { if (await confirmBox('Remove the key for Alpaca?', 'There are no prices any more until you add one again. Your account stays.', 'Remove it')) act(b, async () => { await api('/api/home-paper/key', { method: 'POST', body: { id: null } }); toast('The key is removed from this PC.'); await load(); }); }) : away(v.signUp, 'Get a key', 'btn small ghost')));
 }
+/** A stock that is pressed goes into the form. held: what there is of it, so all of it stands ready to be sold or counted. */
+function choose(symbol, held = null) {
+  p.symbol.value = symbol; trouble = said = ''; p.amount.value = '';
+  if (held && order.side === 'sell') { order.by = 'shares'; p.amount.value = String(held.shares / SHARE); }
+  draw(); p.trade.scrollIntoView({ block: 'nearest' }); p.amount.focus({ preventScroll: true }); p.amount.select();
+}
+
+/** The chart of these points. The same one stays on the screen while nothing in it changed, so the pointer and an open table are not lost. */
+function chart(key, name, points) {
+  const now = JSON.stringify([name, points, locale()]), had = lines.get(key); if (had?.now === now) return had.el;
+  const el = lineChart({ points, name, say: usd, side: short }); if (had?.el.querySelector('details').open) el.querySelector('details').open = true;
+  lines.set(key, { now, el }); return el;
+}
+const dayOf = ms => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+/** What the account was worth on the days Atlas wrote down, from the day it was started. Nothing is guessed in between. */
+function drawWorth(v) {
+  const days = v.days.map(d => ({ day: d.day, value: d.worth })), began = dayOf(v.account.since);
+  if (days.length && days[0].day > began && v.now - v.account.since < 90 * 86_400_000) days.unshift({ day: began, value: v.start * M });
+  swap(p.worth, h('h3', { class: 'home-sub', text: 'What it was worth' }), days.length > 1 ? chart('worth', 'What your account was worth', days) : h('p', { class: 'row-sub', text: 'A line is drawn here from the second day on.' }));
+}
+/** The last three months of the stock in the form, or else of the biggest one held, or the first one watched. */
+function drawPast(v, a) {
+  const typed = p.symbol.value.trim().replace(/^\$/, '').toUpperCase().replace('-', '.'), symbol = typed ? (/^[A-Z]{1,5}(?:\.[A-Z]{1,2})?$/.test(typed) ? typed : '') : a.positions[0]?.symbol ?? v.watch[0]?.symbol ?? '';
+  p.chart.hidden = !symbol || !v.internet; if (p.chart.hidden) return;
+  const had = pasts.get(symbol);
+  if (!had || (Date.now() - had.read > 3_600_000 && !had.busy) || (had.error && Date.now() - had.read > 50_000 && !had.busy)) {
+    const one = { ...had, busy: true, read: Date.now() }; pasts.set(symbol, one);
+    api('/api/home-paper/past', { method: 'POST', body: { symbol }, noPin: true }).then(r => { one.days = r.days.map(d => ({ day: d.day, value: d.price })); one.error = ''; }, e => { one.error = e.message; }).finally(() => { one.busy = false; if (view && !p.root.hidden) steady(draw); });
+  }
+  const now = pasts.get(symbol);
+  swap(p.chart, h('h3', { class: 'home-sub' }, h('span', { translate: 'no', text: symbol }), ' ', h('span', { class: 'row-sub', text: 'Last three months' })),
+    now.days?.length > 1 ? chart('past', `The price of ${symbol}`, now.days) : now.busy ? h('p', { class: 'working', text: 'One moment...' }) : h('p', { class: 'row-sub', text: now.error || `There are no earlier prices for ${symbol}.` }));
+}
 /** How it went over the days Atlas wrote down. */
 function month(v, a) { const d = v.days[0]; if (!d || v.days.length < 2 || d.worth === v.start * M) return null; const n = a.worth - d.worth; return h('p', { class: 'row-sub', text: `${usd(n, true)} since ${new Date(d.day + 'T12:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short' })}` }); }
 
 function drawWatch(v) {
   p.add ||= h('input', { type: 'text', id: 'pt-add', maxlength: 9, autocomplete: 'off', spellcheck: 'false', 'data-key': 'pt-add', placeholder: 'MSFT' });
   swap(p.watch, head('Stocks you watch'), p.watchBad ? bad(p.watchBad) : null,
-    v.watch.length ? h('ul', { class: 'home-list home-points' }, v.watch.map(q => h('li', {}, h('span', { class: 'grow strong', text: q.symbol }), h('span', { class: 'pt-num' }, h('span', { text: q.price ? usd(q.price) : 'No price' }), q.price && q.before ? h('span', { class: 'row-sub' + tone(q.price - q.before), text: percent((q.price - q.before) / q.before * 100) }) : null),
+    v.watch.length ? h('ul', { class: 'home-list home-points' }, v.watch.map(q => h('li', {}, view.started ? h('button', { type: 'button', class: 'pt-pick grow strong', title: `Put ${q.symbol} in the form`, 'data-key': 'pt-look-' + q.symbol, onclick: () => choose(q.symbol) }, q.symbol) : h('span', { class: 'grow strong', text: q.symbol }), h('span', { class: 'pt-num' }, h('span', { text: q.price ? usd(q.price) : 'No price' }), q.price && q.before ? h('span', { class: 'row-sub' + tone(q.price - q.before), text: percent((q.price - q.before) / q.before * 100) }) : null),
       (() => { const x = button('pt-un-' + q.symbol, 'btn small ghost', 'Remove', b => watch(b, q.symbol, true).then(ok => { if (ok) toast(`${q.symbol} is off your list.`, { undo: () => watch(null, q.symbol, false, true) }); })); x.setAttribute('aria-label', `Stop watching ${q.symbol}`); return x; })()))) : h('p', { class: 'empty', text: 'None yet.' }),
     h('form', { class: 'pt-add', onsubmit: e => { e.preventDefault(); if (p.add.value.trim()) watch(e.submitter, p.add.value.trim(), false); else p.add.focus(); } }, h('div', { class: 'field' }, h('label', { for: 'pt-add', text: 'Watch another stock' }), h('div', { class: 'row' }, p.add, h('button', { type: 'submit', class: 'btn small', 'data-key': 'pt-add-go' }, h('span', { text: 'Add' }))))));
 }

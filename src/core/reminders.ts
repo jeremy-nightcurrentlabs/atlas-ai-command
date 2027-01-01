@@ -22,6 +22,10 @@ export type Reminder = {
 /** One reminder that has just come due. `dueAt` is the time it was meant for. early: this is the word ahead of time. */
 export type Due = { reminder: Reminder; late: boolean; dueAt: number; early?: boolean };
 
+/** One that was told. */
+export type Told = { id: string; userId: string; kind: string; text: string; space: string; late: boolean; dueAt: number; at: number; early?: boolean; forId?: string };
+export const MOST_TOLD = 50;
+
 class ReminderError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
 
 const MAX_TEXT = 2000;
@@ -81,7 +85,8 @@ export class Reminders {
       id TEXT PRIMARY KEY, user_id TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, due_at INTEGER NOT NULL,
       repeat TEXT NOT NULL, space TEXT NOT NULL, brain_id TEXT, created_at INTEGER NOT NULL, last_fired_at INTEGER,
       done INTEGER NOT NULL DEFAULT 0, month_day INTEGER);
-      CREATE INDEX IF NOT EXISTS reminders_due ON reminders(done, due_at);`);
+      CREATE INDEX IF NOT EXISTS reminders_due ON reminders(done, due_at);
+      CREATE TABLE IF NOT EXISTS reminders_told (n INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, user_id TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, space TEXT NOT NULL, late INTEGER NOT NULL, due_at INTEGER NOT NULL, at INTEGER NOT NULL, early INTEGER NOT NULL, for_id TEXT);`);
     if (!this.s.all<{ name: string }>('PRAGMA table_info(reminders)').some(c => c.name === 'paused')) this.s.db.exec('ALTER TABLE reminders ADD COLUMN paused INTEGER NOT NULL DEFAULT 0');
     // Added later: an end, a word ahead of time, whom it is for, and the zone and time of day it was asked for in.
     const has = new Set(this.s.all<{ name: string }>('PRAGMA table_info(reminders)').map(c => c.name));
@@ -231,11 +236,12 @@ export class Reminders {
   }
   remove(id: string): boolean {
     const n = Number(this.s.run('DELETE FROM reminders WHERE id = ?', id).changes);
+    this.s.run('DELETE FROM reminders_told WHERE id = ?', id);
     if (n) this.s.scrub();   // the words are gone from the database file as well
     return n > 0;
   }
   /** Everything a person had is deleted with them, and what others set for them. */
-  removeFor(userId: string) { this.s.run('DELETE FROM reminders WHERE user_id = ? OR for_id = ?', userId, userId); this.s.scrub(); }
+  removeFor(userId: string) { this.s.run('DELETE FROM reminders WHERE user_id = ? OR for_id = ?', userId, userId); this.s.run('DELETE FROM reminders_told WHERE user_id = ? OR for_id = ?', userId, userId); this.s.scrub(); }
 
   get(id: string): Reminder | null { const r = this.s.get<any>('SELECT * FROM reminders WHERE id = ?', id); return r ? this.row(r) : null; }
   /** Reminders still waiting, soonest first: one person's, or everyone's. */
@@ -252,6 +258,15 @@ export class Reminders {
       .map(r => ({ ...this.row(r), userName: r.user_name as string }));
   }
   nextAt(userId: string): number | null { return this.s.get<{ t: number | null }>('SELECT MIN(due_at) AS t FROM reminders WHERE done = 0 AND paused = 0 AND user_id = ?', userId)?.t ?? null; }
+
+  // ---------- what was told lately: the last fifty, kept when Atlas closes. What a brain answered is never in it.
+
+  noteTold(t: Told) {
+    this.s.run('INSERT INTO reminders_told (id, user_id, kind, text, space, late, due_at, at, early, for_id) VALUES (?,?,?,?,?,?,?,?,?,?)', t.id, t.userId, t.kind, t.text, t.space, t.late ? 1 : 0, t.dueAt, t.at, t.early ? 1 : 0, t.forId ?? null);
+    this.s.run('DELETE FROM reminders_told WHERE n <= (SELECT MAX(n) FROM reminders_told) - ?', MOST_TOLD);
+  }
+  /** The oldest first. */
+  told(): Told[] { return this.s.all<any>('SELECT * FROM reminders_told ORDER BY n').map(r => ({ id: r.id, userId: r.user_id, kind: r.kind, text: r.text, space: r.space, late: !!r.late, dueAt: r.due_at, at: r.at, ...(r.early ? { early: true } : {}), ...(r.for_id ? { forId: r.for_id } : {}) })); }
 
   // ---------- the clock
 
