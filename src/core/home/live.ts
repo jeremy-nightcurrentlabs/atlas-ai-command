@@ -140,9 +140,11 @@ export class LiveTurn {
   private sent: Piece[] = []; private wait = ''; private waitAnswer = true; private stream = this.anew(); private streaming = false; private pause: NodeJS.Timeout | undefined;
   /** After the model started over: what was said before, and how far the new text has only repeated it. null: it says something else by now. */
   private old: { all: string; at: number } | null = null; private had = new Set<string>();
+  /** Work that may take many steps: what the model says first, such as what it is going to do, is said at once. Then it is quiet until the work is done, because what it writes in between is no result yet. */
+  private work: boolean; private later = false;
 
-  constructor(o: { send: (e: LiveEvent) => void; closed?: () => void; now?: () => number; slowMs?: number }) {
-    this.send = o.send; this.now = o.now ?? Date.now; this.closed = o.closed ?? (() => {});
+  constructor(o: { send: (e: LiveEvent) => void; closed?: () => void; now?: () => number; slowMs?: number; work?: boolean }) {
+    this.work = !!o.work; this.send = o.send; this.now = o.now ?? Date.now; this.closed = o.closed ?? (() => {});
     this.slow = setTimeout(() => { if (!this.here().length) this.working(); }, o.slowMs ?? 6000); this.slow.unref();
   }
   get open() { return !this.over; }
@@ -151,13 +153,13 @@ export class LiveTurn {
 
   // ---------- what the model writes
 
-  delta(text: string) { if (this.over || this.quiet) return; this.streaming = true; for (const s of this.stream.add(text)) this.put(s, true);
+  delta(text: string) { if (this.over || this.quiet || this.later) return; this.streaming = true; for (const s of this.stream.add(text)) this.put(s, true);
     // The model writes something else now, such as what it wants from a tool: what is finished is not held back for that.
     clearTimeout(this.pause); this.pause = setTimeout(() => { if (this.over || this.quiet) return; for (const s of this.stream.settle()) this.put(s, true); this.flush(); }, STILL_MS); this.pause.unref();
   }
   /** The model starts over. The page forgets what was not said yet, and what was said by now is not said again. */
   reset() {
-    if (this.over) return;
+    if (this.over) return; if (this.work) { this.first(); return; }
     clearTimeout(this.pause); const had = this.streaming; this.streaming = false; this.stream = this.anew(); this.wait = '';
     if (!had || !this.sent.some(p => p.round === this.round)) return;
     let at = 0; const now = this.now();
@@ -165,6 +167,14 @@ export class LiveTurn {
     this.round++; const said = this.here(); this.old = { all: said.map(p => p.key).join(''), at: 0 }; this.had = new Set(said.map(p => p.key));
     if (!this.quiet) { const from = this.sent.findIndex(p => p.gone && p.round === this.round - 1); this.send({ turn: this.id, reset: true, from: from < 0 ? this.n : from }); }
   }
+  /** The first words of work are over: a tool is used, or the model begins anew. They stay said. */
+  private first() {
+    if (this.later) return; this.later = true; clearTimeout(this.pause); if (this.quiet) return;
+    for (const s of this.stream.settle()) this.put(s, true); this.flush(); this.stream = this.anew();
+    const said = this.here(); this.old = { all: said.map(p => p.key).join(''), at: 0 }; this.had = new Set(said.map(p => p.key));
+  }
+  /** The model uses a tool. */
+  tool() { if (this.over) return; if (this.work) this.first(); this.working(); }
   /** The answer is complete. more: what Atlas itself adds to it. After this the same words are only written in the chat. */
   answered(text: string, more = '') {
     if (this.over || this.quiet) return;
@@ -243,8 +253,10 @@ export class LiveTurn {
 /** What the conversation (channels/conversations.ts) does with a turn that is spoken. */
 export const LIVE = { maxTokens: 700,
   /** Instead of the words about how a chat looks. */
-  words: ' This is a live conversation: your answer is spoken aloud while you write it, and the person hears it and does not read it. Talk the way people talk: a few short sentences, the most important thing first, in the language the person speaks. No lists, no headings, no tables, no emoji, and no code or web addresses unless the person asks for them. You may ask a short question back. What the person said was written down by a machine, so a word may be wrong: go by what they most likely mean, and ask when it matters.',
+  words: ' This is a live conversation: your answer is spoken aloud while you write it, and the person hears it and does not read it. Talk the way people talk: a few short sentences, the most important thing first, in the language the person speaks. No lists, no headings, no tables, no emoji, and no code or web addresses unless the person asks for them. You may ask a short question back. What the person said was written down by a machine, so a word may be wrong: go by what they most likely mean, and ask when it matters. A web address in their words is the one they chose on the screen, when it was not clear. If a page cannot be opened, name the address you tried, and ask the person to spell it or to type it. Never say only that it cannot be reached. When they correct an address, the new one takes the place of the old one: try that at once.',
   web: ' When the answer may have changed lately or you are not certain, use the tool look_up first, if you have it. Say what the pages say, and name the site in a word or two instead of its address. Never say that you looked something up or checked it when you did not.' };
+/** The same for work in the Workspace, where a request can change files and run commands. */
+export const WORK_WORDS = ' This is a live conversation: the person talks to you, and what you write in your answer is spoken aloud to them. Talk the way people talk, in the language the person speaks. Before you change, make or run something, say in one short sentence what you are going to do, and then do it with your tools. Say nothing between the steps. When the work is finished, say in two or three short sentences what you did, what you tried and what is still open. No lists, no headings, no tables, no emoji, and no code, paths or web addresses in what you say: those stand on the screen. What the person said was written down by a machine, so a word may be wrong: go by what they most likely mean. When you cannot tell what is wanted and a wrong guess would change files for nothing, change nothing and ask one short question instead. A web address in their words is the one they chose on the screen, when it was not clear. If a page cannot be opened, name the address you tried, and ask the person to spell it or to type it. Never say only that it cannot be reached. When they correct an address, the new one takes the place of the old one: try that at once.';
 /** Said to the model in front of what the person says next. */
 export const cutNote = (a: string) => (a === NOTHING ? '[Atlas] The person began to talk before you said anything of your last answer.' : '[Atlas] The person interrupted you there: they heard your last answer only as far as it stands here.');
 /** What stands in the history for an answer of which nothing was heard. */
@@ -253,14 +265,19 @@ export const NOTHING = '...';
 type Deps = {
   send: (e: LiveEvent) => void;
   jobs: { on(e: string, f: (...a: any[]) => void): unknown; off(e: string, f: (...a: any[]) => void): unknown; stopJob(id: string): Promise<boolean> };
-  tools: { on(e: string, f: (id: string) => void): unknown; off(e: string, f: (id: string) => void): unknown; approvals(): { id: string; userId: string; space: string }[] };
+  tools: { on(e: string, f: (id: string) => void): unknown; off(e: string, f: (id: string) => void): unknown; approvals(): { id: string; userId: string; space: string; jobId?: string; root?: string }[] };
   governor: { on(e: string, f: () => void): unknown; off(e: string, f: () => void): unknown; isOpen(): boolean };
   space: string;
   /** Shortens the history to what was heard. */
   shorten: (turn: string, k: { text: string; all: boolean }) => void;
   /** Longer work of Atlas itself that this turn began ends. */
   halt: (turn: LiveTurn) => void;
+  /** The turns are work of their own, which goes on when a new one begins or the person leaves. Only "stop" ends it. */
+  work?: boolean;
+  /** Each answer is one job, as on Try it. */
+  single?: boolean;
 };
+type Ended = { id: string; result?: string; partial: string };
 const REMEMBERED = 6;            // turns of which it is still known what was said
 
 export class Lives {
@@ -269,16 +286,23 @@ export class Lives {
   constructor(d: Deps) {
     this.d = d; const { jobs, tools, governor } = d, mine = (job: { id: string }) => (this.now?.jobs.has(job.id) ? this.now : null);
     const on = (from: { on(e: string, f: any): unknown; off(e: string, f: any): unknown }, e: string, f: (...a: any[]) => void) => { from.on(e, f); this.undo.push(() => from.off(e, f)); };
-    on(jobs, 'delta', (j: { id: string }, text: string) => mine(j)?.delta(text)); on(jobs, 'reset', (j: { id: string }) => mine(j)?.reset()); on(jobs, 'tool', (j: { id: string }) => mine(j)?.working());
+    on(jobs, 'delta', (j: { id: string }, text: string) => mine(j)?.delta(text)); on(jobs, 'reset', (j: { id: string }) => mine(j)?.reset()); on(jobs, 'tool', (j: { id: string }) => mine(j)?.tool());
+    if (d.work || d.single) on(jobs, 'finished', (j: Ended) => { const t = mine(j); if (t) this.ended(t, j); });
     // Atlas was put on hold. The answer keeps its place and comes in the chat later, but nobody talks by surprise then.
     on(jobs, 'job', (j: { id: string; state: string }) => { if (j.state === 'paused' || (j.state === 'queued' && !governor.isOpen())) mine(j)?.end({ stopped: true }); });
     on(governor, 'change', () => { if (this.now && !governor.isOpen()) for (const id of this.now.jobs) { const j = (jobs as any).live?.get(id); if (j && j.state !== 'running') { this.now?.end({ stopped: true }); break; } } });
-    on(tools, 'ask', id => { const a = tools.approvals().find(x => x.id === id); if (a?.userId === 'owner' && a.space === d.space) this.now?.asks(); });
+    on(tools, 'ask', id => { const a = tools.approvals().find(x => x.id === id); if (a?.userId === 'owner' && a.space === d.space && (!(d.work || d.single) || [a.jobId, a.root].some(x => x && this.now?.jobs.has(x)))) this.now?.asks(); });
+  }
+  private ended(t: LiveTurn, j: Ended) { if (j.result === 'ok' && !t.stopping) t.answered(j.partial); t.leave({ stopped: j.result === 'stopped', bad: j.result !== 'ok' && j.result !== 'stopped' }); }
+  /** One turn that is one job: submit() puts it in line. */
+  async run<J extends Ended>(submit: () => J): Promise<{ job: J; turn: string }> {
+    const t = await this.begin();
+    try { const job = submit(); t.enter(job.id); t.leave(); if (job.result) this.ended(t, job); return { job, turn: t.id }; } catch (e) { t.wrong(); t.end(); throw e; }
   }
   /** A new turn. The one before ends first, so that its history stands. */
   async begin(): Promise<LiveTurn> {
-    while (this.now) await this.stop(this.now.id);
-    const t: LiveTurn = new LiveTurn({ send: this.d.send, slowMs: this.slowMs, closed: () => { if (this.now === t) this.now = null; this.past.push(t); if (this.past.length > REMEMBERED) this.past.shift(); } });
+    if (this.d.work) { this.now?.hush(); this.now?.end(); } else while (this.now) await this.stop(this.now.id);
+    const t: LiveTurn = new LiveTurn({ send: this.d.send, slowMs: this.slowMs, work: this.d.work, closed: () => { if (this.now === t) this.now = null; this.past.push(t); if (this.past.length > REMEMBERED) this.past.shift(); } });
     return this.now = t;
   }
   /** The person talked over it, or wants quiet. One that is over already only has its history shortened. */

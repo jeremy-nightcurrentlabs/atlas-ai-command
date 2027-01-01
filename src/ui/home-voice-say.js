@@ -45,15 +45,34 @@ export function wav(chunks, rate = RATE) {
   return new Uint8Array(out);
 }
 
+/** A microphone that is turned down gives little: the same sound, loud enough to be understood. Noise alone is not made louder by this, because only speech is sent. */
+export function raised(chunks) {
+  let top = 0; for (const c of chunks) for (const x of c) { const a = Math.abs(x); if (a > top) top = a; }
+  if (!top || top >= 0.25) return chunks; const by = Math.min(20, 0.5 / top); return chunks.map(c => c.map(x => x * by));
+}
+
+/**
+ * Does any sound come at all? A microphone that is muted, or is not the one that is talked into, gives nothing but noughts.
+ * feed(chunk, ms) gives 'dead' once that has lasted from the beginning on, 'ok' with the first sound, and '' else. After that it is known to
+ * work: some headsets also give noughts whenever nobody talks.
+ */
+export class Pulse {
+  constructor(after = 2000) { this.after = after; this.none = 0; this.state = ''; }
+  feed(chunk, ms) {
+    if (this.state === 'ok') return ''; let any = false; for (const x of chunk) if (Math.abs(x) > 1e-5) { any = true; break; }
+    this.none = any ? 0 : this.none + ms; const now = any ? 'ok' : this.none >= this.after ? 'dead' : this.state; if (now === this.state) return ''; this.state = now; return now;
+  }
+}
+
 export const loudness = chunk => { let s = 0; for (const x of chunk) s += x * x; return Math.sqrt(s / (chunk.length || 1)); };
 
 /** Tells from how loud it is whether somebody talks, and when they have stopped. A room is never quite silent, so its own noise is learnt. */
 export class Turn {
-  constructor({ pause = 1700, patience = 8000 } = {}) { this.pause = pause; this.patience = patience; this.floor = 0.01; this.spoke = 0; this.quiet = 0; this.all = 0; }
+  constructor({ pause = 1700, patience = 8000 } = {}) { this.pause = pause; this.patience = patience; this.floor = 0.005; this.spoke = 0; this.quiet = 0; this.all = 0; }
   /** Gives 'done' after a pause that follows speech, 'nothing' when nobody said anything for long, and '' while it goes on. */
   feed(level, ms) {
     this.all += ms;
-    const loud = level > Math.max(0.01, this.floor * 2.5);
+    const loud = level > Math.max(0.005, this.floor * 2.5);
     this.floor = level < this.floor ? level * 0.5 + this.floor * 0.5 : Math.min(0.05, this.floor + (loud ? 0.00002 : 0.0002) * ms / 10);
     if (loud) { this.spoke += ms; this.quiet = 0; } else this.quiet += ms;
     // A click or a cough is not speech.

@@ -27,8 +27,8 @@ const PAUSED = 'Atlas is paused, so this waits. Press Open on the Dashboard to c
 const AGAIN = 'Atlas was closed since this plan was made. Read it again before you say go.';
 const LOOK_ONLY = 'This workspace is look only, so nothing can be changed in it. Allow changes first, or choose "Review my changes" or "Explain this project".';
 
-/** held: its job waits because the owner paused Atlas. far: a model on another PC wrote the plan, so the stricter rules hold for the work too. by: the model of the running step, when it is another one than was chosen for the whole. cut: why that step was stopped. turn: grows with every start and stop, so that what comes late is known as late. */
-type Flow = FlowView & { brainId: string; context?: string; after?: string[]; far?: string; turn: number; jobId?: string; held?: boolean; ac?: AbortController; by?: string; cut?: string };
+/** held: its job waits because the owner paused Atlas. far: a model on another PC wrote the plan, so the stricter rules hold for the work too. by: the model of the running step, when it is another one than was chosen for the whole. cut: why that step was stopped. aloud: the wish was spoken, see jobs.ts. turn: grows with every start and stop, so that what comes late is known as late. */
+type Flow = FlowView & { aloud?: true; brainId: string; context?: string; after?: string[]; far?: string; turn: number; jobId?: string; held?: boolean; ac?: AbortController; by?: string; cut?: string };
 type Again = { plan: string; say: string };
 
 function install(d: PartDeps) {
@@ -135,7 +135,7 @@ function install(d: PartDeps) {
       const messages: ChatMessage[] = [{ role: 'user', content: id === 'plan' ? planAsk(f.goal, f.context, again) : id === 'build' ? workAsk(f.goal, f.plan ?? '', f.context) : planAsk(f.goal, f.context) }];
       if (id === 'build') { const told = workWords(core, { workspaceId: w.id, space: 'workspace', messages }), more = workOrder(f.kind, !!f.plan); messages.unshift(more ? { ...told, content: `${told.content} ${more}` } : told); }
       else messages.unshift({ role: 'system', own: true, content: id === 'plan' ? planOrder(f.kind, w.name) : lookOrder(f.kind, w.name, changed.files, changed.known) });
-      const job = jobs.submitText({ brainId: who.id, messages, space: 'workspace', workspaceId: w.id, flowId: f.id, after: f.after, ...(id === 'build' ? { tools: true, check: true } : { tools: lookTools(f.kind).filter(n => tools.get(n)?.risk === 'look') }) });
+      const job = jobs.submitText({ brainId: who.id, messages, space: 'workspace', workspaceId: w.id, flowId: f.id, aloud: f.aloud, after: f.after, ...(id === 'build' ? { tools: true, check: true } : { tools: lookTools(f.kind).filter(n => tools.get(n)?.risk === 'look') }) });
       if (id === 'build' && f.far) job.touchedBy ??= f.far;       // before its first step: that waits for a turn
       if (who.id !== f.brainId) f.by = who.id;
       core.parts.team?.joins(f.id, job.id);
@@ -276,13 +276,14 @@ function install(d: PartDeps) {
     'GET /api/flows': (_req, _res, url) => { const id = url.searchParams.get('workspaceId'); return { flows: [...all.values()].filter(f => !id || f.workspaceId === id).map(view) }; },
     'POST /api/flows': async req => {
       const b = await d.readJson(req);
+      if (b.live === true) core.parts.home?.workAloud.may();
       if (!isKind(b.kind)) throw d.fail(400, 'Choose what Atlas should do');
       const k = KINDS[b.kind as FlowKind], goal = text(b.goal, MOST_TYPED, 'What you want') || k.goal, context = text(b.context, MOST_CONTEXT, 'What goes along with it') || undefined;
       if (!goal) throw d.fail(400, b.kind === 'fix' ? 'Say what goes wrong' : 'Say what you want to have built');
       const brainId = String(b.brainId ?? ''), w = ready(String(b.workspaceId ?? ''), b.kind, brainId);
       const other = [...all.values()].find(f => f.workspaceId === w.id && open(f));
       if (other) throw d.fail(409, other.state === 'held' ? `Work that was cut off when Atlas closed waits for you in this workspace ("${KINDS[other.kind].title}"). Resume it or leave it first.` : other.state === 'waiting' ? `A plan is waiting for you in this workspace ("${KINDS[other.kind].title}"). Say go or stop it first.` : `Atlas is still at work in this workspace ("${KINDS[other.kind].title}"). Wait until it is finished, or stop it first.`);
-      const f: Flow = { id: crypto.randomBytes(6).toString('hex'), workspaceId: w.id, kind: b.kind, goal, state: 'running', createdAt: Date.now(), brainId, context, turn: 0,
+      const f: Flow = { id: crypto.randomBytes(6).toString('hex'), workspaceId: w.id, kind: b.kind, goal, state: 'running', createdAt: Date.now(), brainId, context, turn: 0, aloud: b.live === true || b.aloud === true || undefined,
         after: Array.isArray(b.after) ? b.after.filter((x: unknown): x is string => typeof x === 'string' && x.length <= 64).slice(-4) : undefined,
         steps: Object.entries(k.steps).map(([id, title]) => ({ id: id as StepId, title: title!, state: 'todo' })) };
       all.set(f.id, f);
@@ -304,6 +305,7 @@ function install(d: PartDeps) {
     // plan: what the person had changed in it before they asked for it anew.
     [`POST /api/flows/${ID}/again`]: async (req, _res, _u, m) => {
       const b = await d.readJson(req), f = waiting(m[1]), say = text(b.say, MOST_TYPED, 'What should be different'), plan = b.plan === undefined ? f.plan ?? '' : text(b.plan, MOST_TYPED, 'The plan');
+      if (b.live === true) { core.parts.home?.workAloud.may(); f.aloud = true; }
       if (!say) throw d.fail(400, 'Say what should be different');
       ready(f.workspaceId, f.kind, f.brainId);
       core.parts.team?.again(f.id);

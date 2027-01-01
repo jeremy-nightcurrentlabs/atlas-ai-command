@@ -1,4 +1,5 @@
 import { PARTS } from './parts/index.ts';
+import { aboutAtlas, steps } from './home/about.ts';
 import { LOAN } from './split.ts';
 import { keptScript } from './parts/screens.ts';
 import type { Job } from './jobs.ts';
@@ -239,10 +240,17 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       const b = await readJson(req, WITH_PICTURES);
       if (!Array.isArray(b.messages) || !b.messages.length) throw new HttpError(400, 'Nothing to answer');
       { const br = brains.get(String(b.brainId)); if (br) await safety.allowPerson(b.userId, br); }
+      // Spoken in a live conversation in the Workspace or on Try it: by the owner at this PC, and answered aloud.
+      const mine = (b.userId ?? 'owner') === 'owner', trying = (b.space ?? 'dashboard') === 'dashboard', aloud = b.live === true ? trying ? core.parts.home?.tryAloud : core.parts.home?.workAloud : null; if (aloud) { if (!mine || !(trying || b.space === 'workspace')) throw new HttpError(400, 'That is only for the Workspace and for Try it.'); aloud.may(); }
       const messages = b.messages.map((m: any) => ({ role: ['system', 'user', 'assistant'].includes(m.role) ? m.role : 'user', content: String(m.content ?? ''), ...(m.role === 'user' && m.images !== undefined ? { images: takePictures(m.images) } : {}) }));
       // A brain that may use tools is told where it is and what is expected of it, unless the caller wrote its own instructions.
       if (b.tools && !messages.some((m: any) => m.role === 'system')) messages.unshift(workWords(core, { workspaceId: b.workspaceId, userId: b.userId, space: b.space, messages }));
-      return jobs.view(jobs.submitText({ brainId: String(b.brainId), messages, maxTokens: b.maxTokens, temperature: b.temperature, userId: b.userId, space: b.space, priority: b.priority, tools: b.tools, workspaceId: b.workspaceId, check: b.check === true, after: b.after }));
+      // Asked about Atlas itself, the model is told how things are done here. Of the Workspace it knows that already.
+      const asks = messages.findLast((m: any) => m.role === 'user')?.content ?? '', add = (aloud?.words ?? '') + (mine && trying ? (aloud ? aboutAtlas(asks, true) : steps(asks) && aboutAtlas(asks, true)) : '');
+      if (add) { const first = messages.find((m: any) => m.role === 'system'); if (first) first.content += add; else messages.unshift({ role: 'system', own: true, content: add.trim() }); }
+      const submit = () => jobs.submitText({ brainId: String(b.brainId), messages, maxTokens: b.maxTokens, temperature: b.temperature, userId: b.userId, space: b.space, priority: b.priority, tools: b.tools, workspaceId: b.workspaceId, check: b.check === true, after: b.after, ...(aloud ? { aloud: true, ...(aloud.maxTokens ? { maxTokens: aloud.maxTokens, think: false, loaded: true } : {}) } : {}) });
+      if (aloud) { const { job, turn } = await aloud.lives.run(submit); return { ...jobs.view(job), turn }; }
+      return jobs.view(submit());
     },
     'POST /api/picture': async req => {
       const b = await readJson(req);
@@ -285,7 +293,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       return { here, kept: !!kept, path: kept ?? null };
     },
     'GET /api/jobs/([\\w-]+)': (_req, _res, _u, m) => { const j = jobs.get(m[1]); if (!j) throw new HttpError(404, 'No such job'); return seen(j, true); },
-    'POST /api/jobs/([\\w-]+)/remark': async (req, _res, _u, m) => { const b = await readJson(req, WITH_PICTURES); return jobs.remark(m[1], b.text, b.images); },
+    'POST /api/jobs/([\\w-]+)/remark': async (req, _res, _u, m) => { const b = await readJson(req, WITH_PICTURES); if (b.live === true) core.parts.home?.workAloud.may(); return jobs.remark(m[1], b.text, b.images, b.live === true); },
     // Only what the owner saw in the line when they were asked: what came in since then stays.
     'POST /api/queue/clear': async req => {
       const b = await readJson(req);

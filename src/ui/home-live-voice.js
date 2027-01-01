@@ -7,19 +7,19 @@ const AHEAD = 2, STEP = 30, TRIES = 4;
 const pause = ms => new Promise(r => { setTimeout(r, ms); });
 
 /** A piece of text as sound. Throws { status, code }. Not api() from util.js, because what comes back is no JSON. */
-async function spoken(text, lang, signal) {
-  let r; try { r = await fetch('/api/home-voice/say', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, ...(lang ? { lang } : {}) }), signal }); } catch (e) { throw Object.assign(new Error(e.message), { status: 0 }); }
+async function spoken(text, lang, who, signal) {
+  let r; try { r = await fetch('/api/home-voice/say', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, ...(lang ? { lang } : {}), ...(who ? { who } : {}) }), signal }); } catch (e) { throw Object.assign(new Error(e.message), { status: 0 }); }
   if (!r.ok) { const b = await r.json().catch(() => null); throw Object.assign(new Error(b?.error || 'Atlas could not say this.'), { status: r.status, code: b?.code }); }
   return r.arrayBuffer();
 }
 
 /**
- * own(): may the voice of Atlas be used? voice(): a voice of this computer, or null. rate(), lang(): for both.
+ * own(): may the voice of Atlas be used? who(): one of its voices, when it is not the chosen one. voice(): a voice of this computer, or null. rate(), lang(): for both.
  * begins(seq), ends(seq): what is heard. mute(text): this could be said by nobody.
  */
 export class Mouth {
-  constructor({ own = () => true, voice = () => null, rate = () => 1, lang = () => '', begins = () => {}, ends = () => {}, mute = () => {} } = {}) {
-    Object.assign(this, { own, voice, rate, lang, begins, ends, mute }); this.line = []; this.held = false; this.end = 0; this.timer = 0; this.closed = false; this.synth = globalThis.speechSynthesis;
+  constructor({ own = () => true, who = () => '', voice = () => null, rate = () => 1, lang = () => '', begins = () => {}, ends = () => {}, mute = () => {} } = {}) {
+    Object.assign(this, { own, who, voice, rate, lang, begins, ends, mute }); this.line = []; this.held = false; this.end = 0; this.timer = 0; this.closed = false; this.synth = globalThis.speechSynthesis;
   }
   /** Has to follow a press of the person: a browser makes no sound before one. */
   wake() {
@@ -62,7 +62,7 @@ export class Mouth {
   async make(x) {
     x.stop = new AbortController();
     for (let n = 1; !x.gone; n++) {
-      try { const sound = await this.ctx.decodeAudioData(await spoken(x.text, this.lang(), x.stop.signal)); if (x.gone) return; x.sound = sound; break; } catch (e) {
+      try { const sound = await this.ctx.decodeAudioData(await spoken(x.text, this.lang(), this.who(), x.stop.signal)); if (x.gone) return; x.sound = sound; break; } catch (e) {
         if (x.gone) return;
         // The core has its hands full, or was busy starting: once more. Else a voice of the computer, and else it is only read.
         if ((e.status === 429 || e.status >= 500 || e.status === 0) && n < TRIES) { await pause(250 * n); continue; }

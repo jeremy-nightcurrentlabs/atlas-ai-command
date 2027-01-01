@@ -26,13 +26,15 @@ import { Chatter, RoomLog } from '../home/room.ts';
 import { readShop } from '../home/page.ts';
 import { LookUps } from '../home/lookup.ts';
 import { voiceWords } from '../channels/rooms.ts';
+import { ON_SCREEN } from './voice.ts';
 import { Calendars, NO_CALENDAR } from '../home/calendar.ts';
 import { readWeather, Weather } from '../home/weather.ts';
 import { DAYS as PARCEL_DAYS, MOST as PARCEL_MAILS, sayParcels, SEARCHES as PARCEL_SEARCHES, type Letter } from '../home/packages.ts';
 import type { Errand } from '../home/routines.ts';
 import { asCommand, readTimed, type Timed } from '../home/plain.ts';
-import { Lives, type LiveTurn } from '../home/live.ts';
+import { LIVE, Lives, WORK_WORDS, type LiveTurn } from '../home/live.ts';
 
+const HOLD = 'Atlas is on hold. Press Open at the top first, then talk again.';
 /** Where the Home screen's own conversation lives. A chat room is "matrix:!room...". */
 export const HERE = 'home:pc';
 /** Something more the assistant can do, from a part of its own: installed after this one, it says so with core.parts.home.extend(). */
@@ -689,6 +691,15 @@ function install(d: PartDeps) {
   const spoken = new Lives({ send: e => tell('home-live', e), jobs: core.jobs, tools: core.tools, governor: core.governor, space: HERE, shorten: (turn, k) => core.parts.channels?.shorten(HERE, turn, k),
     halt: t => { for (const [k, b] of busy) if (k.startsWith(`${HERE}|`) && b.userId === 'owner' && !begun.get(t)?.has(b)) b.halt.abort(); } });
   core.parts.home.live = spoken;
+  const mayTalk = (space: string) => { if (!core.governor.isOpen()) throw d.fail(409, HOLD); if (core.tools.approvals().some(a => a.userId === 'owner' && a.space === space)) throw d.fail(409, ON_SCREEN); };
+  // The same in the Workspace: each request is a job like a typed one, only that it is answered aloud.
+  const working = new Lives({ send: e => tell('home-live', e), jobs: core.jobs, tools: core.tools, governor: core.governor, space: 'workspace', work: true, shorten: () => {}, halt: () => {} });
+  core.parts.home.workAloud = { words: WORK_WORDS, lives: working,
+    /** Spoken words are no answer to a question, and nothing begins while Atlas is on hold. */
+    may: () => { mayTalk('workspace'); } };
+  // And on the screen Try it: each answer is one job, spoken as it is written, and ends when the person says something else.
+  const trying = new Lives({ send: e => tell('home-live', e), jobs: core.jobs, tools: core.tools, governor: core.governor, space: 'dashboard', single: true, shorten: () => {}, halt: () => {} });
+  core.parts.home.tryAloud = { words: LIVE.words, lives: trying, maxTokens: LIVE.maxTokens, may: () => { mayTalk('dashboard'); } };
   const liveReply = (t: LiveTurn) => ({ ...reply, live: t, room: reply, notice: reply.say, say: async (x: string) => { if (t.stopping && x === 'Stopped.') return; put('atlas', x, undefined, undefined, undefined, true); t.tell(x); } });
   /** The owner's words with files, as a line on the screen, and then to the conversation (parts/files.ts). */
   core.parts.home.hand = (text: string, given: (Attached & Record<string, unknown>)[]) => { put('you', text, undefined, undefined, given.map(({ id, name, kind }) => ({ id, name, kind }))); core.parts.channels.here(HERE, text, reply, given).catch(() => {}); };
@@ -708,7 +719,7 @@ function install(d: PartDeps) {
       searches: finds.list().map(savedView), rooms: core.parts.channels?.rooms() ?? [], game: games.view(HERE), scores: games.scores(), poll: polls.view(HERE), bank: bank.list(players().map(p => p.id)), bets: games.gameId(HERE) ? bank.of(games.gameId(HERE)!) : [], people: core.people.list().filter(p => !p.pc).map(p => ({ id: p.id, name: nameOf(p.id) })) }),
     'POST /api/home/say': async (req: any) => {
       const b = await d.readJson(req), aloud = b?.live === true; if (aloud && b.voice !== true) throw d.fail(400, 'That is only for spoken words.');
-      if (aloud && !core.governor.isOpen()) throw d.fail(409, 'Atlas is on hold. Press Open at the top first, then talk again.');
+      if (aloud && !core.governor.isOpen()) throw d.fail(409, HOLD);
       const text = b?.voice === true ? core.parts.voice.spoken(words(b, 12_000)) : words(b, 12_000);
       const cmd = /^\.([a-z]+)(?:\s+([\s\S]*))?$/i.exec(text), extra = cmd && abilityOf(cmd[1].toLowerCase());
       if ((text.startsWith('.') && !SAFE.test(text) && !SAFE_TOO.test(text) && !(extra && extra.safe?.(cmd![1].toLowerCase(), (cmd![2] ?? '').trim()))) || abilities.some(x => x.pin?.(text.replace(/^(?:\.ask\s+)+/i, ''))) || REMIND.test(text.replace(/^(?:\.ask\s+)+/i, ''))) d.pin(req);
@@ -729,7 +740,7 @@ function install(d: PartDeps) {
     'POST /api/home-live/stop': async (req: any) => {
       const b = await d.readJson(req); if (typeof b?.turn !== 'string' || !/^[\w-]{1,64}$/.test(b.turn)) throw d.fail(400, 'Which answer?');
       if (b.heard !== undefined && (typeof b.heard !== 'string' || b.heard.length > 4000)) throw d.fail(400, 'That is too long.');
-      await spoken.stop(b.turn, b.heard); return { ok: true };
+      await Promise.all([spoken, working, trying].map(l => l.stop(b.turn, b.heard))); return { ok: true };
     },
     'POST /api/home/clear': async () => { await spoken.forget(); talk.length = 0; await core.parts.channels?.here(HERE, '.new', { say: async () => {} }); d.changed(); return { ok: true }; },
     'POST /api/home/key': async (req: any) => { d.pin(req); const b = await d.readJson(req); search.setKey(serviceOf(b?.kind), b?.key ?? null, b?.secret); d.changed(); return { services: search.view() }; },
@@ -860,7 +871,7 @@ function install(d: PartDeps) {
   });
 
   finds.start(); paper.startClock(); chatter.start(); roomLog.sweep(); const daily = setInterval(() => { try { roomLog.sweep(); } catch { /* next time */ } }, 6 * 3_600_000); daily.unref();
-  live.set(core, { stop: async () => { clearInterval(daily); spoken.close(); chatter.stop(); weather.stop(); calendars.stop(); for (const s of stops) s.abort(); games.stopAll(); await finds.stop(); await paper.stop(); } });
+  live.set(core, { stop: async () => { clearInterval(daily); spoken.close(); working.close(); chatter.stop(); weather.stop(); calendars.stop(); for (const s of stops) s.abort(); games.stopAll(); await finds.stop(); await paper.stop(); } });
 }
 
 export const part: Part = {

@@ -58,14 +58,14 @@ One is offered by a button of its own, for talking to Atlas: Parakeet TDT 0.6B v
 (ONNX, 8 bits), which changed the format and not what it was taught.
 Source: <https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3>. NVIDIA does not endorse Atlas or that form.
 
-Another one is offered in the same way, as the voice Atlas answers with: Supertonic 3, made by Supertone Inc. The model is
-under the BigScience Open RAIL-M licence of August 18, 2022 (OpenRAIL-M). It allows use in a business and in products that are sold, and has
-rules about what the voice may not be used for (its paragraph 5 and Attachment A). They hold for everybody who uses the voice
-or passes it on, so Atlas asks you to agree to them before the download. The whole text comes with Atlas:
-[src/ui/licences/supertonic-3.txt](src/ui/licences/supertonic-3.txt). The code that came with the model is under the MIT
-licence (Copyright (c) 2025 Supertone Inc.), and its text is kept beside the model. The files are downloaded in the form the
-sherpa-onnx project made of them (ONNX, 8 bits). Supertone has ended its work on the model and keeps it in an archive.
-Source: <https://huggingface.co/supertone-oss-archive/supertonic-3>. Supertone does not endorse Atlas or that form.
+Another one is offered in the same way, with the 54 voices Atlas can speak with: Kokoro 82M v1.0, made by hexgrad, under the
+[Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) licence, which allows any use and is kept beside the model. Its maker
+says that it was taught only with sound that is free of copyright or under a permissive licence, among it
+[Koniwa](https://github.com/koniwa/koniwa) `tnc` ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)) and the
+[SIWIS French Speech Synthesis Database](https://datashare.ed.ac.uk/handle/10283/2353)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). It is downloaded in the form the sherpa-onnx project made of it (ONNX), together
+with two lists of English words and their sounds from [misaki](https://github.com/hexgrad/misaki) (Apache 2.0).
+Source: <https://huggingface.co/hexgrad/Kokoro-82M>. Its maker does not endorse Atlas or that form.
 
 ## Names
 

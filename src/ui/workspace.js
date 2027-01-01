@@ -30,6 +30,8 @@ import { openList, isOpen as listOpen } from './ws-palette.js';
 import { makeTests } from './ws-tests.js';
 import { makeReview } from './ws-review.js';
 import { talkBox } from './home-voice.js';
+import { liveTalk } from './home-live.js';
+import { isNod } from './home-live-turns.js';
 import { reportCard } from './ws-report.js';
 import { NEW, beginNotes, notesBar, notesFile } from './ws-notes.js';
 import { pointChips, pointTake, pointClear } from './ws-point.js';
@@ -79,6 +81,10 @@ const size = n => (n < 1024 ? plural(n, 'byte') : bytes(n));
 export function init(rootEl, liveBus) {
   root = rootEl; live = liveBus;
   askVoice = talkBox({ key: 'ask', input: () => els.askForm?.querySelector('textarea'), here: () => location.hash.startsWith('#/workspace'), place: () => st.id }, live);
+  askLive = liveTalk({ key: 'ask', here: () => location.hash.startsWith('#/workspace') && !!st.id, cover: on => { if (els.askForm) els.askForm.hidden = on; }, say: sayAloud, keep: keepWords,
+    asks: () => (live.state?.approvals || []).some(a => a.space === 'workspace'), goes: () => { const b = brainNow(); return !b || st.ask.brainId === AUTO.id ? null : b.online ? { name: b.name, away: 'web' } : b.pool ? { name: b.name, away: 'pc' } : null; },
+    work: { place: () => st.id, runs: () => !!st.ask.jobId, halt: haltAloud, add: (words, where) => { if (where !== st.id) throw new Error(MOVED); return addRemark(words, true); },
+      waits: () => !st.ask.jobId && (!!flows.waiting(st.ask) || /[?？؟]\s*$/.test(st.ask.turns.at(-1)?.text ?? '')) } }, live);
   els.body = h('div', { class: 'ws-body' });
   swap(root,
     h('div', { class: 'page-head ws-top' }, h('h1', { text: 'Workspace' }),
@@ -250,6 +256,7 @@ async function openWorkspace(id, force) {
     Object.assign(st.ask, was || { turns: [], jobId: null }); typedBefore = was?.typed || ''; askVoice.mark(was?.heard);
   }
   if (showing !== id) pointClear();      // what was pointed at belongs to the workspace it was seen in
+  if (showing !== id) askLive.moved();
   st.id = id; showing = id; askVoice.moved();
   window.atlasKeep.set(REMEMBER, id);
   st.tree = new Map(); st.open = new Set(['']); st.sel = null; st.search = null; st.tabs = []; st.cur = '';
@@ -306,7 +313,7 @@ function layout() {
     splits.side.el,
     h('section', { class: 'panel ws-main', 'aria-label': 'The open file' }, h('div', { class: 'wi-top' }, els.tabs, els.tools), els.bar, els.view, splits.term.el, term.el),
     splits.ask.el,
-    h('aside', { class: 'panel ws-ask', 'aria-label': 'Ask Atlas' }, back('ask', 'try', 'Show the Ask Atlas column', 'Ask Atlas'), els.askHead, tasks.el, els.askLog, els.pace.el, els.askForm));
+    h('aside', { class: 'panel ws-ask', 'aria-label': 'Ask Atlas' }, back('ask', 'try', 'Show the Ask Atlas column', 'Ask Atlas'), els.askHead, tasks.el, els.askLog, els.pace.el, els.askForm, askLive.panel));
   swap(els.body, els.ws);
   els.ws.classList.toggle('term-open', term.isOpen());
   applyCols();
@@ -353,7 +360,7 @@ function applyCols() {
 
 function setCols(change) {
   Object.assign(cols, change);
-  if (change.askShut) { cols.askWide = false; askVoice.moved(); }      // nobody is listened to where that is not seen
+  if (change.askShut) { cols.askWide = false; askVoice?.moved(); askLive?.moved(); }      // nobody is listened to where that is not seen
   window.atlasKeep.set('atlas.ws.cols', JSON.stringify(cols));
   applyCols();
   renderAskHead();
@@ -1468,7 +1475,7 @@ let flows = null, team = null, tasks = null, second = null, askFor = '';
 function startAsk() {
   const redraw = id => { if (id !== st.id || !els.askForm) return; renderAskHead(); renderAskLog(); renderAskForm(); };
   team = teamDesk({ redraw });
-  flows = flowDesk({ live, redraw, here: () => st.id, talk: id => id === st.id ? st.ask : talks.get(id), waitFor, answered: onAnswer, follow: id => { els.pace?.start(); els.pace?.follow(id); },
+  flows = flowDesk({ live, redraw, told: (id, state) => { if (id === st.id && ['waiting', 'done', 'failed'].includes(state)) tellAloud(state); }, here: () => st.id, talk: id => id === st.id ? st.ask : talks.get(id), waitFor, answered: onAnswer, follow: id => { els.pace?.start(); els.pace?.follow(id); },
     fresh: id => freshAt()[id] || 0, newTurn: flow => ({ question: flow.goal, sent: flow.goal, kind: flow.kind, text: '', jobId: null, done: false, brain: 'Atlas' }) });
   tasks = taskDesk({ live, redraw, here: () => st.id, talk: id => id === st.id ? st.ask : talks.get(id), waitFor, answered: onAnswer, follow: id => { els.pace?.start(); els.pace?.follow(id); },
     reload: () => loaded ? loadList() : null, reveal: () => { if (cols.askShut) setCols({ askShut: false }); },
@@ -1521,30 +1528,30 @@ function flowContext(seen) {
 }
 
 /** Sends the request as work in steps. */
-async function startWay(words) {
+async function startWay(words, aloud = false) {
   const way = wayOf(st.ask.way), goal = words || way.goal, here = st.id, brainId = st.ask.brainId;
   if (!goal) { toast(`${way.hint} Type it first, then press Start.`); return; }
   if (live.state?.toolsOn === false) { optionsOpen = true; renderAskForm(); toast('Tools are off for this PC. Atlas needs them for this. You can turn them on right here.', true); return; }
   handsOpen = true;
   try { if (!(await toolsAllowed())) { toast('Models on that PC may not work on your files. Choose another model under "Answered by".', true); return; } } finally { handsOpen = false; }
   if (st.id !== here || st.ask.brainId !== brainId || st.ask.jobId) return;
-  const seen = pointTake(), part = st.ask.part, context = flowContext(seen);
+  const seen = pointTake(), part = st.ask.part, context = flowContext(seen), lastSpoken = !!st.ask.turns.findLast(t => t.done && !t.error && t.text)?.spoken;      // its question goes along in the context
   const after = st.ask.turns.filter(t => t.done && t.jobId).map(t => t.jobId).slice(-4);      // so that a review knows what the last answers changed
-  const turn = { question: goal, sent: goal, kind: way.kind, text: '', jobId: null, done: false, brain: 'Atlas', seen: [...seen.labels, ...(part ? [partName(part)] : [])] };
+  const turn = { question: goal, sent: goal, kind: way.kind, text: '', jobId: null, done: false, brain: 'Atlas', ...(aloud ? { spoken: true } : {}), seen: [...seen.labels, ...(part ? [partName(part)] : [])] };
   st.ask.turns.push(turn); st.ask.jobId = 'starting'; st.ask.stopSince = Date.now(); st.ask.way = ''; st.ask.part = null;
-  const box = els.askForm.querySelector('textarea'); if (box) box.value = '';
+  const box = els.askForm.querySelector('textarea'); if (box && !aloud) box.value = '';
   renderAskHead(); renderAskLog(); renderAskForm();
   askFollow.start(); els.pace.start();
-  try { await flows.start(turn, { workspaceId: here, kind: way.kind, goal, brainId, after, ...(context ? { context } : {}) }); }
+  try { await flows.start(turn, { workspaceId: here, kind: way.kind, goal, brainId, after, ...(context ? { context } : {}), ...(aloud ? { live: true } : lastSpoken ? { aloud: true } : {}) }); }
   catch (e) {
     // Not taken: everything goes back where it was, and the reason is said.
     const talk = here === st.id ? st.ask : talks.get(here);
     if (talk) talk.turns = talk.turns.filter(t => t !== turn);
     waitFor(here, null); seen.back();
-    toast(e.message, true);
-    if (here !== st.id) return;
+    if (!aloud) toast(e.message, true);
+    if (here !== st.id) { if (aloud) throw e; return; }
     st.ask.way = way.kind; st.ask.part = part; els.pace.clear();
-    renderAskHead(); renderAskLog(); renderAskForm(); typeInto(words);
+    renderAskHead(); renderAskLog(); renderAskForm(); if (aloud) throw e; typeInto(words);
   }
 }
 
@@ -1596,8 +1603,16 @@ function formLine(ctx, plan) {
   return { line: tab?.dirty ? `"${tab.title}" has changes that are not saved. Atlas works with the saved file.` : '' };
 }
 
-/** The microphone (home-voice.js). It only puts words in the box: the person reads them and presses Send. */
-let askVoice = null;
+/** The microphone begins a live conversation (home-live.js). For whoever wants it only to write, it puts words in the box: the person reads them and presses Send (home-voice.js). */
+let askVoice = null, askLive = null;
+const MOVED = 'Another workspace is open now.';
+/** Spoken words that could not be sent go into the box of the workspace they were said in, after what stands there. They stay marked as spoken. */
+function keepWords(words, where = st.id) {
+  const more = old => [String(old ?? '').trimEnd(), words].filter(Boolean).join('\n');
+  if (where !== st.id) { const t = talks.get(where); if (t) Object.assign(t, { typed: more(t.typed), heard: true }); return; }
+  const box = els.askForm?.querySelector('textarea'); if (box) { box.value = more(box.value); askVoice.mark(true); }
+}
+const typeInto4 = words => { const box = els.askForm?.querySelector('textarea'); if (box && !box.value.trim()) box.value = words; };
 function renderAskForm() {
   if (!els.askForm) return;
   const ctx = askContext();
@@ -1626,7 +1641,7 @@ function renderAskForm() {
   swap(els.askForm, ways, say.line ? h('p', { class: `ws-ask-ctx${say.private ? ' private' : ''}`, role: 'note' }, icon(say.private ? 'lock' : 'file', 15), h('span', { text: say.line })) : null,
     // The choices are for the next question, so while an answer is written the room goes to the answer.
     quick, pointChips(), part, askPics.strip(), st.ask.jobId ? null : askPics.word(live.state?.brains || [], st.ask.brainId, AUTO.id, id => { brainPicked = true; st.ask.brainId = id; window.atlasKeep.set(ASK_BRAIN, id); renderAskHead(); renderAskForm(); }),
-    askVoice.bar, input, idle && optionsOpen ? askOptions() : null, h('div', { class: 'ws-ask-go' }, pics, idle ? optionsButton() : null, h('span', { class: 'ws-ask-end' }, askVoice.button, add, stop || send)));
+    askVoice.bar, input, idle && optionsOpen ? askOptions() : null, h('div', { class: 'ws-ask-go' }, pics, idle ? optionsButton() : null, h('span', { class: 'ws-ask-end' }, askLive.button, askVoice.button, add, stop || send)));
   if (had) { input.focus({ preventScroll: true }); try { input.setSelectionRange(had[0], had[1]); } catch { /* the caret goes to the end */ } }
   else if (inside && !els.askForm.contains(document.activeElement)) input.focus({ preventScroll: true });      // the button that was pressed is not there any more
   els.askForm.onsubmit = e => { e.preventDefault(); sendAsk(input); };
@@ -1638,6 +1653,36 @@ async function sendAsk(input) {
   if (askVoice.heard() && flows.waiting(st.ask) && saysGo(input.value)) { toast('A spoken yes does not start a plan. Press "Go ahead" under the plan.'); return; }
   await ask(input.value); if (!els.askForm.querySelector('textarea')?.value.trim()) askVoice.sent();
 }
+
+/**
+ * What was said in the live conversation: a request like any other, which begins when the person pauses. Gives the turn that is answered
+ * aloud, or only what Atlas says to it. A spoken yes starts no plan and answers no question, because it may have been misheard.
+ */
+async function sayAloud(words, where) {
+  if (where !== st.id) throw new Error(MOVED);
+  if (!st.ask.brainId) throw new Error('Choose a model first. It is at the top of this column.');
+  if (st.ask.jobId === 'starting' || handsOpen) throw new Error('The last request is just beginning. Say it again in a moment.');
+  if (st.ask.jobId) {
+    try { await addRemark(words, true); return { note: 'I take that along.' }; }
+    // It ends at this moment: then this is the next request.
+    catch (e) { if (e.status !== 409) throw e; for (let i = 0; i < 20 && where === st.id && st.ask.jobId; i++) await new Promise(r => setTimeout(r, 150)); if (where !== st.id) throw new Error(MOVED); if (st.ask.jobId) throw e; }
+  }
+  const plan = flows.waiting(st.ask);
+  if (plan) {
+    if (saysGo(words) || isNod(words)) return { note: 'A spoken yes does not start a plan. Press "Go ahead" under the plan.' };
+    if (!(await flows.again(plan, words, true))) throw new Error('The plan was not changed. You can read why on the screen.'); return { note: 'I change the plan. You will see it on the screen.' };
+  }
+  if (st.ask.way && !askPics.count) { await startWay(words, true); if (where !== st.id) return {}; if (!st.ask.jobId) throw new Error('That was not started. You can read why on the screen.'); return { note: 'I am on it.' }; }
+  const turn = await ask(words, false, true); if (!turn) throw new Error('That was not sent. You can read why on the screen.'); return { turn };
+}
+/** "Stop" was said, or the button for it pressed, and this is not work that the conversation began. */
+async function haltAloud() {
+  const where = st.id; for (let i = 0; i < 20 && st.ask.jobId === 'starting' && st.id === where; i++) await new Promise(r => setTimeout(r, 150)); if (st.id !== where) return false;
+  const flow = flows.running(st.ask), id = st.ask.jobId; if (flow) return flows.stop(flow); if (!id || id === 'starting') return false;
+  await api(`/api/jobs/${q(id)}/stop`, { method: 'POST' }); return true;
+}
+/** What becomes of work that the conversation did not begin is said too. */
+const tellAloud = result => askLive?.tell(result === 'failed' ? 'That did not work. You can read why on the screen.' : result === 'waiting' ? 'The plan is on the screen. Press "Go ahead" when it is right, or tell me what should be different.' : 'I am done. The answer is on the screen.');
 
 const optionsButton = () => h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'ws-options', 'aria-expanded': String(optionsOpen), onclick: () => { optionsOpen = !optionsOpen; renderAskForm(); } },
   label(optionsOpen ? 'up' : 'down', live.state?.toolsOn === false || !askTools ? 'Options (tools are off)' : 'Options', 15));
@@ -1682,21 +1727,21 @@ function startWords(s, j) {
 }
 
 /** Something more for the answer that is being worked on. Nothing is stopped: the model reads it at its next step. */
-async function addRemark(words) {
+async function addRemark(words, aloud = false) {
   const id = st.ask.jobId, turn = st.ask.turns.find(t => t.jobId === id), box = els.askForm.querySelector('textarea');
-  if (!turn || adding) return;
+  if (!turn || adding) { if (aloud) throw new Error('That was not taken along. Say it again in a moment.'); return; }
   adding = true;
   const seen = pointTake(), shots = askPics.take(), part = st.ask.part, said = withShots({ text: words, read: false, seen: [...seen.labels, ...(part ? [partName(part)] : [])] }, shots);      // what was pointed at in the preview goes along
   (turn.added ||= []).push(said); st.ask.part = null;
-  if (box) box.value = '';
+  if (box && !aloud) box.value = '';
   renderAskLog(); if (part) renderAskForm();
-  try { await api(`/api/jobs/${q(id)}/remark`, { method: 'POST', body: { text: [words, seen.note, part ? partNote(part) : ''].filter(Boolean).join('\n\n'), ...(shots.length ? { images: shots } : {}) } }); }
+  try { await api(`/api/jobs/${q(id)}/remark`, { method: 'POST', body: { text: [words, seen.note, part ? partNote(part) : ''].filter(Boolean).join('\n\n'), ...(shots.length ? { images: shots } : {}), ...(aloud ? { live: true } : {}) } }); }
   catch (e) {
     // Not taken: the words go back where they were typed.
     turn.added = turn.added.filter(a => a !== said); seen.back(); st.ask.part = part; renderAskForm();
-    const now = els.askForm.querySelector('textarea'); if (now && !now.value) now.value = words;
+    if (!aloud) typeInto4(words);
     askPics.put(shots);
-    renderAskLog(); toast(e.message, true);
+    renderAskLog(); if (aloud) throw e; toast(e.message, true);
   } finally { adding = false; }
 }
 let adding = false;
@@ -1718,8 +1763,8 @@ async function undoAnswer(turn, btn) {
   });
 }
 
-/** plain: a question of its own, whatever way of working is chosen. */
-async function ask(text, plain = false) {
+/** plain: a question of its own, whatever way of working is chosen. aloud: it was spoken, and is answered aloud. Gives the turn of the conversation then. */
+async function ask(text, plain = false, aloud = false) {
   const words = text.trim();
   if (words && st.ask.jobId && st.ask.jobId !== 'starting') return addRemark(words);
   if (!plain && !st.ask.jobId && st.ask.brainId && !handsOpen) {
@@ -1768,11 +1813,11 @@ async function ask(text, plain = false) {
   askFollow.start();
   els.pace.start();
   try {
-    const job = await api('/api/chat', { method: 'POST', body: { brainId: st.ask.brainId, messages: [...messages, { role: 'user', content, ...(shots.length ? { images: shots } : {}) }], ...(st.id && !noHands ? { workspaceId: st.id } : {}), ...(useTools ? { tools: true, space: 'workspace', check: askCheck, after } : {}) } });
-    turn.jobId = job.id; waitFor(here, job.id);
+    const job = await api('/api/chat', { method: 'POST', body: { brainId: st.ask.brainId, messages: [...messages, { role: 'user', content, ...(shots.length ? { images: shots } : {}) }], ...(st.id && !noHands ? { workspaceId: st.id } : {}), ...(useTools ? { tools: true, space: 'workspace', check: askCheck, after } : {}), ...(aloud ? { live: true, space: 'workspace' } : {}) } });
+    turn.jobId = job.id; turn.aloud = aloud; if (aloud) turn.spoken = true; waitFor(here, job.id);
     if (st.id === here) els.pace.follow(job.id);
-    renderAskForm();
-  } catch (e) { turn.done = true; turn.error = e.message; seen.back(); if (st.id === here) st.ask.part = part; waitFor(here, null); if (st.id === here) els.pace.clear(); renderAskLog(); renderAskForm(); }
+    renderAskForm(); return job.turn;
+  } catch (e) { turn.done = true; turn.error = e.message; seen.back(); if (st.id === here) st.ask.part = part; waitFor(here, null); if (st.id === here) els.pace.clear(); renderAskLog(); renderAskForm(); if (aloud) throw e; }
 }
 
 function onAnswer(j) {
@@ -1791,6 +1836,7 @@ function onAnswer(j) {
   turn.vote = j.vote ?? null;
   if (j.result === 'failed') turn.error = j.detail || 'The brain could not answer.';
   else if (j.result === 'stopped' && !turn.flow) turn.note = turn.text ? 'Stopped before the end.' : 'Stopped with the Stop button before anything was written.';
+  if (!turn.aloud && !turn.flow && j.result !== 'stopped' && st.ask.jobId === j.id) tellAloud(j.result);
   for (const t of [st.ask, ...talks.values()]) if (t.jobId === j.id) t.jobId = null;
   renderAskLog(); renderAskForm(); renderTools();
 }

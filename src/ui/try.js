@@ -12,6 +12,7 @@ import { paceLine } from './pace.js';
 import { tooSoon, EARLY_WORDS } from './stop-guard.js';
 import { videoPanel, videoState } from './video.js';
 import { planLine } from './plans.js';
+import { liveTalk } from './home-live.js';
 
 document.head.append(h('link', { rel: 'stylesheet', href: 'handed.css' }));     // the looks of the file cards
 
@@ -40,7 +41,7 @@ const pic = {
 };
 
 let els = {};
-let chatFollow = null;
+let chatFollow = null, talk = null;
 
 export function init(el, l) {
   root = el; live = l;
@@ -60,13 +61,16 @@ export function init(el, l) {
   els.useToolsLine = h('label', { class: 'pick-pill', for: 'chat-tools' }, els.useTools, icon('tools', 16), h('span', { text: 'Let Atlas use tools' }));
   els.input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); els.form.requestSubmit(); } });
 
+  talk = liveTalk({ key: 'try', here: () => location.hash === '#/try' && els.mode === 'answer', say: sayAloud, asks: () => (live.state?.approvals || []).some(a => a.space === 'dashboard'),
+    keep: words => { els.input.value = [els.input.value.trim(), words].filter(Boolean).join(' '); }, cover: on => { els.form.hidden = on; },
+    goes: () => { const b = (live.state?.brains || []).find(x => x.id === chat.brainId); return b?.online ? { name: b.name, away: 'web' } : b?.pool ? { name: b.name, away: 'pc' } : null; } }, l);
   els.form = h('form', { class: 'try-form', onsubmit: e => { e.preventDefault(); sendChat(); } },
     h('div', { class: 'composer' },
       h('label', { for: 'chat-input', class: 'sr-only', text: 'Your message' }), els.input,
       h('div', { class: 'composer-row' },
         h('div', { class: 'pick-pill' }, icon('models', 16), h('label', { for: 'chat-brain', class: 'sr-only', text: 'Answered by' }), els.chatBrain),
         els.useToolsLine,
-        h('span', { class: 'grow' }), els.stop, els.send)),
+        h('span', { class: 'grow' }), els.stop, talk.button, els.send)),
     els.useToolsSub, els.toolsOff);
   // A press anywhere in the box that is not a control goes to the words.
   els.form.firstElementChild.addEventListener('click', e => { if (!e.target.closest('button, select, label, input, textarea')) els.input.focus(); });
@@ -87,7 +91,7 @@ export function init(el, l) {
     return b;
   }));
   els.panes = {
-    answer: h('div', { class: 'try-chat' }, els.plan, els.log, els.pace.el, els.form),
+    answer: h('div', { class: 'try-chat' }, els.plan, els.log, els.pace.el, els.form, talk.panel),
     picture: h('div', { class: 'panel make' },
       h('form', { class: 'make-form', onsubmit: e => { e.preventDefault(); makePicture(); } },
         h('h2', { text: 'Make a picture' }),
@@ -132,6 +136,7 @@ function setMode(to, chosen = false) {
   if (chosen) window.atlasKeep.set(MODE, mode);
   for (const [key, el] of Object.entries(els.panes)) el.hidden = key !== mode;
   for (const [i, b] of [...els.modes.children].entries()) { const on = MODES[i][0] === mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+  if (mode !== 'answer') talk.moved();
   els.mode = mode;
   showClear();
   if (mode === 'answer') chatFollow.wrote();
@@ -211,12 +216,21 @@ function onState(st) {
 
 // ---------------- chat ----------------
 
-async function sendChat() {
+/** Said in a live conversation. What was being answered was stopped by these words, and is over in a moment. */
+async function sayAloud(words) {
+  if (!chat.brainId) throw new Error('Choose a brain first.');
+  for (let n = 0; chat.jobId && n < 100; n++) await new Promise(r => { setTimeout(r, 100); });
+  if (chat.jobId) throw new Error('The answer before is still being written. Say that again in a moment.');
+  const { job, error } = await send(words, true); if (error) throw error; return job;
+}
+function sendChat() {
   const text = els.input.value.trim();
   if (!text || chat.jobId) return;
   if (!chat.brainId) { toast('Choose a brain first.', true); return; }
+  els.input.value = ''; send(text);
+}
+async function send(text, aloud = false) {
   chat.turns.push({ role: 'user', content: text });
-  els.input.value = '';
   const told = chat.turns.filter(t => t.content && !t.refused), withFiles = told.findLast(t => t.files?.length);
   const auto = chat.brainId === AUTO.id;
   const turn = { role: 'assistant', content: '', status: 'queued', jobId: null, auto, brainName: auto ? 'Atlas' : (live.state?.brains || []).find(b => b.id === chat.brainId)?.name || 'Brain' };
@@ -228,17 +242,17 @@ async function sendChat() {
   try {
     const note = withFiles ? await filesNote(withFiles.jobId, withFiles.files) : '';
     const messages = told.map(t => ({ role: t.role, content: t === withFiles ? t.content + note : t.content }));
-    const job = await api('/api/chat', { method: 'POST', body: { brainId: chat.brainId, messages, ...(useTools && live.state?.toolsOn !== false ? { tools: true } : {}) } });
+    const job = await api('/api/chat', { method: 'POST', body: { brainId: chat.brainId, messages, ...(useTools && live.state?.toolsOn !== false ? { tools: true } : {}), ...(aloud ? { live: true } : {}) }, ...(aloud ? { noPin: true } : {}) });
     turn.jobId = job.id; chat.jobId = job.id; chat.stopSince = Date.now();
     els.pace.follow(job.id);
     if (!streams.has(job.id)) streams.set(job.id, '');
-    renderLog();
+    renderLog(); return { job };
   } catch (e) {
     turn.status = 'failed'; turn.content = ''; turn.error = e.message;
     if (e.refused) leaveOut(turn);
     setWriting(false);
     els.pace.clear();
-    renderLog();
+    renderLog(); return { error: e };
   }
 }
 

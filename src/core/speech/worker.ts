@@ -2,21 +2,24 @@
 // listen while it speaks. It holds the model, so that a fault in it cannot take Atlas along, and it
 // ends when nobody has talked for a while. It opens no door and reads no message but those of the Atlas that started it. Sound comes in
 // over that line and stays in memory.
+import fs from 'node:fs';
 import { takeOut } from './bunzip.ts';
+import { Reader, readList } from './phonemes.ts';
 import { wavOf } from './sound.ts';
+import { placeOf } from './voices.ts';
 
 type Ask = { unpack: { archive: string; dest: string; want: Record<string, number> } } | { load: Load } | { id: number; sound: Uint8Array } | { id: number; say: Say };
 type Load = { engine: string; dir: string; threads: number; talks?: boolean };
-type Say = { text: string; lang: string; speaker: number; speed: number };
+type Say = { text: string; lang: string; speaker: string; speed: number };
 let lib: any = null, model: any = null;
-
-/** How often the voice goes over a sentence. More takes longer and is hardly heard. */
-const STEPS = 5;
+/** For the voice: where its lists of words are, and those that were read already. signs: the sounds it knows. */
+let home = '', signs = new Set<string>(); const readers = new Map<string, Reader>();
 
 function load({ engine, dir, threads, talks }: Load) {
   const m = { exports: {} as any }; process.dlopen(m, engine); lib = m.exports;
   const at = (f: string) => `${dir}/${f}`;
-  if (talks) model = lib.createOfflineTts({ model: { supertonic: { durationPredictor: at('duration_predictor.int8.onnx'), textEncoder: at('text_encoder.int8.onnx'), vectorEstimator: at('vector_estimator.int8.onnx'), vocoder: at('vocoder.int8.onnx'), ttsJson: at('tts.json'), unicodeIndexer: at('unicode_indexer.bin'), voiceStyle: at('voice.bin') }, numThreads: threads, provider: 'cpu', debug: 0 }, maxNumSentences: 1 });
+  if (talks) { home = dir; signs = new Set(fs.readFileSync(at('tokens.txt'), 'utf8').split('\n').map(l => l.slice(0, l.lastIndexOf(' '))).filter(x => Array.from(x).length === 1)); reader(false); }
+  if (talks) model = lib.createOfflineTts({ model: { kokoro: { model: at('model.onnx'), voices: at('voices.bin'), tokens: at('tokens.txt'), lexicon: at('lexicon-us-en.txt') }, numThreads: threads, provider: 'cpu', debug: 0 }, maxNumSentences: 1 });
   else model = lib.createOfflineRecognizer({ featConfig: { sampleRate: 16_000, featureDim: 80 }, modelConfig: { transducer: { encoder: at('encoder.int8.onnx'), decoder: at('decoder.int8.onnx'), joiner: at('joiner.int8.onnx') }, tokens: at('tokens.txt'), numThreads: threads, provider: 'cpu', debug: 0, modelType: 'nemo_transducer' } });
   if (!model) throw new Error('the model did not load');
 }
@@ -28,10 +31,14 @@ function write(sound: Uint8Array): string {
   // What a fault says about its text may hold the words, and those are told to nobody.
   try { return String(JSON.parse(lib.getOfflineStreamResultAsJson(s)).text ?? ''); } catch { throw new Error('the words could not be read'); }
 }
-function say({ text, lang, speaker, speed }: Say): Buffer {
+function reader(british: boolean): Reader {
+  const f = `lexicon-${british ? 'gb' : 'us'}-en.txt`; let r = readers.get(f); if (!r) { r = new Reader(readList(fs.readFileSync(`${home}/${f}`, 'utf8'))); readers.set(f, r); } return r;
+}
+function say({ text, speaker, speed }: Say): Buffer {
   let s: any; try {
+    const phonemeCodepoints = reader(speaker.startsWith('b')).read(text).map(x => Array.from(x).filter(c => signs.has(c)).map(c => c.codePointAt(0)));
     // Electron does not allow memory that belongs to somebody else, so the sound is copied.
-    s = lib.offlineTtsGenerateWithConfig(model, { text, enableExternalBuffer: false, generationConfig: { sid: speaker, speed, numSteps: STEPS, silenceScale: 0.2, extra: JSON.stringify({ lang }) } });
+    s = lib.offlineTtsGenerateWithConfig(model, { text: '', enableExternalBuffer: false, generationConfig: { sid: placeOf(speaker), speed, silenceScale: 0.2, phonemeCodepoints } });
   } catch { /* what it complains about may hold the words, and those are told to nobody */ }
   if (!s?.samples?.length) throw new Error('no sound was made');
   return wavOf(s.samples, s.sampleRate);

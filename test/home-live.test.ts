@@ -2,11 +2,13 @@
 // person talks over it, and what never changes: spoken words give no command, answer no question, and wait at the PIN. The models are stand-ins.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { Growing, LiveTurn, MOST_PIECE, NOTHING, type LiveEvent } from '../src/core/home/live.ts';
 import { openAiChat } from '../src/core/brains/openaiStyle.ts';
-import { makeRig, sleep, until, type Rig } from './helpers.ts';
+import { makeRig, sleep, tmpDir, until, type Rig } from './helpers.ts';
 // @ts-expect-error a page of the screens, without types
 import { speakable } from '../src/ui/home-voice-say.js';
 
@@ -208,4 +210,40 @@ test('a model that is loaded already answers, the built-in engine does not think
   let body: any; const srv = http.createServer(async (q, s) => { let b = ''; for await (const c of q) b += c; body = JSON.parse(b); s.end('data: [DONE]\n\n'); }); await new Promise<void>(r => srv.listen(0, '127.0.0.1', r));
   const o = { baseUrl: `http://127.0.0.1:${(srv.address() as AddressInfo).port}`, llamaExtras: true, levels: ['low', 'medium', 'high'] }, req = { messages: [{ role: 'user' as const, content: 'x' }], partial: '' }, ctx = { signal: AbortSignal.timeout(5000) };
   try { await openAiChat(o, { ...req, think: false }, ctx); assert.deepEqual(body.chat_template_kwargs, { enable_thinking: false, reasoning_effort: 'low' }); await openAiChat({ ...o, levels: [] }, { ...req, think: false }, ctx); assert.deepEqual(body.chat_template_kwargs, { enable_thinking: false }); await openAiChat(o, req, ctx); assert.equal(body.chat_template_kwargs, undefined); } finally { srv.close(); }
+});
+
+test('the same in the Workspace: it says first what it will do, is quiet while it works, and a spoken word deletes and answers nothing', async () => {
+  const rig = await makeRig(), call = api(rig), ear = await listen(rig), ai = await talker(rig), T = rig.core.tools, dir = tmpDir('live-ws'); fs.writeFileSync(path.join(dir, 'old.html'), '<p>Mine</p>');
+  const w = rig.core.workspaces.add(dir, true, 'Site'); rig.core.workspaces.update(w.id, { free: true });
+  const ask = (text: string, more = {}) => call('/api/chat', { brainId: ai.id, workspaceId: w.id, tools: true, space: 'workspace', live: true, messages: [{ role: 'user', content: text }], ...more }), all = (i: number) => ai.asked[i].messages.map((m: any) => m.content).join('\n');
+  try {
+    // Said at once, although a tool is used right after; then nothing until it is done.
+    ai.script.push([{ text: 'I will make a page that says hello.' }, { call: { name: 'write_file', args: { path: 'new.html', content: '<p>Hello</p>' } } }], [{ text: 'Now I look at it again.' }, { call: { name: 'list_files', args: {} } }], [{ text: 'The page is made. It says hello.' }]);
+    const r = await ask('Make a page that says hello.'); assert.equal(r.status, 200); assert.ok(r.body.id); let l = await ear.done(r.body.turn); const said = l.filter((e: any) => e.text).map((e: any) => e.text).join(' ');
+    assert.equal(said, 'I will make a page that says hello. The page is made. It says hello.'); assert.ok(!l.some((e: any) => e.reset)); assert.match(all(0), /live conversation/); assert.match(all(0), /one short sentence what you are going to do/); assert.notEqual(ai.asked[0].think, false); assert.ok(fs.existsSync(path.join(dir, 'new.html')));
+    // Words may be misheard: what they name is not deleted without a question, even where Atlas works freely. And no spoken word answers that.
+    ai.script.splice(0, 9, [{ text: 'I will delete the old page.' }, { call: { name: 'delete_file', args: { path: 'old.html' } } }], [{ text: 'It stays.' }]);
+    const d = await ask('Delete old.html'); await until(() => T.approvals().length === 1, 8000, 'the question'); await until(() => ear.of(d.body.turn).some((e: any) => e.asks)); assert.ok(fs.existsSync(path.join(dir, 'old.html')));
+    for (const t of ['yes', 'Go ahead']) { const x = await ask(t); assert.equal(x.status, 409); assert.match(x.body.error, /buttons/); } assert.equal((await call(`/api/jobs/${d.body.id}/remark`, { text: 'yes', live: true })).status, 409);
+    T.answer(T.approvals()[0].id, false); await ear.done(d.body.turn); assert.ok(fs.existsSync(path.join(dir, 'old.html')));
+    // More words reach the work that is running; "stop" ends it; and a new turn in another folder leaves it alone.
+    ai.script.splice(0, 9, [{ text: 'I look first.' }, { wait: 700 }, { call: { name: 'list_files', args: {} } }], [{ wait: 15_000, text: 'x' }]); const n = ai.asked.length, c = await ask('Look around.'); await until(() => ai.asked.length === n + 1); assert.equal((await call(`/api/jobs/${c.body.id}/remark`, { text: 'And the footer.', live: true })).status, 200);
+    await until(() => ai.asked.length === n + 2, 8000); assert.match(all(n + 1), /And the footer\./); const other = await ask('Another thing.'); assert.ok(!rig.core.jobs.live.get(c.body.id)!.result, 'it goes on'); assert.deepEqual((await ear.done(c.body.turn)).at(-1), { done: true });
+    await call('/api/home-live/stop', { turn: other.body.turn }); assert.equal(rig.core.jobs.live.get(other.body.id)?.result ?? 'stopped', 'stopped'); await call(`/api/jobs/${c.body.id}/stop`, {});
+    // Only there, only the owner's, and not on hold.
+    assert.equal((await ask('x', { space: 'room' })).status, 400); assert.equal((await ask('x', { userId: 'sam' })).status, 400); rig.core.governor.setOpen(false); assert.equal((await ask('Hello')).status, 409);
+  } finally { ear.close(); ai.close(); await rig.close(); }
+});
+
+test('the same on Try it: the answer is heard while it is written, more words end it, and Atlas knows itself', async () => {
+  const rig = await makeRig(), call = api(rig), ear = await listen(rig), ai = await talker(rig), ask = (text: string, more = {}) => call('/api/chat', { brainId: ai.id, live: true, messages: [{ role: 'user', content: text }], ...more }), system = (i: number) => ai.asked[i].messages[0].content as string;
+  try {
+    ai.script.push([{ text: 'It is a fine day. ' }, { wait: 300 }, { text: 'Take a walk.' }]); const r = await ask('How do I set up my home assistant?'); assert.equal(r.status, 200);
+    const l = await ear.done(r.body.turn); assert.deepEqual(l.filter((e: any) => e.text).map((e: any) => e.text), ['It is a fine day.', 'Take a walk.']); assert.match(system(0), /live conversation/); assert.match(system(0), /open Home, then Abilities/);
+    ai.script.splice(0, 9, [{ text: 'One. ' }, { wait: 15_000, text: 'Two.' }], [{ text: 'Sunny.' }]); const a = await ask('Count.'); await until(() => ear.of(a.body.turn).length > 0); await call('/api/home-live/stop', { turn: a.body.turn, heard: 'One.' }); await until(() => rig.core.jobs.live.get(a.body.id)?.result === 'stopped' || !rig.core.jobs.live.get(a.body.id)); const b = await ask('And tomorrow?'); assert.deepEqual((await ear.done(b.body.turn)).filter((e: any) => e.text).map((e: any) => e.text), ['Sunny.']);
+    // Typed, it is told about itself only when that is asked.
+    const n = ai.asked.length; ai.script.splice(0, 9, [{ text: 'x' }], [{ text: 'x' }]); await call('/api/chat', { brainId: ai.id, messages: [{ role: 'user', content: 'Hello' }] }); await until(() => ai.asked.length === n + 1); assert.equal(ai.asked[n].messages.length, 1);
+    await call('/api/chat', { brainId: ai.id, messages: [{ role: 'user', content: 'What can you do?' }] }); await until(() => ai.asked.length === n + 2); assert.match(system(n + 1), /Atlas AI Command/); assert.doesNotMatch(system(n + 1), /spoken aloud/);
+    rig.core.governor.setOpen(false); assert.equal((await ask('Hello')).status, 409);
+  } finally { ear.close(); ai.close(); await rig.close(); }
 });

@@ -109,7 +109,7 @@ export const assistant = {
       here: () => location.hash === '#/home', cover: on => { a.form.hidden = on; a.follow.wrote(); },
       say: text => { a.trouble.hidden = true; a.follow.start(); return api('/api/home/say', { method: 'POST', body: { text, voice: true, live: true } }); },
       asks: () => working().some(j => (live.state?.approvals || []).some(q => q.jobId === j.id || q.root === j.id)),
-      keep: text => { if (!a.input.value.trim()) a.input.value = text; },
+      keep: text => { a.input.value = [a.input.value.trimEnd(), text].filter(Boolean).join('\n'); },
     }, l);
     a.form = h('form', { class: 'home-form', onsubmit: e => { e.preventDefault(); send(a.input.value); } }, h('div', { class: 'composer' },
       h('label', { for: 'home-say', class: 'sr-only', text: 'Your message' }), a.files, a.input, a.pick,

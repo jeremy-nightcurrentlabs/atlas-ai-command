@@ -67,7 +67,12 @@ export class Helper {
   private now: Promise<void> | null = null; private halt: AbortController | null = null;
   private child: ChildProcess | null = null; private ready: Promise<ChildProcess> | null = null; private used = 0; private working = 0; private n = 0; private closed = false;
   private clock: NodeJS.Timeout | null = null;
-  constructor(o: SpeechOpts, kind: HelperKind, model: SpeechModel) { this.o = o; this.kind = kind; this.model = o.model ?? model; this.build = o.build === null ? undefined : o.build ?? findBuild('speech', 'cpu'); }
+  constructor(o: SpeechOpts, kind: HelperKind, model: SpeechModel) { this.o = o; this.kind = kind; this.model = o.model ?? model; this.build = o.build === null ? undefined : o.build ?? findBuild('speech', 'cpu'); this.tidy(); }
+  /** What an earlier version of Atlas got here and this one does not use, such as another voice, would only take room. */
+  private tidy() {
+    const mine = [this.model.id, this.model.id + '.part'];
+    try { for (const f of fs.readdirSync(this.root)) if (!mine.includes(f)) { fs.rmSync(path.join(this.root, f), GONE); log('voice', `${f} of an earlier version is not used any more and was deleted`); } } catch { /* there is nothing yet, or it goes the next time */ }
+  }
 
   private get root() { return path.join(this.o.paths.root, this.kind.folder); }
   private get dir() { return path.join(this.root, this.model.id); }
@@ -93,7 +98,7 @@ export class Helper {
   }
   cancel() { this.halt?.abort(); }
   private async get(build: EngineBuild, signal: AbortSignal) {
-    const m = this.model, file = path.join(this.root, 'download'), fresh = this.dir + '.new', size = () => { try { return fs.statSync(file).size; } catch { return 0; } };
+    const m = this.model, file = path.join(this.root, m.id + '.part'), fresh = this.dir + '.new', size = () => { try { return fs.statSync(file).size; } catch { return 0; } };
     fs.mkdirSync(this.root, { recursive: true }); fs.rmSync(fresh, { recursive: true, force: true }); if (size() > m.bytes) fs.rmSync(file);
     const s = fs.statfsSync(this.root), free = s.bavail * s.bsize, need = m.bytes - size() + Object.values(m.files).reduce((a, x) => a + x.bytes, 0) + 50e6;
     if (free < need) throw new Error(`There is not enough room on the disk: this needs ${(need / 1e9).toFixed(1)} GB and ${(free / 1e9).toFixed(1)} GB is free.`);

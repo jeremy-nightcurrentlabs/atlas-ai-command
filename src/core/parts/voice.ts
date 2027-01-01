@@ -13,8 +13,9 @@ import { engineAuth } from '../engines/key.ts';
 import { canHear } from '../hears.ts';
 import { log } from '../log.ts';
 import { type Helper, Speech, type SpeechOpts } from '../speech/speech.ts';
-import { LANGUAGES, LineFull, sayable, SPEAKERS, Talker, tongue } from '../speech/talker.ts';
-import { heardWords, isSilence, isSpeaker, MOST_SOUND, noCommand, readSound, settingsFrom, SPEEDS, VoiceError, type VoiceSettings } from '../home/voice.ts';
+import { LANGUAGES, LineFull, sayable, Talker, tongue } from '../speech/talker.ts';
+import { FIRST, isSpeaker, SPEAKERS } from '../speech/voices.ts';
+import { heardWords, isSilence, isWho, MOST_SOUND, noCommand, PATIENCE, readSound, settingsFrom, SPEEDS, VoiceError, type VoiceSettings } from '../home/voice.ts';
 import { HERE } from './home.ts';
 
 const BODY = Math.ceil(MOST_SOUND / 3) * 4 + 200, WAIT_MS = 4 * 60_000, TURNS = 200, MOST_SAID = 600;
@@ -102,7 +103,7 @@ function install(d: PartDeps) {
     'POST /api/home-voice/settings': async (req: any) => {
       d.pin(req); const b = await d.readJson(req), next: any = settings(); if (!b || typeof b !== 'object' || Array.isArray(b)) throw d.fail(400, 'Nothing to change.');
       for (const [k, v] of Object.entries(b)) {
-        const good = k === 'aloud' || k === 'reminders' || k === 'alone' ? typeof v === 'boolean' : k === 'speed' ? SPEEDS.includes(v as number) : k === 'speaker' ? isSpeaker(v) : k === 'voice' ? typeof v === 'string' && v.length <= 300 && !/\p{C}/u.test(v) : k === 'brain' ? v === '' || able().some(x => x.row.id === v) : false;
+        const good = k === 'aloud' || k === 'reminders' || k === 'alone' ? typeof v === 'boolean' : k === 'speed' ? SPEEDS.includes(v as number) : k === 'patience' ? PATIENCE.includes(v as string) : k === 'who' ? isWho(v) : k === 'voice' ? typeof v === 'string' && v.length <= 300 && !/\p{C}/u.test(v) : k === 'brain' ? v === '' || able().some(x => x.row.id === v) : false;
         if (!good) throw d.fail(400, k === 'brain' ? 'That model cannot write down speech.' : 'That value is not allowed.');
         next[k] = v;
       }
@@ -129,8 +130,8 @@ function install(d: PartDeps) {
         const text = await write(sound, gone.signal); return { text, silent: !text };
       } catch (e) { if (e instanceof VoiceError) throw d.fail(e.status, e.message); throw e; } finally { busy = false; }
     },
-    'POST /api/home-voice/talker/get': async (req: any) => {
-      d.pin(req); if ((await d.readJson(req))?.agreed !== true) throw d.fail(400, 'Agree to the rules of this voice first.'); if (!talker.view().possible) throw d.fail(400, 'There is no voice for this kind of PC.'); if (!core.safety.modelDownloads()) throw d.fail(409, 'Downloads are turned off. You can turn them on in the settings.');
+    'POST /api/home-voice/talker/get': (req: any) => {
+      d.pin(req); if (!talker.view().possible) throw d.fail(400, 'There is no voice for this kind of PC.'); if (!core.safety.modelDownloads()) throw d.fail(409, 'Downloads are turned off. You can turn them on in the settings.');
       void talker.install().then(() => { core.store.logChange('owner', 'Voice installed', null, null); d.changed(); }, () => { /* said in the view */ }); return view();
     },
     'POST /api/home-voice/talker/stop': () => { talker.cancel(); return view(); },
@@ -140,12 +141,14 @@ function install(d: PartDeps) {
       const gone = new AbortController(); res.on('close', () => { if (!res.writableEnded) gone.abort(); });
       const b = await d.readJson(req), lang = b?.lang ?? ''; if (typeof b?.text !== 'string' || b.text.length > MOST_SAID) throw d.fail(400, `Send 1 to ${MOST_SAID} characters to say.`);
       if (typeof lang !== 'string' || !/^(?:[a-z]{2,3}(?:[-_][a-z\d]{1,8}){0,3})?$/i.test(lang)) throw d.fail(400, 'That is not a language.');
+      // To hear one before it is chosen.
+      if (b.who !== undefined && !isSpeaker(b.who)) throw d.fail(400, 'There is no such voice.');
       const text = sayable(b.text); if (!text) throw d.fail(400, 'There are no words to say in that.');
       const no = (code: string, error: string) => { res.writeHead(409, JSON_HEADERS); res.end(JSON.stringify({ error, code })); };
       if (!governor.isOpen()) throw d.fail(409, 'Atlas is on hold. Press Open at the top first.');
       if (!talker.installed()) { no('none', 'The voice of Atlas is not on this PC yet.'); return; }
       const as = tongue(text, lang); if (!LANGUAGES.includes(as)) { no('language', 'The voice of Atlas does not speak this language.'); return; }
-      let wav: Buffer; const { speaker, speed } = settings();
+      let wav: Buffer; const { who, speed } = settings(), speaker = b.who ?? (isSpeaker(who) ? who : FIRST);
       try { wav = await talker.say({ text, lang: as, speaker, speed }, gone.signal); }
       catch (e) {
         if (gone.signal.aborted) return;

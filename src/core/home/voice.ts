@@ -1,4 +1,6 @@
 // Talking to the home assistant: checks a short recording before it goes to a model on this PC, and the words that come back.
+import { COMPUTER, FIRST, isSpeaker } from '../speech/voices.ts';
+
 export const RATE = 16_000, MOST_SECONDS = 60, LEAST_SECONDS = 0.3;
 const HEAD = 44, SPARE = RATE;                                         // the page may go on for up to half a second after the last one
 export const MOST_SOUND = HEAD + MOST_SECONDS * RATE * 2 + SPARE;
@@ -33,11 +35,13 @@ export function heardWords(v: unknown): string {
 }
 export const noCommand = (t: string) => t.replace(/^[\p{C}\s.…·]+/u, '');
 
-export type VoiceSettings = { aloud: boolean; reminders: boolean; alone: boolean; voice: string; speed: number; brain: string; speaker: number };
-export const START: VoiceSettings = { aloud: false, reminders: false, alone: false, voice: '', speed: 1, brain: '', speaker: 0 };
+export type VoiceSettings = { aloud: boolean; reminders: boolean; alone: boolean; voice: string; speed: number; brain: string; who: string; patience: string };
+export const START: VoiceSettings = { aloud: false, reminders: false, alone: false, voice: '', speed: 1, brain: '', who: FIRST, patience: 'normal' };
+/** How long a live conversation waits when the person pauses. */
+export const PATIENCE = ['quick', 'normal', 'patient'];
 export const SPEEDS = [0.8, 1, 1.2, 1.5];
-/** Which of the ten voices of Atlas. */
-export const isSpeaker = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 9;
+/** Who speaks: a voice of Atlas, or the computer with the one in "voice". */
+export const isWho = (v: unknown): v is string => v === COMPUTER || isSpeaker(v);
 /** What is kept, whatever stands there. */
 export function settingsFrom(v: any): VoiceSettings {
   const out = { ...START }; if (!v || typeof v !== 'object') return out;
@@ -45,6 +49,6 @@ export function settingsFrom(v: any): VoiceSettings {
   if (typeof v.voice === 'string' && v.voice.length <= 300) out.voice = v.voice;
   if (typeof v.brain === 'string' && v.brain.length <= 40) out.brain = v.brain;
   if (SPEEDS.includes(v.speed)) out.speed = v.speed;
-  if (isSpeaker(v.speaker)) out.speaker = v.speaker;
+  if (isWho(v.who)) out.who = v.who; if (PATIENCE.includes(v.patience)) out.patience = v.patience;
   return out;
 }

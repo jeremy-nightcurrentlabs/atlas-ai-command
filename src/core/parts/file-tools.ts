@@ -214,7 +214,8 @@ function tools(core: Core): ToolDef[] {
     try {
       const full = nameOf(w.id, p); if (!fs.existsSync(full)) return gone;
       if (about(ctx).made.has(full) && !isFolder(w, p)) return true;
-      const said = core.jobs.live.get(answerOf(ctx) ?? '')?.messages?.findLast(m => m.role === 'user' && !m.own)?.content ?? '';
+      const of = core.jobs.live.get(answerOf(ctx) ?? ''); if (of?.aloud) return false;      // spoken words may be misheard, so they name nothing that may go
+      const said = of?.messages?.findLast(m => m.role === 'user' && !m.own)?.content ?? '';
       return askedToDelete(said, path.relative(w.path, full).replace(/\\/g, '/'));
     } catch { return false; }
   };

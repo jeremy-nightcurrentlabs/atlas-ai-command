@@ -409,7 +409,34 @@ button.voice-mic.on { color: var(--on-state); background: var(--stop); }
 
 /* ================= a live conversation (home-live.js) ================= */
 .home-form[hidden], .live-talk[hidden], .live-note[hidden], .live-where[hidden] { display: none; }
-.live-talk { margin: 0 0 10px; }
+.live-talk { container: live / inline-size; margin: 0 0 10px; }
+.ws-ask-form[hidden], .live-mic[hidden], .live-choose[hidden] { display: none; }
+.ws-ask > .live-talk { flex: none; margin: auto 0 0; overflow-y: auto; max-height: 72%; }
+.ws-ask > .live-talk.on { padding: 14px; border-radius: 14px; }
+button.live-go.small-sign { justify-content: center; min-width: 40px; padding: 0 9px; }
+.small-sign > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.mic-bar { --level: 0; position: relative; flex: none; width: 54px; height: 8px; border-radius: 4px; overflow: hidden; background: var(--inset); box-shadow: inset 0 0 0 1px var(--line-2); }
+.mic-bar i { position: absolute; inset: 0; background: var(--star); transform: scaleX(var(--level)); transform-origin: left; }
+[dir="rtl"] .mic-bar i { transform-origin: right; }
+.live-mic { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 440px; min-height: 36px; margin: 8px 0 0; padding: 4px 10px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: none; color: var(--text-2); font: inherit; font-size: 13.5px; text-align: start; cursor: pointer; }
+.live-mic:hover { color: var(--text); background: var(--inset); }
+.live-mic .ico { flex: none; }
+.live-mic-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-mic-do { flex: none; font-weight: 600; color: var(--text); }
+.live-choose { margin-top: 8px; }
+.live-choose .mic-list { max-height: 236px; overflow-y: auto; }
+.mic-choose { display: grid; gap: 8px; }
+.mic-say { margin: 0; font-size: 14px; line-height: 1.45; }
+.mic-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.mic-one { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; width: 100%; max-width: 520px; min-height: 44px; padding: 7px 12px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--surface); color: var(--text); font: inherit; font-size: 14.5px; text-align: start; cursor: pointer; }
+.mic-one:hover { background: var(--inset); }
+.mic-one.on, .mic-one.hears { border-color: var(--star); }
+.mic-name { min-width: 0; overflow-wrap: anywhere; }
+.mic-sub { display: block; font-size: 13px; color: var(--text-2); }
+.mic-word { grid-column: 2 / -1; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.mic-word:empty { display: none; }
+#home-voice .mic-choose, .mic-now { margin: 12px 0; }
+.live-note.bad { color: var(--stop); }
 button.live-go { white-space: nowrap; }
 .live-talk.on { margin: 0; padding: 20px 22px; border: 1px solid var(--line-2); border-radius: 20px; background: var(--surface); }
 .live-stage { display: grid; grid-template-columns: 148px minmax(0, 1fr); grid-template-rows: minmax(118px, auto) auto; gap: 10px 26px; }
@@ -440,7 +467,18 @@ button.live-go { white-space: nowrap; }
 .live-says.mine { color: var(--text-2); }
 .live-who { margin-inline-end: 8px; font-size: 13.5px; font-weight: 600; color: var(--text-2); }
 .live-help { color: var(--text-2); }
-.voice-licence { max-height: 38vh; margin-top: 8px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.5; user-select: text; }
+.voice-list { position: relative; max-width: 560px; max-height: 340px; padding: 2px 10px 10px; overflow-y: auto; border: 1px solid var(--line-2); border-radius: var(--r-ctl); }
+.voice-list h4 { position: sticky; top: -2px; z-index: 1; margin: 0; padding: 10px 0 6px; background: var(--surface); font-size: 13px; font-weight: 600; color: var(--text-2); }
+.live-choose .voice-list .mic-list, .voice-list .mic-list { max-height: none; overflow: visible; }
+.voice-one { display: flex; align-items: center; gap: 8px; }
+.voice-one .mic-one { flex: 1; min-width: 0; }
+.voice-one .btn { flex: none; min-width: 92px; }
+.live-sites { display: flex; flex-wrap: wrap; gap: 8px; }
+.live-sites .btn { max-width: 100%; overflow-wrap: anywhere; }
+.live-site { flex: 1 0 100%; margin: 2px 0 0; font-size: 13.5px; }
+.live-site .row { margin-top: 4px; }
+.live-site input { flex: 1; min-width: 0; }
+.voice-head { margin: 18px 0 0; }
 .live-where { margin-top: 6px; font-size: 13.5px; line-height: 1.45; color: var(--text-2); }
 .live-note { margin-top: 4px; font-size: 14px; line-height: 1.45; color: var(--pause); }
 .live-acts { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -459,14 +497,19 @@ button.live-go { white-space: nowrap; }
   button.live-go { justify-content: center; min-width: 44px; min-height: 44px; padding: 0 9px; }
   .live-go > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .live-talk.on { padding: 14px; }
+}
+/* where the panel itself is narrow: on a phone, and in the column of the Workspace */
+@container live (max-width: 560px) {
   .live-stage { grid-template-columns: 76px minmax(0, 1fr); grid-template-rows: auto auto auto; gap: 8px 14px; }
   .live-shape { grid-row: 1; width: 76px; height: 76px; }
   .live-sign .ico { width: 22px; height: 22px; }
   .live-words { display: contents; }
   .live-head { flex-direction: column; align-items: flex-start; justify-content: center; }
   .live-title { font-size: 18px; }
-  .live-says, .live-note, .live-where { grid-column: 1 / -1; }
+  .live-says, .live-note, .live-where, .live-mic, .live-choose { grid-column: 1 / -1; margin-top: 0; max-width: none; }
   .live-says { min-height: 44px; margin-top: 0; font-size: 15px; -webkit-line-clamp: 5; }
+  .live-choose .mic-list { max-height: 152px; }
+  .live-choose .voice-list { max-height: 116px; }
   .live-acts { grid-column: 1 / -1; flex-wrap: nowrap; gap: 6px; }
   .live-acts > .btn { flex: 1 1 auto; justify-content: center; padding-inline: 8px; }
   .live-acts .ico { display: none; }

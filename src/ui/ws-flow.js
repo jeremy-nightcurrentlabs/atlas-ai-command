@@ -359,6 +359,7 @@ export function flowDesk(o) {
       }
     }
     o.redraw(id);
+    if (was?.state === 'running' && flow.state !== 'running') o.told?.(id, flow.state);
   }
 
   o.live.on('flow', flow => {
@@ -452,7 +453,7 @@ export function flowDesk(o) {
       return !!ok;
     },
     go: (turn, plan, button) => desk.tell(turn, '/go', plan ? { plan } : {}, button),
-    again: (turn, say) => desk.tell(turn, '/again', { say }),
+    again: (turn, say, aloud = false) => desk.tell(turn, '/again', { say, ...(aloud ? { live: true } : {}) }),
     stop: (turn, button) => desk.tell(turn, '/stop', {}, button),
     /** Draws the steps of a turn, and its plan while that waits for an answer. */
     draw(turn, companyOf, retry) {

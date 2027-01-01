@@ -1,11 +1,14 @@
 // A live conversation with Atlas, without a screen: who has the word, when somebody has finished, what is an interruption and what is only
 // an echo. It is fed with how loud the microphone is, with the words that come back, and with what the answer does, and it says what is to
 // be done next. home-live.js does it. Time is counted in sound: so many milliseconds of it have come in.
+import { hangs } from './home-live-address.js';
 
 const EARLIER = 500;                                                  // of the sound before speech was noticed
 const REAL = 200, OVER = 300, GIVE_UP = 400;                          // so much speech is not a click; over Atlas's own voice it takes more; and so much quiet ends what was neither
-const ASK = 500, ENDS = 700, PAUSE = 1500, MOST = 59_500;             // quiet: write it down already, a finished sentence, any other; and the longest recording
-const TAIL = 300, LOUD = 0.03, SILENCE = 180_000, FORGOTTEN = 600_000;
+const ASK = 500, ENDS = 900, PAUSE = 1700, HANGING = 3200, MOST = 59_500;             // quiet: write it down already, a finished sentence, any other, one that stops in the middle; and the longest recording
+/** How long Atlas waits, as the person chose it. */
+const PATIENCE = { quick: 0.7, normal: 1, patient: 1.8 };
+const TAIL = 300, LOUD = 0.03, SILENCE = 600_000, FORGOTTEN = 600_000;
 
 // ---------------- words ----------------
 
@@ -57,7 +60,7 @@ const both = (a, b) => (a && b ? `${a} ${b}` : a || b);
  */
 export function needs(v, { ownVoice = false, lang = 'en' } = {}) {
   const t = v?.talker, o = v?.own, knows = !t?.languages?.length || t.languages.includes(String(lang).toLowerCase().split(/[-_]/)[0]);
-  const hear = v?.listener ? 0 : o?.possible ? o.bytes || 1 : 0, speak = t?.possible && !t.installed && !(ownVoice && !knows) ? t.bytes || 1 : 0;
+  const hear = v?.listener ? 0 : o?.possible ? o.bytes || 1 : 0, speak = t?.possible && !t.installed && !(ownVoice && (!knows || v.settings?.who === 'pc')) ? t.bytes || 1 : 0;
   return { hear, speak, never: !v?.listener && !o?.possible, doing: !!(hear && o.doing) || !!(speak && t.doing), problem: (hear && o.problem) || (speak && t.problem) || '', knows, any: hear + speak > 0 };
 }
 
@@ -67,20 +70,24 @@ export function needs(v, { ownVoice = false, lang = 'en' } = {}) {
  * out(what): { do: 'hear', id, chunks, ms }   write this down; answer with heard(id, words) or hearFailed(id, { status, message })
  *            { do: 'drop', id }               that is no longer wanted
  *            { do: 'send', words }            the next thing the person says; answer with sent(turn) or sendFailed({ status, message, asks, cancelled })
- *            { do: 'stop', turn, heard }      Atlas is to stop that answer; heard: what was said of it aloud
+ *            { do: 'stop', turn, heard }      Atlas is to stop that answer; heard: what was said of it aloud; tell: say when it has stopped
  *            { do: 'say', seq, text, note }   say it after what is waiting; begins(seq) and ends(seq) come back. note: not a part of the answer
  *            { do: 'forget', seqs }           not needed any more, if it has not begun
  *            { do: 'hold' } { do: 'carry' }   be quiet at once and keep the place; go on from there
  *            { do: 'quiet' }                  throw away everything that is to be said
  *            { do: 'keep', words }            they could not be sent: put them where they are not lost
+ *            { do: 'halt' }                   work: "stop" was said, and it is not known to belong to an answer of this conversation
  *            { do: 'end', why, message }      close the microphone. why: 'silence', 'lost', 'refused' or 'person'
  * where(): { seq, share }: what is said this moment, and how much of it is out.
  */
 export class Talk {
-  constructor(out, where = () => null) {
+  /** work: the answers are jobs that may take long, as in the Workspace. What is said meanwhile is added to them ({ do: 'add', words }, then added() or addFailed()), and only "stop" ends them. waits(): does the screen wait for words, so that a "yes" is one?
+   * patience(): 'quick', 'normal' or 'patient'. hears(words): looks at what was said before it goes anywhere, and gives it back, or '' when it was for the screen; picks(): is the screen asking something that words may answer? */
+  constructor(out, where = () => null, { work = false, waits = () => false, patience = () => 'normal', hears = w => w, picks = () => false } = {}) {
+    Object.assign(this, { work, waits, patience, hears, picks }); this.empty = 0;
     this.out = what => { if (!this.over || what.do === 'end') out(what); }; this.where = where;
     this.over = false; this.muted = false; this.held = false; this.asked = null;
-    this.floor = 0.01; this.echo = 0; this.person = 0; this.tail = 0; this.still = 0; this.alone = 0; this.t = 0; this.retryAt = 0; this.ids = 0; this.seqs = 0;
+    this.floor = 0.005; this.echo = 0; this.person = 0; this.tail = 0; this.still = 0; this.alone = 0; this.t = 0; this.retryAt = 0; this.ids = 0; this.seqs = 0;
     this.ring = []; this.seg = null; this.cuts = []; this.ask = null; this.kept = ''; this.near = this.behind = '';
     this.turn = null; this.sending = null; this.early = []; this.line = []; this.now = null;
     this.you = ''; this.atlas = ''; this.trouble = ''; this.question = false;
@@ -103,7 +110,7 @@ export class Talk {
     if (this.muted) { this.pump(); this.rest(ms); return; }
     const sounds = !!this.now && !this.held; this.tail = sounds ? TAIL : Math.max(0, this.tail - ms); const high = sounds || this.tail > 0;
     // What the loudspeaker leaves behind must not count as somebody talking, so the bar is higher while Atlas talks.
-    const loud = level > (high ? Math.max(LOUD, this.floor * 4, this.echo) : Math.max(0.01, this.floor * 2.5));
+    const loud = level > (high ? Math.max(LOUD, this.floor * 4, this.echo) : Math.max(0.005, this.floor * 2.5));
     if (!high) this.floor = level < this.floor ? level * 0.5 + this.floor * 0.5 : Math.min(0.05, this.floor + (loud ? 0.00002 : 0.0002) * ms / 10);
     if (!this.seg) {
       if (!loud) { this.ring.push({ chunk, ms }); this.trim(); this.pump(); this.rest(ms); return; }
@@ -145,32 +152,58 @@ export class Talk {
   /** What becomes of the words, as soon as they are there and it has been quiet for long enough. */
   decide() {
     const s = this.seg; if (!s?.real || s.words === null || this.cuts.length || this.ask) return; const words = both(this.kept, s.words);
-    if (!words) { this.dropSeg(); this.carry(); return; }
+    if (!words) { if (!this.held && ++this.empty >= 2) this.trouble = 'I hear you, but I could not make out any words. Talk a little closer to the microphone, or choose another one.'; this.dropSeg(); this.carry(); return; }
+    this.empty = 0;
     if (this.held) {
       // At the end of a question a short answer such as "yes" is meant, and so is a word that Atlas was only about to say.
-      const asks = this.asking();
+      const asks = this.asking() || this.picks();
       if (isEcho(words, asks ? this.behind : this.near)) { this.echo = Math.min(0.2, Math.max(this.echo, s.sum / s.spoke * 1.5), this.person ? this.person * 0.7 : 1); this.dropSeg(); this.kept = ''; this.carry(); return; }
       if (!asks && isNod(words)) { this.dropSeg(); this.kept = ''; this.carry(); return; }
     }
-    if (isHalt(words) || s.quiet >= (isWhole(words) ? ENDS : PAUSE)) { this.person = s.sum / s.spoke; this.whole(words); }
+    if (isHalt(words) || s.quiet >= (hangs(words) ? HANGING : isWhole(words) ? ENDS : PAUSE) * (PATIENCE[this.patience()] ?? 1)) { this.person = s.sum / s.spoke; this.whole(words); }
   }
   /** Is Atlas at the last sentence of its answer, and is that a question? */
   asking() { return !!this.now && !this.now.note && this.turn?.done === true && this.line.length === 1 && /[?？؟]["'”’)\]]*$/.test(this.now.text); }
-  /** One thing was said to its end. */
-  whole(words) {
+  /** One thing was said to its end. known: the screen has seen to it already. */
+  whole(words, known = false) {
     this.seg = null; this.ring = []; this.kept = ''; if (!words) { this.carry(); return; } this.you = words;
+    if (!known) {
+      const was = this.held, next = this.hears(words); if (this.over) return;
+      // The screen asks something first. Work goes on meanwhile, an answer to talk does not.
+      if (!next) { if (this.work || this.sending) { if (was) this.carry(); } else if (this.turn) this.stopTurn(); else if (was) this.quiet(); this.still = 0; this.alone = 0; this.tells(); return; }
+      words = this.you = next;
+    }
     // "Never mind" can also be the answer to something Atlas asked.
-    if (isHalt(words) && (this.busy || !this.question)) { this.stopTurn(); return; }
+    if (isHalt(words) && (this.busy || !this.question)) { if (this.work) this.haltWork(); else this.stopTurn(); return; }
+    // "Okay" while it works, or when nothing was asked, is no request.
+    if (this.work && isNod(words) && !this.question && !this.waits() && !(this.turn?.done && /[?？؟]/.test(this.turn.all.at(-1)?.text ?? ''))) { this.carry(); return; }
+    if (this.work && this.turn && !this.turn.done) { this.quiet(); this.out({ do: 'add', words }); return; }
+    if (this.work && this.sending && !this.sending.cut) { this.sending.next = both(this.sending.next, words); return; }
     const was = this.busy && !this.sending; if (was) this.stopTurn();
     if (this.sending) { this.sending.next = both(this.sending.next, words); this.sending.cut = true; this.quiet(); return; }
     this.send(words);
   }
+  /** The same as if it had been said, from a button. */
+  quietly(words) { if (this.over) return; if (this.seg) this.dropSeg(); this.forgetSound(); this.line.length && !this.turn && this.quiet(); this.whole(words, true); }
+  /** What the screen has to say about it, after everything else has become quiet. */
+  tells() { const t = this.told; this.told = ''; if (t) this.say(t, true); }
   send(words) { this.echo *= 0.7; this.sending = { words, next: '', cut: false }; this.early = []; this.atlas = ''; this.question = false; this.out({ do: 'send', words }); }
   sent(turn) {
     const s = this.sending; if (this.over || !s) return; this.sending = null;
-    if (s.cut) { if (turn) this.out({ do: 'stop', turn, heard: '' }); if (s.next) this.send(s.next); return; }
+    if (s.cut) { if (turn) this.out({ do: 'stop', turn, heard: '', ...(this.work ? { tell: true } : {}) }); else if (this.work) this.out({ do: 'halt' }); if (s.next) this.send(s.next); return; }
     this.turn = { id: turn, done: !turn, all: [], working: false }; const early = this.early; this.early = []; for (const e of early) this.event(e); this.settle();
+    // More was said meanwhile. It belongs to the work that has just begun; where there is no turn, it is the next request.
+    if (s.next) { if (turn) this.out({ do: 'add', words: s.next }); else this.send(s.next); }
   }
+  /** "Stop", said or pressed, where answers are work. Whether anything was stopped is said when it is known: see tell, and 'halt'. */
+  haltWork() {
+    if (this.over) return; if (this.seg) this.dropSeg(); const runs = !!this.turn && !this.turn.done;
+    if (this.sending || runs) this.stopTurn(true); else { this.stopTurn(); this.out({ do: 'halt' }); }
+  }
+  /** The running work takes it along. */
+  added() { if (!this.over) this.say('I take that along.', true); }
+  /** It was over just then: the words are the next request. Else they are put where they are not lost. */
+  addFailed(words, message = '') { if (this.over) return; if (this.sending) this.sending.next = both(this.sending.next, words); else if (!this.turn || this.turn.done) { this.turn = null; this.send(words); } else { this.trouble = message; this.out({ do: 'keep', words }); } }
   sendFailed({ status = 0, message = '', asks = false, cancelled = false } = {}) {
     const s = this.sending; if (this.over || !s) return; this.sending = null; if (this.held) this.carry();
     if (asks) { this.trouble = 'Your words were not sent, because Atlas waits for an answer first.'; this.asks(true); return; }
@@ -188,11 +221,12 @@ export class Talk {
     if (typeof e.text === 'string' && e.text.trim()) { const x = this.say(e.text.trim()); x.n = e.n; t.all.push(x); t.working = false; }
     // from: what comes before that counts as said already, and is not sent once more.
     if (e.reset) { const seqs = this.line.filter(x => !x.begun && !x.note && !(x.n < e.from)).map(x => x.seq); this.line = this.line.filter(x => !seqs.includes(x.seq)); t.all = t.all.filter(x => !seqs.includes(x.seq)); if (seqs.length) this.out({ do: 'forget', seqs }); }
-    if (e.working) { t.working = true; if (!t.all.length && !this.line.length) this.say('One moment.', true); }
+    if (e.working) { t.working = true; if (!t.all.length && !this.line.length) this.say(this.work ? 'I am on it.' : 'One moment.', true); }
     if (e.asks) this.ownerAsked();
     // Stopped by somebody else, such as with a button in the chat: then it is quiet too.
     if (e.done && e.stopped) { t.done = true; this.stopTurn(); return; }
-    if (e.done) { t.done = true; if (!t.all.length && !this.trouble) this.trouble = e.bad ? 'That did not work. You can read why in the chat.' : 'The answer is on the screen.'; this.settle(); }
+    if (e.done && this.work && (e.bad || !t.all.length)) this.say(e.bad ? 'That did not work. You can read why on the screen.' : 'I am done. The answer is on the screen.', true);
+    if (e.done) { t.done = true; if (!this.work && !t.all.length && !this.trouble) this.trouble = e.bad ? 'That did not work. You can read why in the chat.' : 'The answer is on the screen.'; this.settle(); }
   }
   /** Something for the person that is no part of an answer, such as a reminder. */
   say(text, note = false) { const x = { seq: ++this.seqs, text, note, begun: false, over: false }; this.line.push(x); this.out({ do: 'say', seq: x.seq, text, note }); return x; }
@@ -214,9 +248,9 @@ export class Talk {
     const behind = near(said, 10, true); return [behind, behind + ' ' + near(rest.trim(), 3, false)];
   }
   quiet() { this.line = []; this.now = null; this.held = false; this.out({ do: 'quiet' }); }
-  stopTurn() {
+  stopTurn(tell = false) {
     const t = this.turn, heard = this.aloud(); if (this.sending) { this.sending.cut = true; this.sending.next = ''; }
-    this.quiet(); this.turn = null; this.still = 0; if (t?.id) this.out({ do: 'stop', turn: t.id, heard });
+    this.quiet(); this.turn = null; this.still = 0; if (t?.id) this.out({ do: 'stop', turn: t.id, heard, ...(tell ? { tell } : {}) });
   }
   /** The button "Interrupt". */
   interrupt() { if (this.over || !this.busy) return; if (this.seg) this.dropSeg(); this.stopTurn(); }
@@ -233,7 +267,7 @@ export class Talk {
   forgetSound() { if (this.ask) { const { id } = this.ask; this.ask = null; this.out({ do: 'drop', id }); } this.seg = null; this.cuts = []; this.kept = ''; this.ring = []; }
   mute(on) { if (this.over || this.muted === on) return; this.muted = on; this.forgetSound(); if (on) this.carry(); }
   /** Nobody says anything: the microphone does not stay open for ever. */
-  rest(ms) { this.alone += ms; if (!this.busy || this.asked) this.still += ms; if (this.still >= SILENCE || this.alone >= FORGOTTEN) this.end('silence'); }
+  rest(ms) { if (this.work && this.busy && !this.asked) { this.alone = this.still = 0; return; } this.alone += ms; if (!this.busy || this.asked) this.still += ms; if (this.still >= SILENCE || this.alone >= FORGOTTEN) this.end('silence'); }
   lost() { this.end('lost'); }
   end(why = 'person', message = '') { if (this.over) return; this.forgetSound(); this.quiet(); this.over = true; this.turn = null; this.sending = null; this.out({ do: 'end', why, message }); }
 }

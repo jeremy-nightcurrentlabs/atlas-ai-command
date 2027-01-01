@@ -12,7 +12,8 @@ import { makePaths } from '../src/core/paths.ts';
 import { speechOpts, talkerOpts } from '../src/core/parts/voice.ts';
 import { wavOf, wordsIn } from '../src/core/speech/sound.ts';
 import { type SpeechModel, type SpeechOpts } from '../src/core/speech/speech.ts';
-import { LANGUAGES, LineFull, MOST_WAITING, sayable, type Say, SPEAKERS, Talker, TALKER, tongue } from '../src/core/speech/talker.ts';
+import { LANGUAGES, LineFull, MOST_WAITING, sayable, type Say, Talker, TALKER, tongue } from '../src/core/speech/talker.ts';
+import { FIRST, isSpeaker, placeOf, SPEAKERS } from '../src/core/speech/voices.ts';
 import { makeRig, ROOT, sleep, tmpDir, until } from './helpers.ts';
 // @ts-expect-error a page of the screens, without types
 import { wav } from '../src/ui/home-voice-say.js';
@@ -43,7 +44,7 @@ async function make(more: Partial<SpeechOpts> = {}) {
   const opts: SpeechOpts = { paths, may: () => true, open: () => true, model, build, worker: standIn(dir), free: () => 8e9, ...more };
   return { opts, seen, root: path.join(paths.root, 'talker'), close: () => { srv.closeAllConnections(); srv.close(); } };
 }
-const what = (text: string): Say => ({ text, lang: 'en', speaker: 0, speed: 1 }), never = new AbortController().signal, read = (b: Buffer) => JSON.parse(b.toString()) as Say & { n: number; pid: number; env: string[] };
+const what = (text: string): Say => ({ text, lang: 'en', speaker: FIRST, speed: 1 }), never = new AbortController().signal, read = (b: Buffer) => JSON.parse(b.toString()) as Say & { n: number; pid: number; env: string[] };
 
 test('the language is seen in the letters, and one the voice does not speak is not read as another', () => {
   const all: [text: string, said: string, is: string][] = [
@@ -52,8 +53,20 @@ test('the language is seen in the letters, and one the voice does not speak is n
     ['שלום', 'en', 'he'], ['สวัสดี', '', 'th'], ['Добрый день', '', 'ru'], ['Добрий день, як її справи', 'ru', 'uk'], ['Добър ден', '', 'bg'], ['Как сте', 'bg', 'bg'], ['Объявление', '', 'ru'], ['Љубав', '', 'sr'], ['გამარჯობა', 'en', ''], ['Open the file Привет.txt and read all of it.', '', 'en'],
   ];
   for (const [text, said, is] of all) assert.equal(tongue(text, said), is, text);
-  assert.equal(LANGUAGES.length, 31); assert.equal(new Set(LANGUAGES).size, 31); for (const l of ['no', 'he', 'th', 'zh', 'fa', 'sr', '']) assert.ok(!LANGUAGES.includes(l), l);
-  assert.deepEqual(SPEAKERS.map(s => s.id), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]); assert.equal(SPEAKERS[0].name, 'Voice 1 (high)'); assert.equal(SPEAKERS[9].name, 'Voice 10 (low)');
+  assert.deepEqual(LANGUAGES, ['en']);
+});
+
+test('there are 54 voices, in the order of the file they come in', () => {
+  assert.equal(SPEAKERS.length, 54); assert.equal(new Set(SPEAKERS.map(s => s.id)).size, 54); for (const [id, at] of [['af_alloy', 0], [FIRST, 3], ['am_adam', 11], ['bf_alice', 20], ['ff_siwis', 30], ['zf_xiaobei', 45], ['em_santa', 53]] as const) assert.equal(placeOf(id), at, id);
+  assert.deepEqual(SPEAKERS[3], { id: FIRST, name: 'Heart', accent: 'American', kind: 'woman' }); assert.ok(SPEAKERS.every(s => /^[A-Z][a-z]+$/.test(s.accent)));
+  for (const v of [3, '', 'pc', 'af_', '../x', null]) assert.ok(!isSpeaker(v), String(v));
+});
+
+test('what an earlier version got and this one does not use is deleted', async () => {
+  const m = await make(); try {
+    fs.mkdirSync(path.join(m.root, 'supertonic-old'), { recursive: true }); fs.writeFileSync(path.join(m.root, 'supertonic-old', 'voice.bin'), 'x'); fs.writeFileSync(path.join(m.root, 'download'), 'x'); fs.writeFileSync(path.join(m.root, 'tiny.part'), PACKED.subarray(0, 9));
+    const t = new Talker(m.opts); assert.deepEqual(fs.readdirSync(m.root), ['tiny.part'], 'a download that is not finished stays'); t.stop();
+  } finally { m.close(); }
 });
 
 test('signs that control something are taken out, and a text without a word is not spoken', () => {
@@ -84,7 +97,7 @@ test('one thing is said after another, whoever leaves is out of the line, and a 
     const bad = [ask('bad'), ask('end'), ask('after')]; await assert.rejects(bad[0], /no sound/); await assert.rejects(bad[1], /ended/); assert.notEqual((await bad[2]).pid, all[0].pid);
     // Taken away while some still wait: it does not come back by itself.
     const last = [ask('slow'), ask('x'), ask('y')].map(q => assert.rejects(q)); await sleep(50); await t.remove(); await Promise.all(last); assert.equal(fs.existsSync(m.root), false); assert.equal(t.view().loaded, false);
-    const full = new Talker({ ...m.opts, free: () => 1e8 }); await full.install(); await assert.rejects(full.say(what('x'), never), /0.6 GB of ordinary memory/); full.stop();
+    const full = new Talker({ ...m.opts, free: () => 1e8 }); await full.install(); await assert.rejects(full.say(what('x'), never), /0.9 GB of ordinary memory/); full.stop();
   } finally { t.stop(); m.close(); }
 });
 
@@ -104,21 +117,21 @@ test('the page gets it, hears it while Atlas listens, and is told plainly what i
   void (async () => { let buf = ''; for await (const c of es.body!) { buf += Buffer.from(c).toString(); for (let i; (i = buf.indexOf('\n\n')) >= 0; buf = buf.slice(i + 2)) if (buf.startsWith('event: talker\n')) events.push(JSON.parse(buf.slice(buf.indexOf('data: ') + 6, i))); } })().catch(() => {});
   try {
     let r = await say({ text: 'Hello.' }); assert.equal(r.status, 409); assert.equal(r.body.code, 'none'); assert.equal(r.body.error, 'The voice of Atlas is not on this PC yet.');
-    let v = (await call('/api/home-voice')).body; assert.deepEqual(v.settings, START); assert.equal(v.settings.speaker, 0); const { speakers, languages, ...t } = v.talker; assert.deepEqual(speakers, SPEAKERS); assert.deepEqual(languages, LANGUAGES);
+    let v = (await call('/api/home-voice')).body; assert.deepEqual(v.settings, START); assert.equal(v.settings.who, FIRST); const { speakers, languages, ...t } = v.talker; assert.deepEqual(speakers, SPEAKERS); assert.deepEqual(languages, LANGUAGES);
     assert.deepEqual(t, { possible: true, installed: false, loaded: false, name: 'Tiny', licence: 'none', bytes: PACKED.length, doing: '', percent: null, problem: '' });
-    rig.core.store.setSetting('safety.modelDownloads', false); r = await call('/api/home-voice/talker/get', { agreed: true }); assert.equal(r.status, 409); assert.match(r.body.error, /turned off/); assert.deepEqual(m.seen, []); rig.core.store.setSetting('safety.modelDownloads', true);
-    assert.equal((await call('/api/home-voice/talker/get', {})).status, 400, 'the rules of its licence come first'); const l = await (await raw('/licences/supertonic-3.txt')).text(); assert.match(l, /Use Restrictions/); assert.match(l, /irrevocable/);
-    assert.equal((await call('/api/home-voice/talker/get', { agreed: true })).status, 200); assert.equal((await call('/api/home-voice/talker/stop', {})).status, 200); await until(async () => !(await call('/api/home-voice')).body.talker.doing); assert.match((await call('/api/home-voice')).body.talker.problem, /was stopped/);
-    await call('/api/home-voice/talker/get', { agreed: true }); await call('/api/home-voice/get', {}); await until(async () => { v = (await call('/api/home-voice')).body; return v.talker.installed && v.own.installed && !v.talker.doing && !v.own.doing; }); assert.equal(v.talker.problem, '');
+    rig.core.store.setSetting('safety.modelDownloads', false); r = await call('/api/home-voice/talker/get', {}); assert.equal(r.status, 409); assert.match(r.body.error, /turned off/); assert.deepEqual(m.seen, []); rig.core.store.setSetting('safety.modelDownloads', true);
+    assert.equal((await call('/api/home-voice/talker/get', {})).status, 200); assert.equal((await call('/api/home-voice/talker/stop', {})).status, 200); await until(async () => !(await call('/api/home-voice')).body.talker.doing); assert.match((await call('/api/home-voice')).body.talker.problem, /was stopped/);
+    await call('/api/home-voice/talker/get', {}); await call('/api/home-voice/get', {}); await until(async () => { v = (await call('/api/home-voice')).body; return v.talker.installed && v.own.installed && !v.talker.doing && !v.own.doing; }); assert.equal(v.talker.problem, '');
     await until(() => events.some(e => e.installed && !e.doing), 3000, 'the screens to be told'); assert.deepEqual(events.at(-1).speakers, SPEAKERS);
     // Loaded together only when a live conversation begins.
     await call('/api/home-voice/warm', {}); v = (await call('/api/home-voice')).body; assert.equal(v.talker.loaded, false); assert.equal(v.own.loaded, true); v = (await call('/api/home-voice/warm', { live: true })).body; assert.equal(v.talker.loaded, true);
-    assert.equal((await call('/api/home-voice/settings', { speaker: 6, speed: 1.2 })).body.settings.speaker, 6);
+    assert.equal((await call('/api/home-voice/settings', { who: 'bm_george', speed: 1.2 })).body.settings.who, 'bm_george');
     const one = await raw('/api/home-voice/say', { text: ' The secret\u0000 word\nis marmalade. ', lang: 'en-US' }), sound = Buffer.from(await one.arrayBuffer()), was = read(sound); assert.equal(one.status, 200); assert.equal(one.headers.get('content-type'), 'audio/wav'); assert.equal(one.headers.get('cache-control'), 'no-store'); assert.equal(one.headers.get('x-content-type-options'), 'nosniff'); assert.equal(Number(one.headers.get('content-length')), sound.length);
-    assert.deepEqual([was.text, was.lang, was.speaker, was.speed], ['The secret word is marmalade.', 'en', 6, 1.2]);
-    assert.equal(read(Buffer.from(await (await raw('/api/home-voice/say', { text: 'こんにちは', lang: 'en' })).arrayBuffer())).lang, 'ja'); assert.equal((await raw('/api/home-voice/say', { text: 'x'.repeat(600) })).status, 200);
-    for (const [text, lang] of [['Hei på deg.', 'no'], ['שלום', 'en'], ['今天天气很好', null]]) { r = await say({ text, lang }); assert.equal(r.status, 409, text!); assert.equal(r.body.code, 'language'); }
-    for (const bad of [{}, [], null, 'x', { text: 5 }, { text: '' }, { text: '🎉' }, { text: 'x'.repeat(601) }, { text: 'x', lang: 5 }, { text: 'x', lang: '../../x' }, { text: 'x', lang: 'x'.repeat(99) }]) assert.equal((await say(bad)).status, 400, JSON.stringify(bad)?.slice(0, 40));
+    assert.deepEqual([was.text, was.lang, was.speaker, was.speed], ['The secret word is marmalade.', 'en', 'bm_george', 1.2]);
+    assert.equal(read(Buffer.from(await (await raw('/api/home-voice/say', { text: 'Hello.', who: 'af_sky' })).arrayBuffer())).speaker, 'af_sky', 'to hear one first');
+    await call('/api/home-voice/settings', { who: 'pc' }); assert.equal(read(Buffer.from(await (await raw('/api/home-voice/say', { text: 'Hello.' })).arrayBuffer())).speaker, FIRST); assert.equal((await raw('/api/home-voice/say', { text: 'x'.repeat(600) })).status, 200);
+    for (const [text, lang] of [['Hei på deg.', 'no'], ['שלום', 'en'], ['今天天气很好', null], ['こんにちは', 'en'], ['Guten Tag.', 'de']]) { r = await say({ text, lang }); assert.equal(r.status, 409, text!); assert.equal(r.body.code, 'language'); }
+    for (const bad of [{}, [], null, 'x', { text: 5 }, { text: '' }, { text: '🎉' }, { text: 'x'.repeat(601) }, { text: 'x', lang: 5 }, { text: 'x', who: 3 }, { text: 'x', who: 'pc' }, { text: 'x', who: '' }, { text: 'x', lang: '../../x' }, { text: 'x', lang: 'x'.repeat(99) }]) assert.equal((await say(bad)).status, 400, JSON.stringify(bad)?.slice(0, 40));
     // It listens and speaks at once, in two programs.
     const tone = Buffer.from(wav([Float32Array.from({ length: 16_000 }, (_, i) => Math.sin(i / 6) * 0.3)], 16_000)).toString('base64'), order: string[] = [];
     const [heard, said] = await Promise.all([call('/api/home-voice/hear', { sound: tone }).then(x => { order.push('heard'); return x; }), raw('/api/home-voice/say', { text: 'Hello.' }).then(async x => { order.push('said'); return read(Buffer.from(await x.arrayBuffer())); })]);
@@ -132,14 +145,14 @@ test('the page gets it, hears it while Atlas listens, and is told plainly what i
     assert.deepEqual(rig.sup.started, []); const files = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? files(path.join(d, e.name)) : e.isFile() ? [path.join(d, e.name)] : [])); for (const f of [...files(rig.dir), ...files(m.opts.paths.root)]) assert.ok(!fs.readFileSync(f).includes('marmalade'), f);
     // Nobody without a session, and changes only behind the PIN.
     for (const p of ['say', 'warm', 'talker/get', 'talker/stop', 'talker/remove']) { assert.equal((await raw('/api/home-voice/' + p, { text: 'x' }, undefined, {})).status, 401, p); assert.equal((await raw('/api/home-voice/' + p, { text: 'x' }, undefined, { Authorization: 'Bearer ' + rig.core.token, Origin: 'http://127.0.0.1:1' })).status, 403, p); }
-    assert.equal((await call('/api/safety/pin', { pin: '835264' })).status, 200); for (const p of ['get', 'remove']) assert.equal((await call('/api/home-voice/talker/' + p, {})).status, 423, p); assert.equal((await call('/api/home-voice/settings', { speaker: 1 })).status, 423);
+    assert.equal((await call('/api/safety/pin', { pin: '835264' })).status, 200); for (const p of ['get', 'remove']) assert.equal((await call('/api/home-voice/talker/' + p, {})).status, 423, p); assert.equal((await call('/api/home-voice/settings', { who: 'am_adam' })).status, 423);
     assert.equal((await rig.core.parts.voice.talker.remove(), (await say({ text: 'x' })).body.code), 'none'); assert.equal((await call('/api/home-voice')).body.own.installed, true, 'listening stays');
   } finally { quiet.abort(); for (const o of [speechOpts, talkerOpts]) for (const k of Object.keys(o)) delete (o as any)[k]; await rig.close(); m.close(); ears.close(); }
 });
 
-test('the real one is pinned file by file, and named with its maker and its rules', () => {
+test('the real one is pinned file by file, and named with its maker and its licence', () => {
   assert.ok(TALKER.url.startsWith('https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/')); for (const x of [TALKER, ...Object.values(TALKER.files)]) { assert.match(x.sha256, /^[0-9a-f]{64}$/); assert.ok(x.bytes > 0); }
-  assert.equal(Object.keys(TALKER.files).length, 8); assert.ok(TALKER.files.LICENSE, 'the licence of the code stays beside it');
-  const n = fs.readFileSync(path.join(ROOT, 'THIRD-PARTY-NOTICES.md'), 'utf8'); for (const w of ['Supertonic 3', 'Supertone Inc.', 'OpenRAIL-M', 'huggingface.co/supertone-oss-archive/supertonic-3', 'may not be used for']) assert.ok(n.includes(w), w);
+  assert.equal(Object.keys(TALKER.files).length, 6); assert.ok(TALKER.files.LICENSE, 'its licence stays beside it'); assert.match(TALKER.licence, /^Apache 2\.0/, 'open source, without rules for those who use it');
+  const n = fs.readFileSync(path.join(ROOT, 'THIRD-PARTY-NOTICES.md'), 'utf8'); for (const w of ['Kokoro 82M', 'hexgrad', 'huggingface.co/hexgrad/Kokoro-82M', 'Koniwa', 'SIWIS', 'misaki']) assert.ok(n.includes(w), w);
   const app = fs.readFileSync(path.join(ROOT, 'src/ui/app.js'), 'utf8'); assert.match(app, /talker: \[\]/); assert.match(app, /'talker'/);
 });

@@ -6,12 +6,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './helpers.ts';
 // @ts-expect-error a page of the screens, without types
+import { Pulse, raised } from '../src/ui/home-voice-say.js';
+// @ts-expect-error a page of the screens, without types
 import { bare, isEcho, isHalt, isNod, isWhole, needs, Talk, upTo } from '../src/ui/home-live-turns.js';
 
 const STEP = 50, ROOM = 0.004, VOICE = 0.15;
 /** A conversation with a stand-in for everything around it. Everything it wants done is kept in `did`. */
-function make() {
-  const did: any[] = [], at = { seq: 0, share: 0 }, talk = new Talk((x: any) => did.push(x), () => (at.seq ? at : null)); let n = 0;
+function make(more = {}) {
+  const did: any[] = [], at = { seq: 0, share: 0 }, talk = new Talk((x: any) => did.push(x), () => (at.seq ? at : null), more); let n = 0;
   const me = {
     talk, did, at, of: (what: string) => did.filter(x => x.do === what), last: (what: string) => did.findLast(x => x.do === what),
     /** So many milliseconds at one loudness. Every piece of sound has a number, to see that none is lost. */
@@ -29,9 +31,9 @@ const DENTIST = 'The dentist is on Thursday at half past three, and it costs abo
 test('one turn: written down at the first pause, sent when it is really over, with the first sound of it', () => {
   const m = make(), before = m.pieces(); m.speak(1200); assert.equal(m.talk.phase, 'hear'); m.quiet(450); assert.equal(m.of('hear').length, 0); m.quiet(50); const h = m.last('hear'); assert.ok(h);
   assert.equal(h.chunks[0], before - 9, 'half a second from before it was noticed'); assert.equal(h.chunks.at(-1), m.pieces()); assert.equal(h.ms, 500 + 1200 + 500);
-  m.words('What is on this week?'); assert.equal(m.of('send').length, 0, 'a breath more'); m.quiet(150); assert.equal(m.of('send').length, 0); m.quiet(50); assert.deepEqual(m.of('send'), [{ do: 'send', words: 'What is on this week?' }]); assert.equal(m.talk.phase, 'think');
+  m.words('What is on this week?'); assert.equal(m.of('send').length, 0, 'a breath more'); m.quiet(350); assert.equal(m.of('send').length, 0); m.quiet(50); assert.deepEqual(m.of('send'), [{ do: 'send', words: 'What is on this week?' }]); assert.equal(m.talk.phase, 'think');
   // Without the end of a sentence Atlas waits for longer, and three dots are no end.
-  for (const text of ['Remind me to', 'Well, I...', 'and then…']) { const o = make().speak(800).quiet(500).words(text).quiet(950); assert.equal(o.of('send').length, 0, text); o.quiet(50); assert.equal(o.last('send').words, text); }
+  for (const [text, wait] of [['Call Maya on Friday', 1700], ['Remind me to', 3200], ['Well, I...', 3200], ['and then…', 3200], ['Go to A-T-L-A-S', 3200], ['I want, um', 3200]] as const) for (const [patience, by] of [['normal', 1], ['quick', 0.7], ['patient', 1.8]] as const) { const o = make({ patience: () => patience }).speak(800).quiet(500).words(text).quiet(Math.ceil((wait * by - 550) / 50) * 50); assert.equal(o.of('send').length, 0, text); o.quiet(100); assert.equal(o.last('send').words, text); }
   // Slow to be written down: it is sent the moment the words are there.
   const s = make().speak(800).quiet(4000); assert.equal(s.talk.phase, 'write'); assert.equal(s.of('hear').length, 1); s.words('Hello there.'); assert.equal(s.last('send').words, 'Hello there.');
 });
@@ -39,9 +41,9 @@ test('one turn: written down at the first pause, sent when it is really over, wi
 test('talking on after a pause makes it one turn, and nothing of the sound is lost', () => {
   const m = make().speak(800).quiet(600), first = m.last('hear'); m.speak(700); assert.deepEqual(m.last('drop'), { do: 'drop', id: first.id });
   m.talk.heard(first.id, 'Remind me to call.'); assert.equal(m.of('send').length, 0, 'an answer that comes too late'); m.quiet(500); const h = m.last('hear'); assert.notEqual(h.id, first.id);
-  assert.equal(h.chunks[0], first.chunks[0]); assert.equal(h.chunks.length, h.chunks.at(-1) - h.chunks[0] + 1, 'without a gap'); m.words('Remind me to call Maya tomorrow.').quiet(300); assert.deepEqual(m.of('send').map(x => x.words), ['Remind me to call Maya tomorrow.']);
+  assert.equal(h.chunks[0], first.chunks[0]); assert.equal(h.chunks.length, h.chunks.at(-1) - h.chunks[0] + 1, 'without a gap'); m.words('Remind me to call Maya tomorrow.').quiet(400); assert.deepEqual(m.of('send').map(x => x.words), ['Remind me to call Maya tomorrow.']);
   // The words were there already when the person went on.
-  const o = make().speak(800).quiet(550).words('I want to go').speak(600).quiet(550).words('I want to go to Austin.').quiet(300); assert.deepEqual(o.of('send').map(x => x.words), ['I want to go to Austin.']);
+  const o = make().speak(800).quiet(550).words('I want to go').speak(600).quiet(550).words('I want to go to Austin.').quiet(400); assert.deepEqual(o.of('send').map(x => x.words), ['I want to go to Austin.']);
 });
 
 test('clicks, coughs, a noisy room and silence are not speech', () => {
@@ -52,7 +54,7 @@ test('clicks, coughs, a noisy room and silence are not speech', () => {
 
 test('a turn is at most a minute, and a longer one goes on in the next recording', () => {
   const m = make().speak(70_000), h = m.last('hear'); assert.ok(h.ms <= 60_000 && h.ms > 55_000, String(h.ms)); assert.equal(m.of('hear').length, 1); m.words('This is the first half,'); assert.equal(m.of('send').length, 0, 'the person is still talking');
-  m.quiet(500); const b = m.last('hear'); assert.notEqual(b.id, h.id); assert.equal(b.chunks[0], h.chunks.at(-1) + 1, 'nothing between the two is lost'); m.words('and this is the second.').quiet(300); assert.deepEqual(m.of('send').map(x => x.words), ['This is the first half, and this is the second.']);
+  m.quiet(500); const b = m.last('hear'); assert.notEqual(b.id, h.id); assert.equal(b.chunks[0], h.chunks.at(-1) + 1, 'nothing between the two is lost'); m.words('and this is the second.').quiet(400); assert.deepEqual(m.of('send').map(x => x.words), ['This is the first half, and this is the second.']);
   // Over exactly at the end of the minute.
   const o = make().speak(59_100).quiet(200); o.last('hear'); o.quiet(1000); o.words('All of it.'); if (!o.of('send').length) o.quiet(1600); assert.deepEqual(o.of('send').map(x => x.words), ['All of it.']);
 });
@@ -77,10 +79,10 @@ test('an answer without words for the ear, and a long wait, are told', () => {
 
 test('talking over Atlas makes it quiet at once, and it is told how far it got', () => {
   const m = make(); m.answer('t1', DENTIST, 'Shall I remind you?'); m.at.share = 0.5; m.speak(250); assert.equal(m.of('hold').length, 0); m.speak(50); assert.equal(m.of('hold').length, 1, 'after three tenths of a second'); assert.equal(m.of('stop').length, 0, 'but it is not decided yet');
-  m.speak(900).quiet(550).words('No, I mean the vet.').quiet(200); assert.deepEqual(m.did.slice(-3), [{ do: 'quiet' }, { do: 'stop', turn: 't1', heard: 'The dentist is on Thursday at half past' }, { do: 'send', words: 'No, I mean the vet.' }]);
+  m.speak(900).quiet(550).words('No, I mean the vet.').quiet(400); assert.deepEqual(m.did.slice(-3), [{ do: 'quiet' }, { do: 'stop', turn: 't1', heard: 'The dentist is on Thursday at half past' }, { do: 'send', words: 'No, I mean the vet.' }]);
   const n = m.of('say').length; m.talk.event({ turn: 't1', text: 'And it is late.' }); m.talk.event({ turn: 't1', done: true, stopped: true }); m.talk.sent('t2'); m.talk.event({ turn: 't1', text: 'And later.' }); assert.equal(m.of('say').length, n, 'nothing more of the old answer'); m.talk.event({ turn: 't2', text: 'The vet is on Monday.' }); assert.equal(m.last('say').text, 'The vet is on Monday.');
   // It was written to its end, and only its voice is still going.
-  const o = make(); const s = o.answer('t1', DENTIST, 'Shall I remind you?'); o.talk.event({ turn: 't1', done: true }); o.talk.ends(s); o.talk.begins(s + 1); o.at.seq = s + 1; o.at.share = 0.5; o.speak(700).quiet(550).words('Yes, please do that.').quiet(300); assert.deepEqual(o.last('stop'), { do: 'stop', turn: 't1', heard: `${DENTIST} Shall I` });
+  const o = make(); const s = o.answer('t1', DENTIST, 'Shall I remind you?'); o.talk.event({ turn: 't1', done: true }); o.talk.ends(s); o.talk.begins(s + 1); o.at.seq = s + 1; o.at.share = 0.5; o.speak(700).quiet(550).words('Yes, please do that.').quiet(400); assert.deepEqual(o.last('stop'), { do: 'stop', turn: 't1', heard: `${DENTIST} Shall I` });
 });
 
 test('an echo, a cough and a "mhm" do not take the word from Atlas', () => {
@@ -98,10 +100,10 @@ test('an echo, a cough and a "mhm" do not take the word from Atlas', () => {
 });
 
 test('a short answer at the end of a question counts, also over the last word of it', () => {
-  const ASK = 'Would you like tea or coffee?', m = make(); let seq = m.answer('t1', ASK); m.talk.event({ turn: 't1', done: true }); m.at.share = 0.7; m.speak(400).quiet(600).words('Coffee.').quiet(300); assert.equal(m.last('send').words, 'Coffee.'); m.talk.sent('t2');
-  m.talk.event({ turn: 't2', text: 'Shall I order it?' }); m.talk.event({ turn: 't2', done: true }); seq = m.last('say').seq; m.talk.begins(seq); m.at.seq = seq; m.speak(400).quiet(600).words('Yes.').quiet(300); assert.equal(m.last('send').words, 'Yes.');
+  const ASK = 'Would you like tea or coffee?', m = make(); let seq = m.answer('t1', ASK); m.talk.event({ turn: 't1', done: true }); m.at.share = 0.7; m.speak(400).quiet(600).words('Coffee.').quiet(400); assert.equal(m.last('send').words, 'Coffee.'); m.talk.sent('t2');
+  m.talk.event({ turn: 't2', text: 'Shall I order it?' }); m.talk.event({ turn: 't2', done: true }); seq = m.last('say').seq; m.talk.begins(seq); m.at.seq = seq; m.speak(400).quiet(600).words('Yes.').quiet(400); assert.equal(m.last('send').words, 'Yes.');
   // More of the answer is to come: then it is only a nod. And its own last words are still an echo.
-  const o = make(); o.answer('t1', ASK); o.speak(400).quiet(600).words('Yes.').quiet(300); assert.equal(o.of('send').length, 1); const e = make(); e.answer('t1', ASK); e.talk.event({ turn: 't1', done: true }); e.at.share = 1; e.speak(400).quiet(600).words('tea or coffee').quiet(1000); assert.equal(e.of('send').length, 1);
+  const o = make(); o.answer('t1', ASK); o.speak(400).quiet(600).words('Yes.').quiet(400); assert.equal(o.of('send').length, 1); const e = make(); e.answer('t1', ASK); e.talk.event({ turn: 't1', done: true }); e.at.share = 1; e.speak(400).quiet(600).words('tea or coffee').quiet(1000); assert.equal(e.of('send').length, 1);
 });
 
 test('an answer that somebody else stopped is quiet at once, and what is kept of a new start is said', () => {
@@ -112,7 +114,7 @@ test('an answer that somebody else stopped is quiet at once, and what is kept of
 });
 
 test('"stop", "be quiet" and "never mind" only stop it', () => {
-  for (const words of ['Stop.', 'Stop, stop!', 'Be quiet.', 'Okay, never mind.', 'Sei still!', 'Ça suffit.', 'Хватит.', 'やめて。']) { const m = make(); m.answer('t1', DENTIST); m.at.share = 1; m.speak(400).quiet(500).words(words); assert.equal(m.of('stop').length, 1, words); assert.equal(m.of('send').length, 1, words); assert.equal(m.talk.phase, 'listen'); m.quiet(300).all('Hello again.'); assert.equal(m.of('send').length, 2); }
+  for (const words of ['Stop.', 'Stop, stop!', 'Be quiet.', 'Okay, never mind.', 'Sei still!', 'Ça suffit.', 'Хватит.', 'やめて。']) { const m = make(); m.answer('t1', DENTIST); m.at.share = 1; m.speak(400).quiet(500).words(words); assert.equal(m.of('stop').length, 1, words); assert.equal(m.of('send').length, 1, words); assert.equal(m.talk.phase, 'listen'); m.quiet(400).all('Hello again.'); assert.equal(m.of('send').length, 2); }
   // While it thinks, too. "Never mind" as the answer to a question of Atlas is an answer.
   const m = make().all('Tell me a story.'); m.talk.sent('t1'); m.quiet(500).speak(400).quiet(500).words('Never mind.'); assert.deepEqual(m.last('stop'), { do: 'stop', turn: 't1', heard: '' }); assert.equal(m.of('send').length, 1); m.quiet(400).all('Stop.'); assert.equal(m.of('send').length, 1);
   const o = make(), s = o.answer('t1', 'Shall I set a reminder?'); o.talk.event({ turn: 't1', done: true }); o.talk.ends(s); o.at.seq = 0; o.quiet(400).all('Never mind.'); assert.equal(o.last('send').words, 'Never mind.');
@@ -120,10 +122,10 @@ test('"stop", "be quiet" and "never mind" only stop it', () => {
 });
 
 test('words while Atlas thinks become the next turn, even before the core has answered', () => {
-  const m = make().all('What is the weather?'); m.talk.sent('t1'); m.quiet(300).speak(600); assert.equal(m.of('hold').length, 1, 'it does not begin to talk now'); m.talk.event({ turn: 't1', text: 'It is sunny.' }); assert.equal(m.talk.phase, 'hear');
-  m.quiet(550).words('In Waco, I mean.').quiet(300); assert.deepEqual(m.last('stop'), { do: 'stop', turn: 't1', heard: '' }); assert.equal(m.last('send').words, 'In Waco, I mean.');
+  const m = make().all('What is the weather?'); m.talk.sent('t1'); m.quiet(400).speak(600); assert.equal(m.of('hold').length, 1, 'it does not begin to talk now'); m.talk.event({ turn: 't1', text: 'It is sunny.' }); assert.equal(m.talk.phase, 'hear');
+  m.quiet(550).words('In Waco, I mean.').quiet(400); assert.deepEqual(m.last('stop'), { do: 'stop', turn: 't1', heard: '' }); assert.equal(m.last('send').words, 'In Waco, I mean.');
   // The request is still on its way.
-  const o = make().all('What is the weather?'); o.quiet(300).speak(600).quiet(550).words('In Waco.').quiet(300).speak(600).quiet(550).words('And in Dallas.').quiet(300); assert.equal(o.of('send').length, 1); o.talk.sent('t1'); assert.deepEqual(o.did.slice(-2), [{ do: 'stop', turn: 't1', heard: '' }, { do: 'send', words: 'In Waco. And in Dallas.' }]); o.talk.sent('t2'); o.talk.event({ turn: 't2', text: 'Both are sunny.' }); assert.equal(o.last('say').text, 'Both are sunny.');
+  const o = make().all('What is the weather?'); o.quiet(400).speak(600).quiet(550).words('In Waco.').quiet(400).speak(600).quiet(550).words('And in Dallas.').quiet(400); assert.equal(o.of('send').length, 1); o.talk.sent('t1'); assert.deepEqual(o.did.slice(-2), [{ do: 'stop', turn: 't1', heard: '' }, { do: 'send', words: 'In Waco. And in Dallas.' }]); o.talk.sent('t2'); o.talk.event({ turn: 't2', text: 'Both are sunny.' }); assert.equal(o.last('say').text, 'Both are sunny.');
 });
 
 test('the button "Interrupt" and the button for the microphone', () => {
@@ -156,9 +158,9 @@ test('a core that is busy, slow, on hold or gone', () => {
 });
 
 test('the microphone is not left open', () => {
-  const m = make(); m.quiet(177_000); assert.equal(m.of('end').length, 0); m.quiet(2000); assert.equal(m.last('end').why, 'silence');
+  const m = make(); m.quiet(597_000); assert.equal(m.of('end').length, 0); m.quiet(2000); assert.equal(m.last('end').why, 'silence');
   const o = make(); o.quiet(170_000).all('Hello.'); o.talk.sent('t1'); o.quiet(200_000); assert.equal(o.of('end').length, 0, 'a long piece of work is waited for'); o.talk.event({ turn: 't1', text: 'Done.' }); o.talk.begins(o.last('say').seq); o.quiet(500_000); assert.equal(o.of('end').length, 0); o.quiet(120_000); assert.equal(o.last('end').why, 'silence', 'but not for ever');
-  const a = make(); a.talk.asks(true); a.quiet(181_000); assert.equal(a.last('end').why, 'silence'); const u = make(); u.talk.mute(true); u.quiet(181_000); assert.equal(u.last('end').why, 'silence');
+  const a = make(); a.talk.asks(true); a.quiet(601_000); assert.equal(a.last('end').why, 'silence'); const u = make(); u.talk.mute(true); u.quiet(601_000); assert.equal(u.last('end').why, 'silence');
 });
 
 test('words: their beginning, their end, and what is an echo', () => {
@@ -179,5 +181,44 @@ test('what is offered when something is missing', () => {
 
 test('the page asks for nothing outside, and never uses the speech recognition of the browser', () => {
   for (const f of ['home-live.js', 'home-live-turns.js', 'home-live-voice.js', 'home-voice.js']) { const t = fs.readFileSync(path.join(ROOT, 'src/ui', f), 'utf8'); assert.ok(!/https?:|SpeechRecognition\b|innerHTML|insertAdjacentHTML/.test(t), f); for (const [, p] of t.matchAll(/(?:fetch|api)\('([^']+)'/g)) assert.match(p, /^\/(?:api\/|licences\/supertonic-3\.txt$)/); }
-  assert.match(fs.readFileSync(path.join(ROOT, 'src/ui/home-voice.js'), 'utf8'), /echoCancellation: true, noiseSuppression: true, autoGainControl: true/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'src/ui/home-voice.js'), 'utf8'), /echoCancellation: clean, noiseSuppression: clean, autoGainControl: true/);
+});
+
+test('work in the Workspace goes on while the person talks: more words are added to it, and only "stop" ends it', () => {
+  const m = make({ work: true }).all('Make the title blue.'); m.talk.sent('t1'); m.talk.event({ turn: 't1', working: true }); assert.equal(m.last('say').text, 'I am on it.'); m.talk.begins(m.last('say').seq); m.talk.ends(m.last('say').seq);
+  m.quiet(1_500_000); assert.equal(m.of('end').length, 0, 'long work is waited for');
+  m.all('And make it bigger too.'); assert.deepEqual(m.last('add'), { do: 'add', words: 'And make it bigger too.' }); assert.equal(m.of('stop').length, 0); assert.equal(m.of('send').length, 1); m.talk.added(); assert.equal(m.last('say').text, 'I take that along.');
+  m.all('Okay.'); assert.equal(m.of('add').length, 1, 'somebody only says that they listen');
+  // It was over at that moment: then it is the next request.
+  m.talk.event({ turn: 't1', text: 'The title is blue now.' }); m.talk.event({ turn: 't1', done: true }); m.talk.addFailed('And the footer.'); assert.equal(m.last('send').words, 'And the footer.'); m.talk.sent('t2');
+  m.all('Stop.'); assert.deepEqual(m.last('stop'), { do: 'stop', turn: 't2', heard: '', tell: true });
+  // Nothing of this conversation runs: what does run there is stopped by the page.
+  m.all('Stop.'); assert.equal(m.of('halt').length, 1); assert.equal(m.of('send').length, 2);
+  // The answer is being said and the work is over: talking over it is only the next request.
+  const o = make({ work: true }); o.answer('t1', DENTIST); o.talk.event({ turn: 't1', done: true }); o.at.share = 0.3; o.all('What about the other file?'); assert.equal(o.of('add').length, 0); assert.equal(o.last('send').words, 'What about the other file?');
+  // Words that come while the request is still on its way go along with it, and "stop" counts there too.
+  const s = make({ work: true }).all('Make a page.').all('And make it blue.'); s.talk.sent('t1'); assert.equal(s.of('stop').length, 0); assert.deepEqual(s.last('add'), { do: 'add', words: 'And make it blue.' });
+  const h = make({ work: true }).all('Make a page.').all('Stop.'); h.talk.sent(''); assert.equal(h.of('halt').length, 1); const g = make({ work: true }).all('Make a page.').all('Stop.'); g.talk.sent('t1'); assert.equal(g.last('stop').turn, 't1'); assert.ok(!g.talk.busy);
+  // Only a note is being said, and something else runs.
+  const c = make({ work: true }); c.talk.say('I take that along.', true); c.talk.begins(c.last('say').seq); c.speak(900).quiet(550).words('Stop.'); assert.equal(c.of('halt').length, 1); c.talk.say('x', true); c.talk.haltWork(); assert.equal(c.of('halt').length, 2);
+  // A yes is a word where a plan waits for words.
+  const y = make({ work: true }).all('Yes.'); assert.equal(y.of('send').length, 0); const z = make({ work: true, waits: () => true }).all('Yes.'); assert.equal(z.of('send').length, 1);
+  const bad = make({ work: true }).all('Do it.'); bad.talk.sent('t1'); bad.talk.event({ turn: 't1', done: true, bad: true }); assert.match(bad.last('say').text, /did not work/); const none = make({ work: true }).all('Do it.'); none.talk.sent('t1'); none.talk.event({ turn: 't1', done: true }); assert.match(none.last('say').text, /on the screen/);
+});
+
+test('a microphone that is turned down is heard, and one that gives nothing is told apart from a quiet room', () => {
+  const m = make(); m.sound(0.0008, 3000).speak(900, 0.008).quiet(0).sound(0.0008, 600); assert.equal(m.of('hear').length, 1, 'very quiet speech in a very quiet room');
+  const no = make(); for (let i = 0; i < 2; i++) { no.speak(900).quiet(600).words('').quiet(1500); } assert.match(no.talk.trouble, /could not make out any words/); no.all('Hello there.'); assert.equal(no.talk.trouble, '');
+  const none = new Float32Array(800), some = Float32Array.from({ length: 800 }, (_, i) => Math.sin(i) * 0.0005), p = new Pulse(2000), all: string[] = []; for (let i = 0; i < 60; i++) all.push(p.feed(none, 50)); assert.deepEqual(all.filter(Boolean), ['dead']);
+  assert.equal(p.feed(some, 50), 'ok'); for (let i = 0; i < 200; i++) assert.equal(p.feed(none, 50), '', 'a headset that is silent between words is no fault');
+  const [loud] = raised([some]); assert.ok(Math.abs(Math.max(...loud) - 0.01) < 0.001, 'at most twenty times'); const fine = [Float32Array.of(0.4, -0.5)]; assert.equal(raised(fine), fine); assert.deepEqual([...raised([none])[0]], [...none]);
+});
+
+test('a web address that is not certain is asked about first, and an answer to that is not a new request', () => {
+  let open = false; const o = make({ hears: (w: string) => (open && w === 'Yes.' ? 'Go to atlasaicommand.com.' : /ikommand/.test(w) ? ((open = true), (o.talk.told = 'Did you mean atlasaicommand.com?'), '') : w), picks: () => open });
+  o.all('Go to atlasaikommand.com.'); assert.equal(o.of('send').length, 0); assert.deepEqual(o.last('say'), { do: 'say', seq: 1, text: 'Did you mean atlasaicommand.com?', note: true });
+  // Said while Atlas still asks: "yes" is the answer here, and no sign that somebody only listens.
+  o.talk.begins(1); o.at.seq = 1; o.at.share = 0.9; o.speak(500).quiet(500).words('Yes.').quiet(1100); assert.deepEqual(o.of('send'), [{ do: 'send', words: 'Go to atlasaicommand.com.' }]);
+  // By a button, over an answer that is being said.
+  const b = make(); b.answer('t1', DENTIST); b.talk.quietly('Go to example.com'); assert.equal(b.last('stop').turn, 't1'); assert.equal(b.last('send').words, 'Go to example.com');
 });
