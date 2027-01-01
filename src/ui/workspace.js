@@ -30,6 +30,7 @@ import { openList, isOpen as listOpen } from './ws-palette.js';
 import { makeTests } from './ws-tests.js';
 import { makeReview } from './ws-review.js';
 import { lostLine, talksDesk } from './ws-talks.js';
+import { outsideOf } from './talks.js';
 import { talkBox } from './home-voice.js';
 import { liveTalk } from './home-live.js';
 import { isNod } from './home-live-turns.js';
@@ -992,13 +993,14 @@ async function keptVersions() {
   try { list = await api(`${base()}/kept`); } catch (e) { if (!e.cancelled) toast(e.message, true); return; }
   const put = await keptWindow(list, { base: base(), write: canWrite() });
   if (!put) return;
+  const at = [{ path: put.path, dir: put.dir }], lost = unsavedIn(at), id = st.id;
+  if (lost.length && (!(await confirmBox(`Put back "${nameOf(put.path)}"?`, `Your changes to these files have not been saved. They will be lost: ${lost.map(t => t.title).join(', ')}.`, 'Put back')) || id !== st.id)) return;
   await act(null, async () => {
     const out = await api(`${base()}/restore`, { method: 'POST', body: { kept: put.id } });
     toast(`Put back "${out.path}".`);
     st.tree.delete(dirOf(out.path));
     await refreshFolder(dirOf(out.path));
-    const t = st.tabs.find(x => x.key === 'file:' + out.path);
-    if (t) await reloadTab(t);
+    for (const t of st.tabs.filter(x => x.type === 'file' && goneWith([{ path: out.path, dir: put.dir }], x.path))) await reloadTab(t, !!put.dir, lost.includes(t));
   });
 }
 
@@ -1043,8 +1045,9 @@ async function openFile(path, line, aside) {
   st.sel = { path, dir: false };
   let tab = st.tabs.find(t => t.key === 'file:' + path);
   if (!tab) {
-    let info;
-    try { info = await api(`${base()}/file?path=${q(path)}`); } catch (e) { if (!e.cancelled) toast(e.message, true); return; }
+    const id = st.id; let info;
+    try { info = await api(`${base()}/file?path=${q(path)}`); } catch (e) { if (!e.cancelled && id === st.id) toast(e.message, true); return; }
+    if (id !== st.id) return;      // another workspace is on the screen now
     tab = { key: 'file:' + path, type: 'file', path: info.path, title: info.name, info, dirty: false };
     setText(tab, info);
     if (!st.tabs.some(t => t.key === tab.key)) { st.tabs.push(tab); drafts.look(tab); } else tab = st.tabs.find(t => t.key === tab.key);
@@ -1078,9 +1081,9 @@ async function openPreview(path) {
   if (tab?.path === path && tab.mode !== 'preview') { keepDraft(tab); tab.mode = 'preview'; renderViewer(); }
 }
 
-/** mayGo: the file may be gone now, and then its tab goes too. */
-async function reloadTab(tab, mayGo) {
-  try { setText(tab, await api(`${base()}/file?path=${q(tab.path)}`)); } catch (e) { if (mayGo && e.status === 404) await closeTab(tab); else toast(e.message, true); return; }
+/** mayGo: the file may be gone now, and then its tab goes too. over: the person agreed that what is not saved goes. */
+async function reloadTab(tab, mayGo, over) {
+  try { const info = await api(`${base()}/file?path=${q(tab.path)}`); if (tab.dirty && !over) return; setText(tab, info); } catch (e) { if (mayGo && e.status === 404) await closeTab(tab); else toast(e.message, true); return; }
   renderTabs(); if (onScreen(tab)) renderViewer();
 }
 
@@ -1443,14 +1446,14 @@ async function changedOnDisk(tab, text, out) {
       h('button', { type: 'button', class: 'btn', 'data-key': 'disk-reload', onclick: () => done('reload') }, label('refresh', 'Reload')),
       h('button', { type: 'button', class: 'btn primary', 'data-key': 'disk-copy', onclick: () => done('copy') }, label('save', 'Keep mine as a copy'))),
   ], { calm: true });
-  if (pick === 'reload') { await reloadTab(tab); toast('Showing the newer version from disk.'); }
+  if (pick === 'reload') { await reloadTab(tab, false, true); toast('Showing the newer version from disk.'); }
   if (pick === 'copy') {
     const name = tab.title, dot = name.lastIndexOf('.');
     const stamp = new Date().toTimeString().slice(0, 8).replace(/:/g, '');
     const copy = join(dirOf(tab.path), dot > 0 ? `${name.slice(0, dot)} (my copy ${stamp})${name.slice(dot)}` : `${name} (my copy ${stamp})`);
     try {
       await api(`${base()}/file`, { method: 'POST', body: { path: copy, text: out(text), create: true } });
-      await reloadTab(tab);
+      await reloadTab(tab, false, true);
       await refreshFolder(dirOf(tab.path));
       toast(`Your version is saved as "${nameOf(copy)}".`);
       openFile(copy);
@@ -2288,7 +2291,7 @@ async function ask(text, plain = false, aloud = false, needsTools = false) {
   askFollow.start();
   els.pace.start();
   try {
-    const job = await api('/api/chat', { method: 'POST', body: { brainId: st.ask.brainId, messages: [...messages, { role: 'user', content, ...(shots.length ? { images: shots } : {}) }], ...(st.id && !noHands ? { workspaceId: st.id } : {}), space: 'workspace', check: askCheck, after, ...(useTools ? { tools: true } : {}), ...(noHands ? {} : { mayAsk: true, needsTools }), ...(aloud ? { live: true } : {}) } });
+    const job = await api('/api/chat', { method: 'POST', body: { brainId: st.ask.brainId, messages: [...messages, { role: 'user', content, ...(shots.length ? { images: shots } : {}) }], ...(outsideOf(st.ask.turns) ? { heard: true } : {}), ...(st.id && !noHands ? { workspaceId: st.id } : {}), space: 'workspace', check: askCheck, after, ...(useTools ? { tools: true } : {}), ...(noHands ? {} : { mayAsk: true, needsTools }), ...(aloud ? { live: true } : {}) } });
     turn.jobId = job.id; turn.aloud = aloud; if (aloud) turn.spoken = true; waitFor(here, job.id);
     if (st.id === here) els.pace.follow(job.id);
     renderAskForm(); return job.turn;

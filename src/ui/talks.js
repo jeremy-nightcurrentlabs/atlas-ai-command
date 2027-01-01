@@ -10,9 +10,13 @@ const PIECE = 600_000; // letters in one request: a longer conversation goes in 
 const newId = () => [...crypto.getRandomValues(new Uint8Array(6))].map((b) => b.toString(16).padStart(2, '0')).join('');
 let told = false;
 
+const wider = (a, b) => (a === 'given' || b === 'given' ? 'given' : a || b || '');
+/** How words of strangers came into these turns: 'given' (a file or picture), 'read' (by a tool) or ''. A turn says it in its own `outside`. */
+export const outsideOf = (turns) => turns.reduce((now, t) => wider(now, t.outside), '');
+
 /**
  * Has one conversation at a time kept. o: { place, turns(): what is on the screen, rows(turn): [{ role, text, ... }] as the core takes them,
- * begun(turn): was it really asked }. A conversation is known by its first turn, so one that is brought back is the same one again.
+ * begun(turn): was it really asked, gone(): it was deleted, so it goes from the screen }. A conversation is known by its first turn, so one that is brought back is the same one again.
  */
 export function keeper(o) {
   const ids = new WeakMap(); // the first turn -> the number of its conversation
@@ -23,18 +27,21 @@ export function keeper(o) {
   let busy = false;
   let again = false;
 
-  async function write(id, rows, from) {
+  /** had: how many turns the core should have. It says no when another window wrote too. */
+  async function write(id, rows, from, had, outside) {
     let at = from;
+    let there = had;
     do {
       let to = at;
       for (let size = 0; to < rows.length && (to === at || size + rows[to].length < PIECE); to++) size += rows[to].length;
       const out = await api(`/api/talks/${id}`, {
         method: 'PUT',
-        body: { place: o.place, from: at, turns: rows.slice(at, to).map((r) => JSON.parse(r)) },
+        body: { place: o.place, from: at, had: there, outside, turns: rows.slice(at, to).map((r) => JSON.parse(r)) },
         noPin: true,
       });
       if (!out.kept) return false;
-      at = to;
+      at = there = to;
+      sent.set(id, rows.slice(0, to));
     } while (at < rows.length);
     return true;
   }
@@ -51,23 +58,27 @@ export function keeper(o) {
     let id = ids.get(turns[0]);
     if (!id) ids.set(turns[0], (id = newId()));
     const had = sent.get(id) || [];
+    const outside = outsideOf(mine);
     let from = 0;
     while (from < rows.length && rows[from] === had[from]) from++;
     if (from === rows.length && from === had.length && open === id) return;
     let kept;
     try {
-      kept = await write(id, rows, from);
+      kept = await write(id, rows, from, had.length, outside);
     } catch (e) {
+      if (e.status === 410) {
+        // It was deleted, and this window did not hear of it. What is being answered this moment stays, as a new one.
+        ids.delete(turns[0]);
+        open = '';
+        o.gone?.();
+        return;
+      }
       if (e.status !== 409) throw e;
-      // Another window wrote to it, or it was deleted: all of it goes once more, and as a new one when that is not taken.
-      kept = await write(id, rows, 0).catch(async (x) => {
-        if (x.status !== 409) throw x;
-        ids.set(turns[0], (id = newId()));
-        return write(id, rows, 0);
-      });
+      // Another window wrote to it too: what stands here becomes a conversation of its own, and nothing of the other is lost.
+      ids.set(turns[0], (id = newId()));
+      kept = await write(id, rows, 0, 0, outside);
     }
     if (kept) {
-      sent.set(id, rows);
       open = id;
     } else {
       let n = 0;

@@ -13,7 +13,7 @@ import { tooSoon, EARLY_WORDS } from './stop-guard.js';
 import { videoPanel, videoState, pickVideo } from './video.js';
 import { planLine } from './plans.js';
 import { liveTalk } from './home-live.js';
-import { keeper, earlierButton, openTalks, whenGone } from './talks.js';
+import { keeper, earlierButton, openTalks, outsideOf, whenGone } from './talks.js';
 import { tryFiles, withTexts, sentFiles, JUST } from './try-files.js';
 
 document.head.append(h('link', { rel: 'stylesheet', href: 'handed.css' }));     // the looks of the file cards
@@ -31,7 +31,7 @@ const chat = {
   jobId: null,        // the answer being written now
 };
 /** What of a turn is kept on this PC: its words, and the names of what went along. */
-const talks = keeper({ place: 'try', turns: () => chat.turns, begun: t => t.role === 'assistant' && !!t.jobId, rows: t => [t.role === 'user'
+const talks = keeper({ place: 'try', turns: () => chat.turns, gone: forget, begun: t => t.role === 'assistant' && !!t.jobId, rows: t => [t.role === 'user'
   ? { role: 'you', text: t.content, files: (t.files || []).map(f => f.name), lost: t.shots?.length || t.lost }
   : { role: 'atlas', text: isLive(t) ? '' : t.content, job: t.jobId, state: isLive(t) ? 'running' : t.status, brain: t.brainName, ranOn: t.ranOn, error: t.error, files: (t.files || []).map(f => f.name), pictures: (t.pics || []).map(p => p.jobId).filter(Boolean) }] });
 const streams = new Map();   // jobId -> words so far
@@ -151,16 +151,18 @@ export function init(el, l) {
   // It opens where the person left off.
   api('/api/talks/now?place=try', { noPin: true }).then(v => { if (v.talk) bringBack(v.talk); }, () => { /* an empty conversation is right too */ });
   // Deleted: it goes from the screen too. Only what is being answered this moment stays.
-  whenGone(l, gone => { if (!gone(talks.id())) return; chat.turns = chat.jobId ? chat.turns.slice(-2) : []; if (!chat.jobId) els.pace.clear(); renderLog(); });
+  whenGone(l, gone => { if (gone(talks.id())) forget(); });
 }
+function forget() { chat.turns = chat.jobId ? chat.turns.slice(-2) : []; if (!chat.jobId) els.pace.clear(); renderLog(); }
 
 /** A kept conversation stands on the screen again, before what was asked meanwhile. */
 function bringBack(talk) {
-  const turns = talk.turns.map(t => (t.role === 'you' ? { role: 'user', content: t.text, files: (t.files || []).map(name => ({ name })), lost: t.lost }
+  const turns = talk.turns.map(t => (t.role === 'you' ? { role: 'user', content: t.text, files: (t.files || []).map(name => ({ name })), lost: t.lost, ...(t.files?.length || t.lost ? { outside: 'given' } : {}) }
     : { role: 'assistant', content: t.text, old: true, jobId: t.job || null, status: t.state === 'running' ? 'queued' : t.state === 'done' ? 'ok' : t.state || 'ok', brainName: t.brain, ranOn: t.ranOn || '', error: t.error || '', files: (t.files || []).map(name => ({ name })),
       pics: (t.pictures || []).map(id => chatPicture(live, { space: 'dashboard', id, made: true })) }));
   // A question that got no answer is not sent along again.
   for (const [i, t] of turns.entries()) if (t.status === 'failed' && turns[i - 1]) turns[i - 1].refused = true;
+  if (talk.outside && turns[0] && turns[0].outside !== 'given') turns[0].outside = talk.outside;
   const now = turns.at(-1); if (now?.status === 'queued' && now.jobId && !chat.jobId) { streams.set(now.jobId, ''); chat.jobId = now.jobId; }
   talks.opened(talk.id, turns); chat.turns = [...turns, ...chat.turns];
   renderLog(); chatFollow.jump();
@@ -329,10 +331,10 @@ async function askAgain(q, words = q.content) {
 /** The pictures of the newest questions, at most four in all: a model is never shown more. */
 function shotsOf(turns) { const out = new Map(); let left = 4; for (const t of [...turns].reverse()) if (t.shots?.length && left) { const some = t.shots.slice(0, left); left -= some.length; out.set(t, some); } return out; }
 async function send(text, aloud = false, along = {}) {
-  const { shots = [], files = [], lost = 0 } = along, q = { role: 'user', content: text, ...(lost ? { lost } : {}), ...(shots.length ? { shots } : {}), ...(files.length ? { files } : {}) };
+  const { shots = [], files = [], lost = 0 } = along, q = { role: 'user', content: text, ...(lost ? { lost } : {}), ...(shots.length ? { shots } : {}), ...(files.length ? { files } : {}), ...(lost || shots.length || files.length ? { outside: 'given' } : {}) };
   if (along.was) talks.renew(along.was, q);
   chat.turns.push(q);
-  const told = chat.turns.filter(t => t.content && !t.refused), withFiles = told.findLast(t => t.role === 'assistant' && t.files?.some(f => f.id)), seen = shotsOf(told);
+  const told = chat.turns.filter(t => t.content && !t.refused), withFiles = told.findLast(t => t.role === 'assistant' && t.files?.some(f => f.id)), seen = shotsOf(told), outside = outsideOf(chat.turns);
   const auto = chat.brainId === AUTO.id;
   const turn = { role: 'assistant', content: '', status: 'queued', jobId: null, auto, brainName: auto ? 'Atlas' : (live.state?.brains || []).find(b => b.id === chat.brainId)?.name || 'Brain' };
   chat.turns.push(turn);
@@ -342,8 +344,8 @@ async function send(text, aloud = false, along = {}) {
   els.pace.start();
   try {
     const note = withFiles ? await filesNote(withFiles.jobId, withFiles.files) : '';
-    const messages = told.map(t => ({ role: t.role, content: t.role === 'user' ? withTexts(t.content, t.files) + (t.lost ? '\n\n(Pictures went with this. They are not kept, so ask for them again when they are needed.)' : '') : t === withFiles ? t.content + note : t.content, ...(seen.has(t) ? { images: seen.get(t) } : {}) }));
-    const job = await api('/api/chat', { method: 'POST', body: { brainId: chat.brainId, messages, ...(useTools && live.state?.toolsOn !== false ? { tools: true } : {}), mayAsk: true, ...(aloud ? { live: true } : {}) }, ...(aloud ? { noPin: true } : {}) });
+    const messages = told.map(t => ({ role: t.role, content: t.role === 'user' ? withTexts(t.content, t.files) + (t.lost ? '\n\n(Pictures went with this. They are not kept, so ask for them again when they are needed.)' : '') : t === withFiles ? t.content + note : t.content, ...(seen.has(t) ? { images: seen.get(t) } : {}), ...(t.role === 'user' && (t.outside === 'given' || (t === q && outside === 'given')) ? { theirs: true } : {}) }));
+    const job = await api('/api/chat', { method: 'POST', body: { brainId: chat.brainId, messages, ...(useTools && live.state?.toolsOn !== false ? { tools: true } : {}), mayAsk: true, ...(outside ? { heard: true } : {}), ...(aloud ? { live: true } : {}) }, ...(aloud ? { noPin: true } : {}) });
     turn.jobId = job.id; chat.jobId = job.id; chat.stopSince = Date.now();
     els.pace.follow(job.id);
     if (!streams.has(job.id)) streams.set(job.id, '');
@@ -411,6 +413,7 @@ function onFinished(j) {
   turn.files = j.files || [];
   turn.content = words || (turn.files.length && j.result === 'ok' ? 'Here is what you asked for.' : '');
   turn.status = j.result || j.state;
+  if (j.heard) turn.outside = 'read';
   turn.tool = null; turn.toolKey = '';
   turn.meta = metaLine(j);
   turn.notes = j.notes || [];

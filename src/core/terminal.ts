@@ -134,7 +134,7 @@ const samePath = (a: string, b: string) => (WIN || process.platform === 'darwin'
 export class Terminal extends EventEmitter {
   private d: { store: Store; workspaces: Workspaces; dataDir?: string };
   private runs = new Map<string, Live>();
-  private programs = new Set<() => void>();
+  private programs = new Map<() => void, string>();        // and the workspace each runs in
   private careful: Careful | null;
   private undoing = new Set<string>();
   constructor(d: { store: Store; workspaces: Workspaces; dataDir?: string; guards?: Guards }) {
@@ -233,6 +233,10 @@ export class Terminal extends EventEmitter {
     if ([...this.carefulPrograms.values()].some(id => ids.has(id))) return true;
     return [...this.confinedGit.entries()].some(([id, n]) => n > 0 && ids.has(id));
   }
+  /** This workspace and those inside or around it, by id. */
+  around(id: string): Set<string> { const w = this.d.workspaces.list().find(x => x.id === id); return w ? this.related(w) : new Set([id]); }
+  /** Does any command or program run in one of these workspaces now, whatever its rights? */
+  working(ids: Set<string>): boolean { return [...this.runs.values()].some(r => r.state === 'running' && ids.has(r.workspaceId)) || [...this.programs.values()].some(id => ids.has(id)); }
   /** Is a reduced-rights command, program or git call running (or waiting to start) in this folder's workspace, or in one inside or around it? */
   busy(cwd: string): boolean {
     const w = this.workspaceOf(cwd);
@@ -589,7 +593,7 @@ export class Terminal extends EventEmitter {
     return r.ended;
   }
   async stopAll() {
-    for (const end of [...this.programs]) end();
+    for (const end of [...this.programs.keys()]) end();
     await Promise.all([...this.runs.values()].filter(r => r.state === 'running').map(r => this.stop(r.id)));
   }
 
@@ -642,7 +646,7 @@ export class Terminal extends EventEmitter {
         c.once('exit', code => { sweepGroup(c); late = setTimeout(() => finish(code), 400); });
         c.once('close', code => finish(code));
       };
-      this.programs.add(stopNow);
+      this.programs.set(stopNow, w.id);
       if (careful) this.carefulPrograms.set(stopNow, w.id);
       o.signal?.addEventListener('abort', stopNow);
 

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { Readable } from 'node:stream';
 import { makeRig, tmpDir } from './helpers.ts';
 import { Store } from '../src/core/store.ts';
 import type { Paths } from '../src/core/paths.ts';
@@ -330,6 +331,100 @@ test('a saved version shows what it changed, and going back to one makes a new v
     await call(`/api/workspaces/${w.id}`, { write: false }, 'PATCH');
     for (const b of [{ action: 'back', hash: first.hash }, { action: 'who', name: 'A', email: 'a@b.c' }]) assert.equal((await call(git, b)).status, 403);
   } finally { await rig.close(); }
+});
+
+/** A workspace with a version history, without the rest of Atlas. git: another program in its place. */
+async function history(git?: string) {
+  const root = tmpDir('ws-data'), dir = fs.realpathSync(tmpDir('ws-history')), store = new Store(path.join(root, 'atlas.db'));
+  const ws = new Workspaces({ store, paths: { root } as Paths, allowRemote: () => false, git }), { id } = ws.add(dir, true);
+  const at = (p: string) => path.join(dir, p), run = (...a: string[]) => execFileSync('git', a, { cwd: dir, encoding: 'utf8' });
+  await ws.gitDo(id, { action: 'start' });
+  return { ws, id, dir, store, run, put: (p: string, t: string) => { fs.writeFileSync(at(p), t); }, read: (p: string) => fs.readFileSync(at(p), 'utf8'), has: (p: string) => fs.existsSync(at(p)),
+    save: async (message: string) => { await ws.gitDo(id, { action: 'save', message, all: true }); return (await ws.gitLog(id))[0].hash; } };
+}
+
+test('going back keeps a copy of files git was told not to look at', { skip: !hasGit && 'git is not installed here' }, async () => {
+  const s = await history();
+  try {
+    s.put('own.txt', 'one\n'); s.put('left.txt', 'one\n'); s.put('a.txt', '1'); const first = await s.save('First');
+    s.put('own.txt', 'two\n'); s.put('left.txt', 'two\n'); s.put('a.txt', '2'); await s.save('Second');
+    s.run('update-index', '--assume-unchanged', 'own.txt'); s.run('update-index', '--skip-worktree', 'left.txt');
+    s.put('own.txt', 'mine, in no version\n'); s.put('left.txt', 'mine too\n');
+    await s.ws.gitDo(s.id, { action: 'back', hash: first });
+    const kept = s.ws.kept(s.id) as any[], text = (p: string) => s.ws.keptText(s.id, kept.find(k => k.path === p)?.id ?? '-');
+    assert.deepEqual([text('own.txt'), text('left.txt'), s.read('a.txt')], ['mine, in no version\n', 'mine too\n', '1']);
+    assert.equal(kept.length, 2);
+  } finally { s.store.close(); }
+});
+
+test('going back stops when something is at work here or writes meanwhile, and nothing is lost', { skip: !hasGit && 'git is not installed here' }, async () => {
+  const s = await history();
+  try {
+    s.put('a.txt', '1'); const first = await s.save('First'); s.put('a.txt', '2'); await s.save('Second'); s.put('a.txt', '3');
+    let asked = 0;
+    s.ws.atWork = () => true;
+    await assert.rejects(s.ws.gitDo(s.id, { action: 'back', hash: first }), /at work/); assert.equal((await s.ws.gitLog(s.id)).length, 2, 'nothing was begun');
+    s.ws.atWork = () => asked++ > 0;
+    await assert.rejects(s.ws.gitDo(s.id, { action: 'back', hash: first }), /at work/); assert.equal(s.read('a.txt'), '3', 'also when it began meanwhile');
+    s.ws.atWork = null;
+    // Another program writes right after all of it was saved.
+    const ws = s.ws as any, real = ws.gitIn.bind(ws);
+    for (const [name, words] of [['a.txt', 'written meanwhile'], ['new.txt', 'made meanwhile']]) {
+      ws.gitIn = async (w: unknown, args: string[], o: unknown) => { if (args[0] === 'ls-tree') s.put(name, words); return real(w, args, o); };
+      await assert.rejects(s.ws.gitDo(s.id, { action: 'back', hash: first }), /changed just now/); assert.equal(s.read(name), words);
+    }
+    ws.gitIn = real;
+    assert.ok((await s.ws.gitLog(s.id)).some(c => c.subject.startsWith('Before going back')), 'what was there is saved');
+    await s.ws.gitDo(s.id, { action: 'back', hash: first }); assert.deepEqual([s.read('a.txt'), s.has('new.txt')], ['1', false]);
+  } finally { s.store.close(); }
+});
+
+test('an answer or a command at work in the folder, or in one around it, stops going back', { skip: !hasGit && 'git is not installed here' }, async () => {
+  const rig = await makeRig();
+  try {
+    const { workspaces, jobs } = rig.core, dir = tmpDir('ws-busy'); fs.mkdirSync(path.join(dir, 'in'));
+    const a = workspaces.add(dir, true).id, b = workspaces.add(path.join(dir, 'in'), true).id, c = workspaces.add(tmpDir('ws-free'), true).id, work = () => [a, b, c].map(x => workspaces.atWork!(x));
+    assert.deepEqual(work(), [false, false, false]);
+    jobs.live.set('j', { workspaceId: b } as any); assert.deepEqual(work(), [true, true, false]); jobs.live.delete('j');
+    const { term } = rig.core.parts.terminal; term.setAllowed(a, true);
+    const run = term.start(a, `"${process.execPath}" -e "setTimeout(() => {}, 20000)"`, { userId: 'owner' }); assert.deepEqual(work(), [true, true, false]);
+    await term.stop(run.id); assert.deepEqual(work(), [false, false, false]);
+  } finally { await rig.close(); }
+});
+
+test('going back over a change of capitals loses no file where capitals make no difference', { skip: !hasGit && 'git is not installed here' }, async () => {
+  const probe = tmpDir('caps'); fs.writeFileSync(path.join(probe, 'a'), ''); const alike = fs.existsSync(path.join(probe, 'A'));
+  if (!alike && process.platform === 'win32') return;
+  // Elsewhere a stand-in for git does what it does on such a disk: README.md is written, and taken away under its other name.
+  const stand = path.join(probe, 'git.sh');
+  fs.writeFileSync(stand, `#!/bin/sh\ngit "$@"; code=$?\ncase "$*" in *" restore "*) if [ ! -e "${probe}/once" ]; then touch "${probe}/once"; rm -f README.md; fi;; esac\nexit $code\n`, { mode: 0o755 });
+  const s = await history(alike ? undefined : stand);
+  try {
+    s.put('README.md', 'one'); const first = await s.save('First');
+    s.run('mv', 'README.md', 'Readme.md'); s.put('Readme.md', 'two'); const second = await s.save('Second');
+    await s.ws.gitDo(s.id, { action: 'back', hash: first }); assert.equal(s.read('README.md'), 'one');
+    assert.deepEqual(((await s.ws.gitStatus(s.id)) as any).files, []);
+    await s.ws.gitDo(s.id, { action: 'back', hash: second }); assert.equal(s.read('Readme.md'), 'two');
+  } finally { s.store.close(); }
+});
+
+test('text that was not saved goes with the file that is deleted, and an upload that breaks off leaves nothing', async () => {
+  const s = shelf(); s.put('docs/a.txt', 'a'); s.put('docs/deep/b.txt', 'b'); s.put('docs2.txt', 'c');
+  try {
+    for (const p of ['docs/a.txt', 'docs/deep/b.txt', 'docs2.txt', 'README.md']) s.ws.keepDraft(s.id, p, `typed in ${p}`, 1);
+    s.ws.delete(s.id, 'docs'); s.ws.delete(s.id, 'README.md');
+    for (const p of ['docs/a.txt', 'docs/deep/b.txt', 'README.md']) { s.ws.write(s.id, p, 'new'); assert.equal(s.ws.draft(s.id, p), null, p); }
+    assert.equal(s.ws.draft(s.id, 'docs2.txt')?.text, 'typed in docs2.txt');
+    const old = '.atlas-0123456789ab.tmp', fresh = '.atlas-0123456789ac.tmp', own = '.atlas-notes.tmp'; for (const n of [old, fresh, own]) s.put(n, 'x');
+    for (const n of [old, own]) fs.utimesSync(path.join(s.dir, n), new Date(0), new Date(0));
+    for (let i = 0; i < 20; i++) {
+      const gone = new Readable({ read() { /* nothing comes */ } }), coming = s.ws.addFile(s.id, s.ws.addBegin(s.id, 'up.bin', 10).id, gone);
+      if (i % 2) gone.destroy(new Error('gone')); else setImmediate(() => { gone.destroy(new Error('gone')); });
+      await assert.rejects(coming);
+    }
+    await new Promise(r => { setTimeout(r, 100); });
+    assert.deepEqual(fs.readdirSync(s.dir).filter(n => n.startsWith('.atlas-')), [fresh, own], 'one from long ago goes too, and nothing else');
+  } finally { s.store.close(); }
 });
 
 /** A workspace with some files, without the rest of Atlas. */

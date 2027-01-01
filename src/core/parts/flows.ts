@@ -135,7 +135,9 @@ function install(d: PartDeps) {
       const messages: ChatMessage[] = [{ role: 'user', content: id === 'plan' ? planAsk(f.goal, f.context, again) : id === 'build' ? workAsk(f.goal, f.plan ?? '', f.context) : planAsk(f.goal, f.context) }];
       if (id === 'build') { const told = workWords(core, { workspaceId: w.id, space: 'workspace', messages }), more = workOrder(f.kind, !!f.plan); messages.unshift(more ? { ...told, content: `${told.content} ${more}` } : told); }
       else messages.unshift({ role: 'system', own: true, content: id === 'plan' ? planOrder(f.kind, w.name) : lookOrder(f.kind, w.name, changed.files, changed.known) });
-      const job = jobs.submitText({ brainId: who.id, messages, space: 'workspace', workspaceId: w.id, flowId: f.id, aloud: f.aloud, after: f.after, ...(id === 'build' ? { tools: true, check: true } : { tools: [...lookTools(f.kind).filter(n => tools.get(n)?.risk === 'look'), ...(f.aloud ? ['look_up'] : [])] }) });
+      // Words of strangers that came into the conversation before this count here too.
+      const talks = core.parts.talks, said = talks?.current(`ws:${w.id}`), heard = (f.after ?? []).some(x => jobs.get(x)?.heard) || (!!said && !!talks.outside(said));
+      const job = jobs.submitText({ brainId: who.id, messages, space: 'workspace', workspaceId: w.id, flowId: f.id, aloud: f.aloud, after: f.after, ...(heard ? { heard: 'earlier' as const } : {}), ...(id === 'build' ? { tools: true, check: true } : { tools: [...lookTools(f.kind).filter(n => tools.get(n)?.risk === 'look'), ...(f.aloud ? ['look_up'] : [])] }) });
       if (id === 'build' && f.far) job.touchedBy ??= f.far;       // before its first step: that waits for a turn
       if (who.id !== f.brainId) f.by = who.id;
       core.parts.team?.joins(f.id, job.id);

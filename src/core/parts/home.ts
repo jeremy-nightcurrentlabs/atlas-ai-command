@@ -33,7 +33,7 @@ import { ON_SCREEN } from './voice.ts';
 import { Calendars, NO_CALENDAR } from '../home/calendar.ts';
 import { readWeather, Weather } from '../home/weather.ts';
 import { DAYS as PARCEL_DAYS, MOST as PARCEL_MAILS, sayParcels, SEARCHES as PARCEL_SEARCHES, type Letter } from '../home/packages.ts';
-import type { KeptTalk, KeptTurn, Outside, Talks } from '../talks.ts';
+import { wider, type KeptTalk, type KeptTurn, type Outside, type Talks } from '../talks.ts';
 import { log } from '../log.ts';
 import type { Errand } from '../home/routines.ts';
 import { asCommand, readTimed, type Timed } from '../home/plain.ts';
@@ -689,7 +689,6 @@ function install(d: PartDeps) {
   const talk: Line[] = []; let n = Date.now(), typing = false;       // numbers go on after a restart, so an open screen never takes a new line for an old one
   // The conversation on this screen is kept on this PC (talks.ts), and with it the way back to earlier ones. lines: as many as are shown.
   const talks = core.parts.talks as Talks; let homeTalk = '', outside: Outside = '';
-  const wider = (a: Outside, b: Outside): Outside => (a === 'given' || b === 'given' ? 'given' : a || b);
   const trim = () => { while (talk.length > 1000) talk.shift(); for (const l of talk.slice(-160, -80)) if (l.picture?.startsWith('data:')) l.picture = l.made ? pictureOf(l.made) : undefined; };
   const pictureOf = (id: string) => `/api/pictures/${id}.png`;
   const asKept = (l: Line): KeptTurn => ({ role: l.from, text: l.text, at: l.at, files: [...(l.file ? [l.file.name] : []), ...(l.given ?? []).map(g => g.name)], ...(l.made ? { pictures: [l.made] } : {}) });

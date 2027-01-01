@@ -21,6 +21,8 @@ const CUT = '\n\n[The rest was too long to keep.]';
 
 /** How words of strangers came into a conversation: a tool read some, or the owner handed some over. Then what goes out or lasts is asked about, also later. */
 export type Outside = '' | 'read' | 'given';
+/** The stronger of two marks: one is never taken away again. */
+export const wider = (a: Outside = '', b: Outside = ''): Outside => (a === 'given' || b === 'given' ? 'given' : a || b);
 export type KeptTurn = {
   role: 'you' | 'atlas'; text: string; at?: number;
   /** Names only. lost: pictures of the person's own that went along, as a number. */
@@ -90,6 +92,8 @@ export class Talks {
   private dir: string; private keep: () => boolean; private now: () => number; private most: number; private mostBytes: number;
   private rows?: Map<string, Row>; private unread = new Set<string>();
   private at?: Record<string, string>;
+  /** Deleted since Atlas was opened: a window that did not hear of it must not write them anew. */
+  private deleted = new Set<string>();
   private gone = new Map<string, { talk: KeptTalk; current: boolean; timer: NodeJS.Timeout }>();
   private listeners: ((ids: string[] | 'all') => void)[] = [];
 
@@ -162,18 +166,21 @@ export class Talks {
   /**
    * Writes the turns of a conversation from number `from` on: what stood there and after it is replaced. Without `from` they are added at the end.
    * False while the owner does not want conversations kept: then nothing is written at all.
+   * had: how many turns the window believes are kept. 409 when there are others, because another window wrote too; 410 when it was deleted.
    */
-  put(id: string, place: string, turns: unknown, o: { from?: number; folder?: string; outside?: Outside } = {}): boolean {
+  put(id: string, place: string, turns: unknown, o: { from?: number; had?: number; folder?: string; outside?: Outside } = {}): boolean {
     if (!this.keep()) return false;
     const file = this.file(id); if (!PLACE.test(place)) throw new TalkError(400, 'Which screen?');
     if (!Array.isArray(turns) || turns.length > 5000) throw new TalkError(400, 'That is not a part of a conversation.');
+    if (this.deleted.has(id)) throw new TalkError(410, 'That conversation is not there any more.');
     const had = this.all().has(id) ? this.read(id) : null, from = o.from ?? had?.turns.length ?? 0;
     if (!had && fs.existsSync(file)) { this.unread.add(id); this.rows!.delete(id); throw new TalkError(409, 'That conversation cannot be read, so it was left as it is.'); }
     if (had && had.place !== place && !(o.folder && had.folder === o.folder)) throw new TalkError(409, 'That conversation belongs to another screen.');
+    if (o.had !== undefined && o.had !== (had?.turns.length ?? 0)) throw new TalkError(409, 'The whole conversation is needed.');
     if (!Number.isInteger(from) || from < 0 || from > (had?.turns.length ?? 0)) throw new TalkError(409, 'The whole conversation is needed.');
     const all = [...(had?.turns.slice(0, from) ?? []), ...turns.map(readTurn)]; if (!all.length) throw new TalkError(400, 'There is nothing in it.');
-    const now = this.now();
-    this.write({ ...(had ?? { version: VERSION, id, made: now, name: '' }), place, ...(o.folder ? { folder: o.folder } : {}), ...(o.outside ? { outside: o.outside } : {}), name: had?.named ? had.name : nameFrom(all), at: now, turns: all });
+    const now = this.now(), outside = wider(had?.outside, o.outside);
+    this.write({ ...(had ?? { version: VERSION, id, made: now, name: '' }), place, ...(o.folder ? { folder: o.folder } : {}), ...(outside ? { outside } : {}), name: had?.named ? had.name : nameFrom(all), at: now, turns: all });
     this.open(place, id); this.prune(); return true;
   }
   get(id: string): KeptTalk { const t = this.all().has(id) ? this.read(id) : null; if (!t) throw new TalkError(404, 'That conversation is not there any more.'); return t; }
@@ -184,6 +191,10 @@ export class Talks {
     const now = to(t.turns[i]); if (!now) return false;
     t.turns[i] = readTurn(now); t.at = this.now(); this.write(t); return true;
   }
+  /** Words of strangers came into it, also while no window showed it. */
+  mark(id: string, outside: Outside) { const t = this.keep() && this.all().has(id) ? this.read(id) : null, to = wider(t?.outside, outside); if (t && to !== (t.outside ?? '')) this.write({ ...t, outside: to }); }
+  /** How words of strangers came into it. */
+  outside(id: string): Outside { return (this.all().has(id) && this.read(id)?.outside) || ''; }
   rename(id: string, to: unknown) {
     const t = this.get(id); if (typeof to !== 'string' || !to.trim()) throw new TalkError(400, 'Type a name first.');
     t.name = words(to.replace(/\s+/g, ' ').trim(), MOST_NAME); t.named = true; this.write(t);
@@ -210,20 +221,21 @@ export class Talks {
   /** Deletes one. It can be brought back for ten minutes, from memory only. */
   remove(id: string) {
     const talk = this.get(id), current = this.currents[talk.place] === id;
-    fs.rmSync(this.file(id), { force: true }); this.all().delete(id); if (current) this.open(talk.place, '');
+    fs.rmSync(this.file(id), { force: true }); this.all().delete(id); this.deleted.add(id); if (current) this.open(talk.place, '');
     clearTimeout(this.gone.get(id)?.timer); const timer = setTimeout(() => this.gone.delete(id), UNDO_MS); timer.unref(); this.gone.set(id, { talk, current, timer });
     for (const f of this.listeners) f([id]);
   }
   /** Brings a deleted one back. Says whether it was the one that was open. */
   restore(id: string): boolean {
     const g = this.gone.get(id); if (!g) throw new TalkError(409, 'That cannot be undone any more.');
-    this.write(g.talk); clearTimeout(g.timer); this.gone.delete(id); return g.current;
+    this.write(g.talk); this.deleted.delete(id); clearTimeout(g.timer); this.gone.delete(id); return g.current;
   }
   /** Its words stand in another one now ("New conversation" was taken back). */
   merged(id: string) { if (!this.all().has(id)) return; fs.rmSync(this.file(id), { force: true }); this.all().delete(id); }
   /** All of them, also those that cannot be read. */
   clear(): number {
     const n = this.count() + this.unread.size; this.stop();
+    for (const id of [...this.all().keys(), ...this.unread]) this.deleted.add(id);
     fs.rmSync(this.dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); this.rows = new Map(); this.unread.clear(); this.at = {};
     for (const f of this.listeners) f('all');
     return n;

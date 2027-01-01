@@ -295,3 +295,135 @@ test('after a restart Atlas still asks where words of strangers were read, and a
     await (again ?? rig).close();
   }
 });
+
+test('a second window on a conversation cuts nothing off, and a deleted one does not come back until it is undone', () => {
+  const { talks } = desk();
+  const id = talks.newId();
+  talks.put(id, 'try', [you('One'), atlas('1')], { from: 0, had: 0 });
+  talks.put(id, 'try', [you('Two'), atlas('2')], { from: 2, had: 2 });
+  const status = (n: number) => (e: any) => e.status === n;
+  assert.throws(() => talks.put(id, 'try', [you('Other'), atlas('o')], { from: 2, had: 2 }), status(409));
+  assert.throws(() => talks.put(id, 'try', [you('Other')], { from: 0, had: 2 }), status(409));
+  assert.equal(talks.get(id).turns.length, 4);
+  talks.remove(id);
+  for (const had of [0, 4]) assert.throws(() => talks.put(id, 'try', [you('One')], { from: 0, had }), status(410));
+  assert.equal(talks.count(), 0);
+  talks.restore(id);
+  assert.ok(talks.put(id, 'try', [you('Three')], { from: 4, had: 4 }));
+  talks.clear();
+  assert.throws(() => talks.put(id, 'try', [you('One')], { from: 0, had: 5 }), status(410));
+});
+
+test('the mark that words of strangers came in is kept, and only ever grows', async () => {
+  const { talks } = desk();
+  const id = talks.newId();
+  talks.put(id, 'try', [you('a')], { outside: 'given' });
+  talks.put(id, 'try', [you('b')], { outside: 'read' });
+  talks.put(id, 'try', [you('c')], { outside: '' });
+  talks.mark(id, '');
+  assert.equal(talks.outside(id), 'given');
+  const rig = await makeRig();
+  try {
+    const { jobs, tools, workspaces, parts } = rig.core;
+    const asked: any[] = [];
+    const real = jobs.submitText.bind(jobs);
+    jobs.submitText = (a: any) => {
+      asked.push(a);
+      return real(a);
+    };
+    const heard: string[] = [];
+    const hear = tools.heard.bind(tools);
+    tools.heard = (job: string, given?: boolean) => {
+      heard.push(given === false ? 'earlier' : 'given');
+      hear(job, given);
+    };
+    const chat = async (body: any) => {
+      const r = await call(rig, 'POST', '/api/chat', { brainId: rig.text2, ...body });
+      if (rig.core.jobs.live.has(r.j.id)) await finished(rig.core, r.j.id);
+      return r.j.id as string;
+    };
+    await chat({ messages: [{ role: 'user', content: 'x' }] });
+    assert.deepEqual(heard, []);
+    await chat({ messages: [{ role: 'user', content: 'x', theirs: true }] });
+    assert.deepEqual(heard, ['given']);
+    await chat({ messages: [{ role: 'user', content: 'x', theirs: 'no' }, { role: 'assistant', content: 'y', theirs: true }, { role: 'user', content: 'z' }], heard: true });
+    assert.deepEqual(heard, ['given', 'earlier']);
+    assert.deepEqual(asked.at(-1).messages.map((m: any) => m.theirs), [undefined, undefined, undefined]);
+    // The core marks by itself what it knows, also when the window says nothing.
+    const job = asked.length && (jobs.recent()[0].id as string);
+    assert.equal(jobs.get(job as string)!.heard, true);
+    await call(rig, 'PUT', '/api/talks/0123456789ab', { place: 'try', from: 0, had: 0, turns: [you('x'), atlas('y', { job })] });
+    assert.equal((await call(rig, 'GET', '/api/talks/now?place=try')).j.talk.outside, 'read');
+    // Work in steps in a workspace follows the conversation that is open there.
+    const w = workspaces.add(tmpDir('talks-steps'), true);
+    await call(rig, 'PUT', '/api/talks/0123456789ac', { place: `ws:${w.id}`, from: 0, had: 0, outside: 'read', turns: [you('x'), atlas('y')] });
+    assert.equal(parts.talks.outside('0123456789ac'), 'read');
+    const flow = await call(rig, 'POST', '/api/flows', { kind: 'explain', workspaceId: w.id, brainId: rig.text2 });
+    assert.equal(flow.s, 200, JSON.stringify(flow.j));
+    await until(() => asked.some((a) => a.flowId));
+    assert.equal(asked.find((a) => a.flowId).heard, 'earlier');
+  } finally {
+    await rig.close();
+  }
+});
+
+test('two windows: each keeps its own turns, and a window that missed a deletion clears itself', async () => {
+  const g = globalThis as any;
+  const was = { document: g.document, fetch: g.fetch, window: g.window };
+  const node = () => ({ setAttribute() {}, append() {}, addEventListener() {}, style: {}, classList: { add() {} }, dataset: {} });
+  const rig = await makeRig();
+  try {
+    g.document = { ...node(), head: { append() {} }, documentElement: node(), createElement: node, createElementNS: node, querySelector: () => null };
+    g.window = { addEventListener() {}, atlasKeep: { get: () => null, set() {} } };
+    const { keeper, outsideOf } = await import('../src/ui/talks.js');
+    g.fetch = (p: string, o: any) => was.fetch(rig.core.url + p, { ...o, headers: { ...o.headers, Authorization: 'Bearer ' + rig.core.token } });
+    const talks = rig.core.parts.talks;
+    const windowOf = () => {
+      const w: any = { turns: [], cleared: 0 };
+      w.keeper = keeper({
+        place: 'try',
+        turns: () => w.turns,
+        begun: () => true,
+        rows: (t: any) => [you(t.q), atlas(t.a)],
+        gone() {
+          w.cleared++;
+          w.turns = [];
+          w.keeper.save();
+        },
+      });
+      return w;
+    };
+    const texts = (id: string) => talks.get(id).turns.map((t: any) => t.text);
+    const a = windowOf();
+    const b = windowOf();
+    a.turns = [{ q: 'One', a: '1' }];
+    a.keeper.save();
+    await until(() => talks.count() === 1);
+    const id = a.keeper.id();
+    b.turns = [{ q: 'One', a: '1', outside: 'read' }];
+    b.keeper.opened(id, b.turns);
+    a.turns = [...a.turns, { q: 'Two', a: '2' }];
+    a.keeper.save();
+    await until(() => talks.get(id).turns.length === 4);
+    b.turns = [...b.turns, { q: 'Other', a: 'o' }];
+    b.keeper.save();
+    await until(() => talks.count() === 2);
+    assert.deepEqual(texts(id), ['One', '1', 'Two', '2']);
+    assert.notEqual(b.keeper.id(), id);
+    assert.deepEqual(texts(b.keeper.id()), ['One', '1', 'Other', 'o']);
+    assert.equal(talks.outside(b.keeper.id()), 'read');
+    // No message of the deletion reaches window a.
+    talks.remove(id);
+    a.turns = [...a.turns, { q: 'Three', a: '3' }];
+    a.keeper.save();
+    await until(() => a.cleared === 1);
+    assert.equal(talks.count(), 1);
+    talks.restore(id);
+    assert.deepEqual(texts(id), ['One', '1', 'Two', '2']);
+    assert.equal(outsideOf([{ outside: 'read' }, { outside: 'given' }, {}]), 'given');
+    assert.equal(outsideOf([{}]), '');
+  } finally {
+    Object.assign(g, was);
+    await rig.close();
+  }
+});

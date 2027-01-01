@@ -5,7 +5,7 @@ import path from 'node:path';
 import type { Job } from '../jobs.ts';
 import { log } from '../log.ts';
 import type { Part, PartDeps } from '../parts.ts';
-import { Talks, type KeptTalk, type KeptTurn } from '../talks.ts';
+import { Talks, wider, type KeptTalk, type KeptTurn } from '../talks.ts';
 
 const live = new Set<Talks>();
 
@@ -37,7 +37,7 @@ function install(d: PartDeps) {
   /** A conversation for a screen: with what ended meanwhile, and whether the changes of an answer can still be undone. */
   const shown = (t: KeptTalk, place: string) => {
     const ws = place.startsWith('ws:') ? place.slice(3) : '';
-    return { id: t.id, name: t.name, at: t.at, turns: t.turns.map(x => { const now = waits(x) ? ended(x) ?? x : x; return ws && now.job ? { ...now, canUndo: core.answers.stands(now.job, ws).steps } : now; }) };
+    return { id: t.id, name: t.name, at: t.at, outside: t.outside ?? '', turns: t.turns.map(x => { const now = waits(x) ? ended(x) ?? x : x; return ws && now.job ? { ...now, canUndo: core.answers.stands(now.job, ws).steps } : now; }) };
   };
 
   const ID = '([0-9a-f]{12})';
@@ -56,7 +56,10 @@ function install(d: PartDeps) {
     },
     [`PUT /api/talks/${ID}`]: async (req: any, _r: unknown, _u: URL, m: RegExpMatchArray) => {
       const b = await readJson(req), at = placeOf(b?.place, false); if (!Number.isInteger(b.from)) throw fail(400, 'That is not a part of a conversation.');
-      const kept = talks.put(m[1], at.place, b.turns, { from: b.from, folder: at.folder });
+      if (b.had !== undefined && !Number.isInteger(b.had)) throw fail(400, 'That is not a part of a conversation.');
+      // What the window says can only add to what is known here of its answers.
+      const said = b.outside === 'given' || b.outside === 'read' ? b.outside : '', read = Array.isArray(b.turns) && b.turns.some((t: any) => core.jobs.get(String(t?.job ?? ''))?.heard);
+      const kept = talks.put(m[1], at.place, b.turns, { from: b.from, had: b.had, folder: at.folder, outside: wider(said, read ? 'read' : '') });
       // It may have ended while this was on its way.
       if (kept) for (let i = 0; i < 20 && talks.change(m[1], t => waits(t) && !!core.jobs.get(t.job ?? '')?.result, ended); i++);
       return { kept };
@@ -71,7 +74,7 @@ function install(d: PartDeps) {
   // Nobody may be looking when an answer ends. Only the owner's own, and only where the question is kept already.
   core.jobs.on('finished', (job: Job) => {
     if (job.userId !== 'owner' || job.kind !== 'text' || job.helperOf || (job.space !== 'dashboard' && job.space !== 'workspace')) return;
-    try { const id = talks.current(job.space === 'dashboard' ? 'try' : `ws:${job.workspaceId}`); if (id) talks.change(id, t => waits(t) && t.job === job.id, t => filled(t, job)); }
+    try { const id = talks.current(job.space === 'dashboard' ? 'try' : `ws:${job.workspaceId}`); if (id) { talks.change(id, t => waits(t) && t.job === job.id, t => filled(t, job)); if (job.heard) talks.mark(id, 'read'); } }
     catch (e) { log('talks', 'an answer could not be added to its conversation: ' + (e as Error).message); }
   });
 }

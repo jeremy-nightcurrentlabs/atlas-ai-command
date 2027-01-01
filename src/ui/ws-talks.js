@@ -70,6 +70,7 @@ function turnsOf(live, talk) {
     if (a.pictures) turn.pics = a.pictures.map((id) => chatPicture(live, { space: 'workspace', id, made: true }));
     out.push(turn);
   }
+  if (talk.outside && out.length > 0) out[0].outside = talk.outside;
   return out;
 }
 
@@ -100,6 +101,7 @@ export function talksDesk(o) {
     } catch {
       /* it is gone */
     }
+    if (job?.heard) turn.outside = 'read';
     if (turn.done) return;
     if (job?.result) return void o.answered(job);
     // Held until the person resumes it: the card above the conversation tells of it.
@@ -112,13 +114,20 @@ export function talksDesk(o) {
     o.redraw(id);
   }
 
+  /** It was deleted: it goes from the screen. What is being answered this moment stays. */
+  function forget(id) {
+    const talk = o.talk(id);
+    if (!talk) return;
+    talk.turns = talk.jobId ? talk.turns.slice(-1) : [];
+    o.redraw(id);
+  }
   whenGone(o.live, (gone) => {
-    for (const [id, k] of all) {
-      const talk = o.talk(id);
-      if (!talk || !gone(k.id())) continue;
-      talk.turns = talk.jobId ? talk.turns.slice(-1) : []; // what is being answered this moment stays
-      o.redraw(id);
-    }
+    for (const [id, k] of all) if (o.talk(id) && gone(k.id())) forget(id);
+  });
+  // An answer that read words of strangers: what comes after it in this conversation is asked about as well.
+  o.live.on('finished', (j) => {
+    if (!j.heard) return;
+    for (const id of o.places()) for (const t of o.talk(id)?.turns || []) if (t.jobId === j.id || t.flow?.steps?.some((s) => s.jobId === j.id)) t.outside = 'read';
   });
 
   return {
@@ -129,7 +138,7 @@ export function talksDesk(o) {
     /** When a workspace comes on the screen for the first time. */
     async load(id) {
       if (all.has(id)) return;
-      const k = keeper({ place: 'ws:' + id, turns: () => o.talk(id)?.turns || [], rows, begun });
+      const k = keeper({ place: 'ws:' + id, turns: () => o.talk(id)?.turns || [], rows, begun, gone: () => forget(id) });
       try {
         const { talk } = await api(`/api/talks/now?place=${encodeURIComponent('ws:' + id)}`, { noPin: true });
         if (all.has(id)) return;

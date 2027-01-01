@@ -156,6 +156,8 @@ export class Workspaces {
   }
   /** Set by core.ts: called after a folder was added, changed or removed. */
   onSaved: (() => void) | null = null;
+  /** Set by the terminal part: is an answer or a command at work in this workspace, or in one inside or around it? */
+  atWork: ((id: string) => boolean) | null = null;
   /** Something in the files of a workspace was made, changed, renamed, deleted or put back through Atlas. */
   onFiles: ((id: string) => void) | null = null;
   private save(list: Workspace[]) { this.d.store.setSetting('workspaces', list.map(({ id, name, path: p, write, addedAt, waiting, wide, free }) => ({ id, name, path: p, write, addedAt, ...(free && write ? { free: true } : {}), ...(wide ? { wide: true } : {}), ...(waiting ? { waiting: true } : {}) }))); this.onSaved?.(); }
@@ -647,16 +649,20 @@ export class Workspaces {
     if (!c || c.id !== id || c.until < Date.now()) throw new WsError(409, 'This took too long. Add the file again.');
     const w = this.get(id), asked = this.resolve(w, c.rel); this.canWrite(w, asked);
     const dir = path.dirname(asked); fs.mkdirSync(dir, { recursive: true });
-    const tmp = path.join(dir, `.atlas-${crypto.randomBytes(6).toString('hex')}.tmp`); let got = 0;
+    // Left from an upload in the middle of which Atlas was ended, more than a day ago.
+    for (const n of fs.readdirSync(dir)) if (/^\.atlas-[\da-f]{12}\.tmp$/.test(n)) try { const st = fs.lstatSync(path.join(dir, n)); if (st.isFile() && Date.now() - st.mtimeMs > 86_400_000) fs.rmSync(path.join(dir, n)); } catch { /* it stays */ }
+    const tmp = path.join(dir, `.atlas-${crypto.randomBytes(6).toString('hex')}.tmp`), out = fs.createWriteStream(tmp, { flags: 'wx' }), shut = new Promise<void>(r => { out.once('close', () => { r(); }); }); let got = 0;
     const whole = () => new WsError(400, 'The file did not arrive whole. Try again.');
     try {
-      await pipeline(from, new Transform({ transform(x, _e, next) { got += x.length; next(got > c.bytes ? whole() : null, x); } }), fs.createWriteStream(tmp, { flags: 'wx' }));
+      await pipeline(from, new Transform({ transform(x, _e, next) { got += x.length; next(got > c.bytes ? whole() : null, x); } }), out);
       if (got !== c.bytes) throw whole();
       const full = path.join(dir, this.freeName(dir, path.basename(asked), false)); this.canWrite(w, full);
       fs.renameSync(tmp, full);
       this.onFiles?.(id);
       return { path: this.rel(w, full) };
-    } catch (e) { throw e instanceof WsError ? e : new WsError(500, `The file could not be added: ${(e as Error).message}`); } finally { fs.rmSync(tmp, { force: true }); }
+    } catch (e) { throw e instanceof WsError ? e : new WsError(500, `The file could not be added: ${(e as Error).message}`); }
+    // Broken off right away, the file may only be made now: it is taken away once it is closed.
+    finally { out.destroy(); await shut; fs.rmSync(tmp, { force: true }); }
   }
 
   // Text that was typed and not saved yet. It is kept in Atlas's own folder and never over the file, so that it is still there after a crash.
@@ -690,14 +696,23 @@ export class Workspaces {
       if (this.draftFile(w, at) !== file || SENSITIVE.test(path.posix.basename(at))) fs.rmSync(file, { force: true });
     } catch { /* not readable: it stays as it is */ }
   }
+  /** What was typed in a file, or in the files of a folder, that is deleted: a new file of the same name does not get it. */
+  private draftsGo(w: Workspace, gone: string[]) {
+    let names: string[]; try { names = fs.readdirSync(this.draftDir(w)).filter(n => n.endsWith('.json')); } catch { return; }
+    for (const n of names) try {
+      const file = path.join(this.draftDir(w), n), at = String(JSON.parse(fs.readFileSync(file, 'utf8')).path);
+      if (gone.some(g => at === g || at.startsWith(`${g}/`))) fs.rmSync(file, { force: true });
+    } catch { /* not readable: it stays as it is */ }
+  }
   /** Deleting keeps a copy in Atlas's own folder first, so it can be put back. */
   delete(id: string, rel: unknown) {
     const w = this.get(id); const full = this.resolve(w, rel); this.canWrite(w, full);
     if (!present(full)) throw new WsError(404, 'That file was not found');
     if (same(full, w.path)) throw new WsError(400, 'The workspace folder itself is not deleted from here');
     if (fs.existsSync(full) && inside(realPath(full), this.data)) throw new WsError(403, "That folder holds Atlas's own data, so it is not deleted from here.");
-    const kept = this.keep(w, full, 'deleted');
+    const kept = this.keep(w, full, 'deleted'), names = [this.rel(w, full), this.spelled(w, full)];
     fs.rmSync(full, { recursive: true, force: true });
+    this.draftsGo(w, names);
     this.onFiles?.(id);
     return { kept };
   }
@@ -920,11 +935,14 @@ export class Workspaces {
   /**
    * Makes the files as they were in a saved version, as a new version on top: nothing in the history is changed or taken away.
    * What is there now is saved as a version first. A file that is not in the history (because git was told to leave it out) and
-   * would be written over is kept under "Older copies of files".
+   * would be written over is kept under "Older copies of files", and so is one that git was told not to look at. Nothing is
+   * written while an answer or a command is at work here, or when something changed since it was saved.
    */
   private async goBack(w: Workspace, hashIn: unknown) {
     const hash = this.commitOf(hashIn), r = this.repoOf(w); if (!r.ok) throw new WsError(400, r.message);
     if (['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply'].some(n => present(path.join(r.gitDir, n)))) throw new WsError(409, 'Something else is being done with the history of this folder in another program. Finish that first.');
+    const quiet = () => { if (this.atWork?.(w.id)) throw new WsError(409, 'Atlas is at work in this workspace. Wait until that is finished.'); };
+    quiet();
     await this.gitIn(w, ['merge-base', '--is-ancestor', hash, 'HEAD']).catch(e => { if ((e as WsError).status === 400) throw new WsError(404, 'That version is not in this history'); throw e; });
     const subject = (await this.gitIn(w, ['log', '-1', '--pretty=format:%s', hash])).trim().slice(0, 200);
     const changed = async () => !!(await this.gitIn(w, ['diff', '--cached', '--name-only', '-z', 'HEAD', '--']));
@@ -932,20 +950,28 @@ export class Workspaces {
     await this.gitIn(w, ['add', '-A']);
     const saved = await changed(); if (saved) await commit(`Before going back to: ${subject}`);
     const tree = async (of: string) => (await this.gitIn(w, ['ls-tree', '-r', '--name-only', '-z', of])).split('\0').filter(Boolean);
-    const now = new Set(await tree('HEAD')), kept = new Set<string>();
-    for (const f of await tree(hash)) {
-      if (now.has(f)) continue;
+    const now = new Set(await tree('HEAD')), kept = new Map<string, string | null>();
+    // Files git was told to take for unchanged (a small letter) or to leave alone (S): what stands in them is in no version.
+    const unseen = new Set((await this.gitIn(w, ['ls-files', '-v', '-z'])).split('\0').filter(l => /^[a-zS] /.test(l)).map(l => l.slice(2)));
+    for (const f of [...unseen, ...await tree(hash)]) {
+      if (now.has(f) && !unseen.has(f)) continue;
       // What stands at that name, or a file where one of its folders must come.
       const steps = f.split('/');
       for (let i = 1; i <= steps.length; i++) {
         const p = steps.slice(0, i).join('/'), full = path.join(w.path, p), st = fs.lstatSync(full, { throwIfNoEntry: false });
         if (!st) break;
         if (i < steps.length && st.isDirectory()) continue;
-        if (!now.has(p) && !kept.has(p)) { kept.add(p); this.keep(w, full, 'changed'); }
+        if ((!now.has(p) || unseen.has(p)) && !kept.has(p)) { kept.set(p, printOf(full)); this.keep(w, full, 'changed'); }
         break;
       }
     }
-    const put = (from: string) => this.gitIn(w, ['restore', `--source=${from}`, '--staged', '--worktree', '--no-overlay', '--', ':/'], { timeout: 60_000 });
+    const write = (from: string) => this.gitIn(w, ['restore', `--source=${from}`, '--staged', '--worktree', '--no-overlay', '--', ':/'], { timeout: 60_000 });
+    // Where capitals make no difference, git writes README.md and then takes Readme.md away, which is the same file. What is missing is written again.
+    const put = async (from: string) => { await write(from); if (await this.gitIn(w, ['ls-files', '--deleted', '-z'])) await write(from); };
+    // Another program may have written something since all of it was saved.
+    const since = await this.gitIn(w, ['status', '--porcelain', '-z', '--untracked-files=all', '--ignore-submodules=dirty']);
+    quiet();
+    if (since || [...kept].some(([p, print]) => printOf(path.join(w.path, p)) !== print)) throw new WsError(409, 'Files here changed just now, so Atlas did not go back. Nothing is lost. Try again.');
     try { await put(hash); if (await changed()) await commit(`Back to: ${subject}`); }
     catch (e) { await put('HEAD').catch(() => { /* what was there is saved as a version, so nothing is lost */ }); throw e; }
   }
