@@ -6,7 +6,7 @@ import { extract, isTest, langOf } from './codemap.ts';
 import { FORMS, checkOf, type Check } from './proof.ts';
 import { addressOf, served } from './served.ts';
 import type { Want } from './project-pictures.ts';
-import { HOW } from './trials.ts'; import { asksFirst, kindOf, type Wish } from './wishes.ts'; import type { Strength } from './strength.ts';
+import { HOW } from './trials.ts'; import { asksFirst, asksTests, kindOf, lineOf, type Wish } from './wishes.ts'; import { NOT_RUN } from './gate.ts'; import type { Strength } from './strength.ts';
 
 export type Part = { title: string; wishes: number[]; files: string[]; state: 'open' | 'working' | 'done' | 'faults' };
 /** A check of one wish. sure: it failed, and was found to go by the words of the request. out: it asked for something the request does not say, or could not be carried out. */
@@ -18,6 +18,7 @@ export type Conduct = {
   /** of the part at hand: it was built, its checks were written, and how often it was repaired */ built?: true; tested?: true; tries: number; /** what earlier parts left broken: it waits for the end */ kept: string[]; /** the list of what was asked is of the conductor's making */ listed?: true;
   /** how many tests failed before anything was done */ base: number; changed: string[]; tests?: { passed: number; failed: number };
   /** wishes that only tell what it is about: numbers */ background?: number[]; /** wishes no check had said anything about were gone over once more at the end */ again?: true;
+  /** commands may not run here, so nobody can run the tests */ still?: true;
   /** pictures that were described while the parts were built. They are made in one go at the end, so that the models change places once. key: the download of a picture model */ pictures?: { items: Want[]; key?: string };
   /** what the person added, and which part has it */ added: { text: string; part?: number }[];
   /** done: all parts had their turn. limit: rounds or time were used up. left: it could not go on. nothing: no model wrote anything. */ ended?: 'done' | 'limit' | 'left' | 'nothing'; tried?: true };
@@ -239,16 +240,24 @@ export function against(answer: string, w: Wish): boolean {
   return said.length > 0 && said.filter(x => there.has(x)).length * 10 >= said.length * 6;
 }
 
+/** How a wish stands. One for tests stands as the run of all tests does: a check of something else says nothing about them. */
+export function stateOf(c: Pick<Conduct, 'checks' | 'tests' | 'base'>, w: Wish): 'good' | 'bad' | 'open' {
+  if (asksTests(lineOf(w)) && c.tests && c.tests.passed + c.tests.failed > 0) return c.tests.failed > c.base ? 'bad' : c.tests.passed ? 'good' : 'open';
+  const k = c.checks.filter(x => x.wish === w.n && !x.out && x.ok !== undefined); return k.some(x => !x.ok) ? 'bad' : k.length ? 'good' : 'open';
+}
+export const testsSay = (t: { passed: number; failed: number }) => (t.failed ? `the tests were run: ${t.passed} passed and ${t.failed} failed` : `the tests were run, and ${t.passed} passed`);
+
 // ---------- what is said at the end
 
 const some = (l: string[], n: number) => l.slice(0, n).join('\n') + (l.length > n ? `\nand ${l.length - n} more` : '');
 /** The facts for the model that writes the answer. */
 export function factsOf(c: Conduct, parts: Part[], other: string[] = []): string {
-  const state = (w: Wish) => { const k = c.checks.filter(x => x.wish === w.n && !x.out && x.ok !== undefined); return k.some(x => !x.ok) ? 'bad' : k.length ? 'good' : 'open'; }, open = new Set(parts.filter(p => p.state === 'open' || p.state === 'working').flatMap(p => p.wishes));
+  const state = (w: Wish) => stateOf(c, w), open = new Set(parts.filter(p => p.state === 'open' || p.state === 'working').flatMap(p => p.wishes));
   const good = c.wishes.filter(w => state(w) === 'good'), bad = c.wishes.filter(w => state(w) === 'bad'), rest = c.wishes.filter(w => state(w) === 'open' && !open.has(w.n) && !c.background?.includes(w.n)), not = c.wishes.filter(w => open.has(w.n)), row = (w: Wish) => `- ${flat(w.what, 160)}`;
+  const forTests = c.wishes.filter(w => asksTests(lineOf(w)) && !open.has(w.n)), unrun = forTests.length ? forTests.some(w => state(w) === 'open') : c.changed.some(f => isTest(f) && /\.[a-z]+$/i.test(f));
   return ['[Atlas] This request was large, so Atlas had it built in parts by helpers with fresh memories, and tried the result itself. These are the facts.', `The parts:\n${parts.map((p, i) => `${i + 1}. ${p.title}: ${p.state === 'done' ? 'built' : p.state === 'faults' ? 'built, with faults that are left' : 'not finished'}`).join('\n')}`,
     c.changed.length ? `Files made or changed: ${c.changed.slice(0, 40).join(', ')}` : '', c.start ? `Started with: ${c.start}` : '', good.length ? `Atlas tried these, and they work:\n${some(good.map(row), 40)}` : '',
-    bad.length ? `Atlas tried these, and they do NOT work:\n${some(bad.map(w => `${row(w)} (${flat(c.checks.find(k => k.wish === w.n && !k.out && k.ok === false)?.facts, 200)})`), 20)}` : '', other.length ? `Also wrong:\n${some(other.map(o => `- ${flat(o, 300)}`), 6)}` : '',
+    bad.length ? `Atlas tried these, and they do NOT work:\n${some(bad.map(w => `${row(w)} (${flat(c.checks.find(k => k.wish === w.n && !k.out && k.ok === false)?.facts ?? (c.tests && testsSay(c.tests)), 200)})`), 20)}` : '', other.length ? `Also wrong:\n${some(other.map(o => `- ${flat(o, 300)}`), 6)}` : '',
     rest.length ? `Built, but nobody tried these:\n${some(rest.map(row), 40)}` : '', not.length ? `NOT built${c.ended === 'limit' ? ', because the limit of rounds or time for one answer was reached' : ''}:\n${some(not.map(row), 40)}` : '',
-    c.tests ? `Tests of the project: ${c.tests.passed} passed, ${c.tests.failed} failed.` : ''].filter(Boolean).join('\n\n');
+    c.tests ? `Tests of the project: ${c.tests.passed} passed, ${c.tests.failed} failed.` : unrun ? `${NOT_RUN}${c.still ? ' Atlas could not run them, because the person has not allowed commands in this folder.' : ''}` : ''].filter(Boolean).join('\n\n');
 }

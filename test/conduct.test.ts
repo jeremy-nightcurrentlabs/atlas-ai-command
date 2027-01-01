@@ -307,3 +307,19 @@ test('pictures that the parts ask for are made together at the end, in one swap,
     assert.deepEqual(b.core.answers.changes(j.id, b.ws).map((f: any) => f.path).sort(), ['a.txt', 'b.txt', 'c.txt', 'img/a.png', 'img/anna.png', 'img/b.png']);
   } finally { await b.close(); }
 });
+
+const WANTS_TESTS = ASK.replace('- six is kept', '- tests that run with node --test');
+test('a wish for tests counts only when they ran: nobody may run commands here, and then Atlas runs them itself', async () => {
+  const b = await bench(); b.play = (k, t) => (k === 'build' && partOf(t) === 3 ? [['c.test.mjs', 'six']] : usual(k, t));
+  try {
+    const line = (j: any) => j.plan.find((l: any) => /node --test/.test(l.what)), offer = b.core.parts.terminal.allowed; b.core.parts.terminal.allowed = () => false;
+    let j = await b.run(WANTS_TESTS); assert.equal(j.result, 'ok', j.detail); assert.deepEqual([line(j).done, line(j).by], [false, undefined], JSON.stringify(j.plan));
+    assert.match(b.calls.at(-1)!.text, /Nobody has run the tests\. Say so plainly[^]*has not allowed commands in this folder/); assert.ok(!b.calls.some(c => c.kind === 'check' && /node --test/.test(c.text.split('Check these sentences')[1] ?? '')));
+    // Commands are allowed: the run of all tests ticks the line, and no model writes a check for it.
+    b.core.parts.terminal.allowed = offer; b.calls.length = 0; let bad = 0; fs.rmSync(path.join(b.dir, 'c.test.mjs'), { force: true });
+    const call = b.core.tools.call.bind(b.core.tools); b.core.parts.checks.runs = () => true;
+    b.core.tools.call = (async (c: any, ctx: any) => { if (c.name !== 'check_project') return call(c, ctx); if (!b.read('c.test.mjs')) return { ok: false, text: 'no tests' }; b.core.jobs.saw(ctx.jobId, { what: 'tests', command: 'node --test', scope: 'all', state: bad ? 'failed' : 'passed', passed: 13 - bad, failed: bad }); return { ok: true, text: '' }; }) as any;
+    j = await b.run(WANTS_TESTS); assert.deepEqual([line(j).done, line(j).by, line(j).seen], [true, 'atlas', 'the tests were run, and 13 passed'], JSON.stringify(j.plan)); assert.match(b.calls.at(-1)!.text, /they work:[^]*node --test/); assert.doesNotMatch(b.calls.at(-1)!.text, /Nobody has run/);
+    bad = 1; fs.rmSync(path.join(b.dir, 'c.test.mjs'), { force: true }); j = await b.run(WANTS_TESTS); assert.deepEqual([line(j).done, line(j).failed], [false, 'the tests were run: 12 passed and 1 failed']);
+  } finally { await b.close(); }
+});

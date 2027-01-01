@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { MOST_WISHES, kindOf, lineOf, oneChange, wishesOf } from '../src/core/wishes.ts';
+import { MOST_WISHES, asksTests, kindOf, lineOf, noTestRan, oneChange, testRun, wishesOf } from '../src/core/wishes.ts';
 import { checkFrom, openWords, rowsFrom, setAside } from '../src/core/gate.ts';
 import type { PlanLine } from '../src/core/jobs.ts';
 import { makeRig, finished, textCfg, tmpDir } from './helpers.ts';
@@ -228,4 +228,40 @@ test('a sentence that only says that wishes follow is none itself', () => {
 test('"change nothing else" beside an order is work, and "change nothing" is not', () => {
   for (const t of ['Add a search box and change nothing else.', 'Repair the total. Do not change anything else.', 'Füge eine Suche hinzu und ändere nichts weiter.', "Ajoute une recherche et ne change rien d'autre.", 'Add a button and do not touch the code except the page.']) assert.equal(kindOf(t), 'work', t);
   for (const t of ['Look at the page and change nothing.', 'Do not change anything, just tell me why it is slow.']) assert.equal(kindOf(t), 'talk', t);
+});
+
+test('a list in the middle of a line is a list: every number keeps the words after it', () => {
+  const l = (t: string) => wishesOf(t).map(lineOf);
+  assert.deepEqual(l('Build a page with the net off. I want: 1. a form to add an entry; 2. a table of all entries and a delete button; 3. totals for the month.'), ['Build a page with the net off', 'a form to add an entry', 'a table of all entries and a delete button', 'totals for the month']);
+  assert.deepEqual(l('Make a tool. It must do this: (1) read a file, (2) count the words and (3) print the sum. Use no libraries.'), ['Make a tool', 'It must do this: read a file', 'It must do this: count the words', 'It must do this: print the sum', 'Use no libraries']);
+  assert.deepEqual(l('1. Add a form. It has a date. 2. Add a table. It can be sorted. 3. Add a total.'), ['Add a form. It has a date', 'Add a table. It can be sorted', 'Add a total']);
+  assert.deepEqual(l('Ich will: 1. ein Formular; 2. eine Tabelle; 3. eine Summe.'), ['Ich will: ein Formular', 'Ich will: eine Tabelle', 'Ich will: eine Summe']);
+  assert.deepEqual(l('Show the top 3. Then sort by name.'), ['Show the top 3', 'Then sort by name']);
+  for (const whole of ['Fix the header (1) and the footer (2)', 'Add the winners: der 1. Platz bekommt Gold, der 2. Platz Silber, der 3. Platz Bronze', 'Use "1. one; 2. two; 3. three" as the text']) assert.deepEqual(l(whole), [whole]);
+  const long = `I want: ${Array.from({ length: 10 }, (_, i) => `${i + 1}. the thing of kind ${i + 1}`).join('; ')}.`; assert.equal(wishesOf(long).length, 10); assert.ok(l(long).every((w, i) => w === `the thing of kind ${i + 1}`));
+});
+
+test('a wish for tests is known by its words, and only a run of tests is a check of it', () => {
+  for (const t of ['tests that run with node --test', 'Write tests for calc.js', 'calc.js holds the sums, with tests', 'All tests pass', 'Add a test for the rounding', 'Schreibe Tests für die Summe', 'Écris des tests pour le calcul', 'Escribe pruebas para la suma']) assert.equal(asksTests(t), true, t);
+  for (const t of ['Test the form', 'Make a test page', 'Students can take tests that last ten minutes', 'Do not write tests', 'The latest entry is first', 'No tests are needed', 'Do not use jest']) assert.equal(asksTests(t), false, t);
+  assert.deepEqual(testRun(['run node --test', 'says pass']), ['run node --test', 'exit 0', 'says pass']); assert.equal(testRun(['run node calc.js', 'says 5']), null); assert.equal(testRun(undefined), null);
+  assert.equal(noTestRan('# tests 0\n# pass 0'), true); assert.equal(noTestRan('ℹ tests 13\nℹ pass 13'), false);
+});
+
+const TESTED = 'Please make a tool that adds numbers.\nIt must refuse words.\nAdd tests that run with node --test.\nAdd a help text';
+test('a wish for tests is never ticked while nobody ran them, and the answer is told to say so', async () => {
+  const b = await bench();
+  try {
+    // Commands are not allowed: neither the word of the model nor a check of something else ticks it.
+    const offer = b.core.tools.offer.bind(b.core.tools); b.state.may = false; b.core.tools.offer = ((c: any, n?: string[]) => offer(c, n).filter((t: any) => t.name !== 'run_command' && t.name !== 'check_project')) as any;
+    const seen = (n: number) => ({ n, done: true, seen: `tried it, and ${n} works` });
+    let j = await b.ask(TESTED, b.write('add.mjs', 'console.log(1)'), b.plan(seen(1), seen(2), { ...seen(3), page: 'index.html', expect: 'text: Add' }, seen(4)), b.plan(seen(1), seen(2), seen(3), seen(4)));
+    assert.match(j.plan![2].what, /tests that run/); assert.deepEqual([j.plan![2].done, j.plan![2].by, j.plan![2].failed], [false, undefined, undefined], JSON.stringify(j.plan));
+    assert.match(b.said(j)[0], /was not ticked: nobody has run the tests[^]*cannot be run in this folder/); const told = b.sentBack(j).filter(t => /Nobody has run the tests\. Say so plainly/.test(t)); assert.equal(told.length, 1, b.sentBack(j).join('\n---\n'));
+    // Atlas may run them: a check that runs them counts, and one that runs something else does not.
+    b.core.tools.offer = offer; b.state.may = true; b.runs.length = 0;
+    j = await b.ask(TESTED, b.write('add.mjs', 'console.log(2)'), b.plan(run(1), run(2), run(3), run(4))); assert.equal(j.plan![2].done, false); assert.ok(!b.runs.some(r => r.includes('says 3')));
+    b.state.out = () => ({ ok: true, facts: 'tests 4, pass 4' });
+    j = await b.ask(TESTED, b.write('add.mjs', 'console.log(3)'), b.plan(run(1), run(2), { n: 3, done: true, try: ['run node --test'] }, run(4))); assert.deepEqual([j.plan![2].done, j.plan![2].by], [true, 'atlas']); assert.ok(b.runs.some(r => r.join() === 'run node --test,exit 0'));
+  } finally { await b.rig.close(); }
 });

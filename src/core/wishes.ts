@@ -42,6 +42,10 @@ const SHORT = new RegExp(`(?:^|[\\s(])(?:\\p{L}|${`e\\.g|i\\.e|a\\.m|p\\.m|etc|v
   p\\.\\s?ex|env|c\\.-à-d|mme|mlle|p\\.\\s?ej|núm|sra|ud|uds|aprox|pág|art`.trim().split(/\s*\n\s*/).join('|')})\\.$`, 'iu');
 /** In these languages "3. " after a number begins a new sentence. In many others it is "the third". */
 const CARDINAL = /(?:^|\s)(?:the|and|with|to|les?|une?|avec|et|el|los|con|una|gli|het|een)\s/i;
+/** "der 1. Platz": such a number belongs to the word before it. */
+const NTH = /(?<!\p{L})(?:der|die|das|dem|den|des|am|im|vom|zum|zur|ab|bis|seit)\s*$/iu;
+/** "version 2. 3" too, but there a sentence may end. */
+const NO_MARK = /(?<![\p{L}])(?:der|die|das|dem|den|des|am|im|vom|zum|zur|ab|bis|seit|version|figure|section|chapter|page|line|no|nr|top|level|phase|kapitel|seite|zeile)\.?\s*$/iu;
 const CLOSE = '["\'”’»」』)\\]*_]*';
 
 /** Quotes, code between backticks, addresses and brackets: nothing in them is a place to cut. Same length, so that the places fit. */
@@ -60,7 +64,7 @@ function sentences(text: string): string[] {
     if (m[0].startsWith('.')) {
       if (m[0].startsWith('..') || /\s$/.test(before.slice(0, -1))) { if (low) continue; }
       else if (m[0] === '.' && SHORT.test(before) && (low || !/(?:etc|usw)\.$/i.test(before))) continue;
-      else if (/(?:^|\s)\d{1,2}\.$/.test(before) && !CARDINAL.test(flat)) continue;
+      else if (/(?:^|\s)\d{1,2}\.$/.test(before) && (!CARDINAL.test(flat) || NTH.test(before.replace(/\d+\.$/, '')))) continue;
     }
     // "Really?" and "wow!" in the middle of a sentence.
     if (/^[!?]/.test(m[0]) && low && count(flat.slice(cuts.at(-1) ?? 0, end)) < 3) continue;
@@ -70,6 +74,26 @@ function sentences(text: string): string[] {
   const at = [...new Set(cuts)].sort((a, b) => a - b), out = [0, ...at].map((c, i) => text.slice(c, at[i] ?? text.length).trim()).filter(Boolean);
   // A piece without a word of its own stays with the one before.
   return out.reduce<string[]>((all, s) => { if (all.length && !count(s)) all[all.length - 1] += ` ${s}`; else all.push(s); return all; }, []);
+}
+
+/** A number of a list that stands in the middle of a line: "1. a form; 2. a table", "(1) ...", "a) ...". */
+const MARK = /(?<=^|\s)(?:(?:step|schritt|étape|paso)\s+)?(?:\(?(\d{1,2})[.)]|\(?([a-j])\))(?=\s+\S)/giu;
+/** Cuts a text with a list in its middle: what stands before the list, its items, and the sentences after it. null: there is no such list. */
+function inlineList(text: string): { lead: string; items: string[]; rest: string } | null {
+  const hide = (m: string) => '\u0001'.repeat(m.length), flat = text.replace(/`[^`\n]+`|"[^"\n]{1,600}"|“[^”]{1,600}”|„[^“”]{1,600}[“”]|«[^»]{1,600}»/g, hide), at: { from: number; to: number; ends: boolean }[] = [];
+  let letters = false;
+  for (const m of flat.matchAll(MARK)) {
+    const before = flat.slice(0, m.index), n = m[1] ? Number(m[1]) : m[2].toLowerCase().charCodeAt(0) - 96;
+    if (n !== at.length + 1 || (at.length && letters !== !m[1]) || NO_MARK.test(before)) continue;
+    letters = !m[1]; at.push({ from: m.index, to: m.index + m[0].length, ends: !before.trim() || /(?:[:;,.!?)\u0001–-]|[;,]\s*(?:and|und|et|y|e))\s*$/iu.test(before) });
+  }
+  // Two numbers alone may be anything, so there every one must stand after a mark that ends something.
+  if (at.length < 2 || (at.length === 2 && !at.every(m => m.ends))) return null;
+  const items = at.map((m, i) => text.slice(m.to, at[i + 1]?.from).trim()); if (items.some(t => !count(t)) || items.filter(t => count(t) > 1).length * 2 < items.length) return null;
+  // What comes after the last item in sentences of its own is no part of it, unless the other items have several sentences too.
+  let rest = ''; const last = sentences(items.at(-1)!);
+  if (last.length > 1 && items.slice(0, -1).every(t => sentences(t).length === 1)) { items[items.length - 1] = last[0]; rest = last.slice(1).join(' '); }
+  return { lead: text.slice(0, at[0].from).trim(), items: items.map((t, i) => (i < items.length - 1 ? t.replace(/(?:[,;]\s*|\s+)(?:and|und|et|y|e)?$/iu, '').replace(/[,;]$/, '') : t)), rest };
 }
 
 /** Words that ask for a piece of work, and mean something only for the work itself. "open", "click" or "load" may be a step the program does. */
@@ -116,7 +140,7 @@ const codeLike = (l: string) => CODE.test(l) || /(?:[;{]|=>|\)\s*:)\s*$/.test(l)
 /** A line set in from the edge is code, unless it reads like words. */
 const inset = (l: string) => /^(?: {4}|\t)/.test(l) && !(/^[\p{L}\p{N}"“(]/u.test(l.trim()) && count(l) >= 3 && !/[{}<>=$|\\]|\w\(/.test(l));
 
-type Block = { text: string; list?: boolean; /** it is only a name for what comes after it */ head?: boolean; depth: number; raw?: string; /** an empty line stands before it */ gap?: boolean };
+type Block = { text: string; list?: boolean; /** it is only a name for what comes after it */ head?: boolean; depth: number; raw?: string; /** an empty line stands before it */ gap?: boolean; /** its mark was the first number */ one?: true };
 const ENDED = /[.!?:;。！？…؟]["”»*_)]*$/u;
 
 function blocksOf(request: string): Block[] {
@@ -139,7 +163,7 @@ function blocksOf(request: string): Block[] {
     if (/^\s*(?:[-*_=]\s*){3,}$/.test(l)) { gap = true; continue; }
     if (/^\s*>/.test(l) && out.length) { raw(l); continue; }
     if (codeLike(l.replace(ITEM, '')) && (!item || /^\s*[-+]/.test(l) && /^\s*[-+]\s*(?:[}\])<]|(?:const|let|var|import|def|return)\b)/.test(l)) || !item && inset(l) && !last?.list) { raw(l); continue; }
-    if (item) { const at = item[1].length; put({ text: l.slice(item[0].length), list: true, depth: at }); continue; }
+    if (item) { const at = item[1].length; put({ text: l.slice(item[0].length), list: true, depth: at, ...(/^\s*\(?1[.)]/.test(l) ? { one: true } : {}) }); continue; }
     if (!item && inset(l) && !/\p{L}{3}/u.test(l)) { raw(l); continue; }
     const t = l.trim();
     // A line that only goes on: an item set in below its mark, or prose that was broken at the edge of the page.
@@ -149,7 +173,14 @@ function blocksOf(request: string): Block[] {
     if (goes) gap = false;
   }
   if (early && !out.length) out.push({ text: tidy(early).slice(0, 200), raw: `\n${early.trimEnd()}`, depth: -1 });
-  return out;
+  return out.flatMap(b => {
+    // A line that begins with "1." has lost that number already.
+    const l = b.head ? null : inlineList(b.one ? `1. ${b.text}` : b.text); if (!l) return [b];
+    const { raw: code, ...bare } = b, last = pieces(l.lead).at(-1) ?? '', items = l.items.map((t): Block => ({ text: t, list: true, depth: !b.list ? 0 : l.lead ? b.depth + 1 : b.depth }));
+    const all: Block[] = [...(l.lead ? [{ ...bare, text: EMPTY_NAME.test(nameOf(last)) && !/[:：]$/.test(l.lead) ? `${l.lead}:` : l.lead }] : []), ...items, ...(l.rest ? [{ text: l.rest, depth: -1, gap: true }] : [])];
+    if (code) all[all.length - 1].raw = code;
+    return all;
+  });
 }
 
 /** Names that say nothing about what stands under them. */
@@ -253,3 +284,25 @@ function counted(request: string): { talk: number; work: number; rules: number; 
   }
   return { talk, work, rules, asked };
 }
+
+// ---------- a wish for tests
+
+const TEST_RUN = /\bnode\s+(?:-\S+\s+)*--test\b|\b(?:npm|pnpm|yarn|bun|deno|cargo|go|dotnet|mvn|gradle|make|rake)\s+(?:run\s+)?tests?\b|\b(?:pytest|vitest|jest|unittest|phpunit|rspec|junit|mocha)\b/i;
+const TEST_WORDS = new RegExp([
+  String.raw`\b(?:unit|automated|automatic|integration|regression|end.to.end|e2e)[ -]?tests?\b`, String.raw`^(?:run |execute )?(?:[\p{L}\p{N}.]+ )?tests\b`, String.raw`\b(?:with|and|plus|mit|und|avec|et|con|y) (?:\p{L}+ )?(?:tests|pruebas)\b`,
+  String.raw`^${LEAD}${DO} (?:[\p{L}\p{N}.-]+ ){0,3}(?:tests?|pruebas|testes)(?= (?:for|that|which|in|to|of|with|and|für|die|der|und|mit|pour|qui|et|para|que|y)\b|[,.;:]|$)`,
+].join('|'), 'iu');
+/** In a quiz or a laboratory a test is something else. */
+const OTHER_TEST = /\b(?:students?|pupils?|questions?|teachers?|quiz(?:zes)?|exams?|patients?|blood|lab|speed|driving|grades?|vision|hearing|score|schüler|fragen|élèves?|alumnos?)\b/i;
+/** Does this wish ask for tests of the program? Only a run of them confirms it: that a page opens says nothing about them. */
+export function asksTests(what: string): boolean {
+  const m = TEST_RUN.exec(what) ?? (OTHER_TEST.test(what) ? null : TEST_WORDS.exec(what));
+  return !!m && !/(?<!\p{L})(?:do not|don['’]t|never|without|no|not|kein\p{L}*|ohne|nicht|sans|pas|sin)(?!\p{L})/iu.test(what.slice(0, m.index + m[0].length));
+}
+/** A check that runs the tests, with its good end asked for. null: it does not run them. */
+export function testRun(program: readonly string[] | undefined): string[] | null {
+  const at = (program ?? []).findIndex(l => /^\s*run\s/i.test(l) && (TEST_RUN.test(l) || /\.(?:test|spec)\.\w+|(?:^|[\s/\\])(?:tests?[/\\.]|test_)/i.test(l))); if (at < 0) return null;
+  return program!.some(l => /\bexit/i.test(l)) ? [...program!] : [...program!.slice(0, at + 1), 'exit 0', ...program!.slice(at + 1)];
+}
+/** A run that ended well because there was not one test in it. */
+export const noTestRan = (said: string): boolean => /(?:^|[^\p{L}\d])tests:?\s+0\b|\bno tests? (?:found|ran|were|files?)|\bcollected 0 items|\bran 0 tests|\b0 passing\b/imu.test(said);
