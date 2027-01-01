@@ -518,7 +518,7 @@ async function story() {
   const seen = sees(), pics = new Map(); let left = MOST_SHOTS;
   for (const t of [...told].reverse()) { const p = t.shots && seen && full.get(t); if (p && p.length <= left) { left -= p.length; pics.set(t, p); } }
   const asked = t => (pics.has(t) ? { content: t.q || LOOK(), images: pics.get(t) } : { content: t.shots ? t.q + (t.shots.length > 1 ? ` (${t.shots.length} photos were here)` : ' (a photo was here)') : t.q });
-  return told.slice(-50).flatMap(t => [{ role: 'user', ...asked(t) }, ...(t.a ? [{ role: 'assistant', content: t === last ? t.a + note : t.a }] : [])]);
+  return told.slice(-50).flatMap(t => [{ role: 'user', ...asked(t) }, ...(t.a ? [{ role: 'assistant', content: t === last ? t.a + note : t.a, ...(t.job ? { job: t.job } : {}) }] : [])]);
 }
 /** Thumbs under a finished answer. Pressing the chosen one again takes the vote back. */
 function rate(v, vote) {

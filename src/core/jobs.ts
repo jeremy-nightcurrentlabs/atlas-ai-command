@@ -331,6 +331,8 @@ export class Jobs extends EventEmitter {
     job.sized = sized && a.helper ? { ...sized, task: 'coding', hard: Math.max(0.5, sized.hard), tokensIn: Math.max(12_000, sized.tokensIn), tokensOut: Math.max(3000, sized.tokensOut) } : sized;
     job.task = job.sized?.task; job.convo = convo;
     job.messages = a.messages;
+    // A picture may show words of strangers, so it counts like a file they gave: on every screen and on the phone, whatever the screen says about it.
+    if (pics) { for (const m of a.messages) if (m.role === 'user' && m.images?.length) m.theirs = true; job.heard = true; this.d.tools?.heard(job.id); }
     if (pics) this.shown.takeIn(job.id, job.messages);       // the pictures stay in memory; the turns keep a key
     if (papers) this.papers.takeIn(job.id, job.messages);
     job.maxTokens = maxTokens;
@@ -1201,7 +1203,7 @@ export class Jobs extends EventEmitter {
         // Interrupted before the tool did anything: leave it unanswered, so it is asked again after Resume.
         if (ctx.signal.aborted && !out.ok) return;
         msgs.push({ role: 'tool', toolCallId: call.id, name: call.name, content: out.text + this.again(job, call, out.text) });
-        if (out.ok && def?.reads) { const args = { ...call.args, ...(out.path === undefined ? {} : { path: out.path }) }; try { this.readings.note(job, brain.row.id, { ...call, args }, out.text, def.reads(args, ctx), this.d.tools!.marks(ctx)); } catch { /* it is read again */ } }
+        if (out.ok && def?.reads) { const l = def.later, args = l ? {} : { ...call.args, ...(out.path === undefined ? {} : { path: out.path }) }; try { this.readings.note(job, brain.row.id, { ...call, name: l?.as ?? call.name, args }, l ? l.words(out.text) : out.text, def.reads(args, ctx), this.d.tools!.marks(ctx), !!l); } catch { /* it is read again */ } }
         if (this.d.tools?.hasHeard(ctx)) job.heard = true;       // kept with the job, so that a restart in the middle does not make it forget
         if (out.ok && (call.name === 'write_file' || call.name === 'edit_file')) this.touched(job, [out.path ?? String(call.args.path)]);
         this.save(job);
@@ -1378,7 +1380,7 @@ export class Jobs extends EventEmitter {
     if (pics.length && !canSee(this.d.brain(j.brainId))) throw no(409, 'The model that is working on this cannot see pictures. Take the picture off, or send it with a new question to a model that can see.');
     if (pics.length && j.remarks?.includes(words.trim())) throw no(409, 'You added the same words a moment ago. Change them a little and send again.');
     (j.remarks ??= []).push(words.trim()); if (aloud) j.aloud = true;
-    if (pics.length) this.shown.wait(j.id, words.trim(), pics);
+    if (pics.length) { this.shown.wait(j.id, words.trim(), pics); j.heard = true; this.d.tools?.heard(j.id); }      // as with a picture that came with the question
     aiLog(j.id, 'the person added something', { letters: words.trim().length, ...(pics.length ? { pictures: pics.length } : {}) });
     this.save(j); this.emit('job', j);
     return { waiting: j.remarks.length };

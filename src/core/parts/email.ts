@@ -57,6 +57,8 @@ export function emailTools(core: Core, mail: Email): ToolDef[] {
   const here = (ctx: ToolCtx) => ctx.isOwner && /^(?:dashboard|workspace|home)(?::|$)/.test(ctx.space) && mail.ready();
   const mailbox = () => ({ mailbox: { type: 'string', description: 'The address of the mailbox. Leave out to use the first one.' } });
   const REF = { type: 'string', description: 'The short name of the email, from the start of its line in find_email.' };
+  // What was read goes along with the next questions, for as long as the same mailboxes are connected.
+  const boxes = () => mail.list().map(x => x.address).join(' '), one = (a: Record<string, any>) => `${mail.ref(a.email).ref} ${boxes()}`;
   const showed = new WeakMap<Record<string, any>, string>();
   const facts = (d: Draft) => `From: ${mail.from(d)}\nTo: ${d.to.join(', ')}${d.cc.length ? `\nCc: ${d.cc.join(', ')}` : ''}\nSubject: ${d.subject}\n\n${d.text}`;
   const told = (d: Draft) => {
@@ -73,7 +75,7 @@ export function emailTools(core: Core, mail: Email): ToolDef[] {
   const tool = (t: Omit<ToolDef, 'group'>): ToolDef => ({ group: 'Email', available: here, ...t });
   return [
     tool({
-      name: 'find_email', title: 'Find emails', risk: 'look', theirs: true,
+      name: 'find_email', title: 'Find emails', risk: 'look', theirs: true, reads: boxes,
       description: 'Lists emails of the person you work for, newest first: short name, date, sender, subject. Without anything it lists the newest in the inbox. It shows no text: open an email with read_email before you say what it says. Use it whenever the person asks what somebody wrote, wants, promised or sent, also when they do not say "email". Reading never marks an email as read.',
       parameters: { type: 'object', properties: { words: { type: 'string', description: 'One to three telling words that stand in the email, such as "roof invoice". Not a whole question.' }, from: { type: 'string', description: 'The name or address of the sender, or a part of it.' }, to: { type: 'string', description: 'The name or address it went to.' }, subject: { type: 'string', description: 'Words in the subject.' }, days: { type: 'integer', description: 'Only the last so many days, for example 7.' }, unread: { type: 'boolean', description: 'true: only those not read yet.' }, folder: { type: 'string', description: 'inbox, sent, drafts, archive, trash, spam, all, or the name of a folder. The inbox if left out.' }, count: { type: 'integer', description: 'How many, 10 if left out, 25 at the most.' }, ...mailbox() } },
       async run(a) {
@@ -83,13 +85,13 @@ export function emailTools(core: Core, mail: Email): ToolDef[] {
       },
     }),
     tool({
-      name: 'read_email', title: 'Read an email', risk: 'look', theirs: true,
+      name: 'read_email', title: 'Read an email', risk: 'look', theirs: true, reads: one,
       description: 'Shows one email in full: who, when, its text, its attachments, and a warning when the sender or a link looks forged. Read an email before you say what is in it or answer it.',
       parameters: { type: 'object', required: ['email'], properties: { email: REF, part: { type: 'integer', description: 'For a long email: which part, 1 if left out.' }, links: { type: 'boolean', description: 'true: also list every link in full.' } } },
       async run(a) { const { known, email } = await mail.open(a.email); return whole(known, email, a.part ?? 1, a.links === true); },
     }),
     tool({
-      name: 'read_conversation', title: 'Read a whole email conversation', risk: 'look', theirs: true,
+      name: 'read_conversation', title: 'Read a whole email conversation', risk: 'look', theirs: true, reads: one,
       description: 'Shows all emails that belong together, oldest first, with the answers the person you work for already sent. Use it before you sum up a conversation or answer in a long one.',
       parameters: { type: 'object', required: ['email'], properties: { email: { ...REF, description: 'The short name of any email in the conversation, from find_email.' } } },
       async run(a) {
@@ -98,7 +100,7 @@ export function emailTools(core: Core, mail: Email): ToolDef[] {
       },
     }),
     tool({
-      name: 'read_attachment', title: 'Read an attachment', risk: 'look', theirs: true,
+      name: 'read_attachment', title: 'Read an attachment', risk: 'look', theirs: true, reads: one,
       description: 'Shows an attachment that is plain text, such as a .txt, .csv, .json or .ics file. PDF, Word and pictures cannot be read this way; tell the person to open those.',
       parameters: { type: 'object', required: ['email'], properties: { email: REF, number: { type: 'integer', description: 'Its number in the list of attachments, 1 if left out.' } } },
       async run(a) {
@@ -118,7 +120,7 @@ export function emailTools(core: Core, mail: Email): ToolDef[] {
       async run(a, ctx) { return told(await mail.write({ ...a, account: a.mailbox }, asked(ctx), { job: ctx.root ?? ctx.jobId ?? '' })); },
     }),
     tool({
-      name: 'email_drafts', title: 'List email drafts', risk: 'look', theirs: true,
+      name: 'email_drafts', title: 'List email drafts', risk: 'look', theirs: true, reads: a => (a.draft === undefined ? mail.drafts().map(d => mail.print(d)).join(' ') : mail.print(mail.draft(a.draft))),
       description: 'Lists the drafts saved in Atlas, or shows one in full with its number.',
       parameters: { type: 'object', properties: { draft: { type: 'integer', description: 'The number of a draft, to see all of it.' } } },
       async run(a) { if (a.draft !== undefined) return told(mail.draft(a.draft)); const l = mail.drafts(); return l.length ? l.slice(-30).reverse().map(d => `Draft ${d.id}, ${when(d.at)}, to ${d.to.join(', ')}: ${d.subject}`).join('\n') : 'There are no drafts.'; },

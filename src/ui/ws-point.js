@@ -7,12 +7,15 @@
 //   - its text is shown as text and never as markup, and goes to a model marked as "reported by the page";
 //   - a message never sends a request, opens anything or changes a setting. It can add a line here, and a chip only right
 //     after the person pressed "Click something to ask about it". Sending stays with the Send button;
-//   - the page is told two fixed words, "start pointing" and "stop pointing", and nothing else.
+//   - a message may also open the small bar to find words on the page, but only while the keyboard is in that page;
+//   - the page is told two fixed words, "start pointing" and "stop pointing", the words the person looks for in it, and nothing else.
 import { h, swap, plural } from './util.js';
 import { icon } from './icons.js';
+import { canFind, closeFind, openFind } from './find-bar.js';
+import { inApp } from './text-keys.js';
 import { readMessage, thingLabel, thingNote, faultWords, faultsNote } from './point-words.js';
 
-const MOST_TAKEN = { fault: 150, other: 50 }, MOST_FAULTS = 12, MOST_HELD = 3;      // from one frame, however often its page loads
+const MOST_TAKEN = { fault: 150, other: 50, find: 5000 }, MOST_FAULTS = 12, MOST_HELD = 3;      // from one frame, however often its page loads
 const frames = new Set();                   // the preview frames on screen, each with what its page reported
 
 function take(e) {
@@ -20,7 +23,7 @@ function take(e) {
   if (e.source) for (const x of frames) if (x.f.contentWindow === e.source) { r = x; break; }
   if (!r || e.origin !== 'null') return;
   // Counted before it is read, so a page that sends very many costs next to nothing. Faults and pointing are counted apart.
-  const sort = e.data?.kind === 'fault' ? 'fault' : 'other';
+  const sort = e.data?.kind === 'fault' ? 'fault' : e.data?.kind === 'found' || e.data?.kind === 'seek' ? 'find' : 'other';
   if (r.taken[sort] >= MOST_TAKEN[sort]) return;
   r.taken[sort]++;
   const m = readMessage(e.data, r.root);
@@ -30,7 +33,9 @@ function take(e) {
     if (same) same.times += m.what !== 'blocked'; else if (r.faults.length < MOST_FAULTS) r.faults.push({ ...m, words, times: 1 }); else r.more++;
     // Many at once are drawn once.
     r.soon ||= setTimeout(() => { r.soon = 0; r.changed(); }, 200);
-  } else if (r.pointing) {                  // nobody asked the page to point: then it has nothing to say about it
+  } else if (m.kind === 'found') r.found(m);
+  else if (m.kind === 'seek') { if (document.activeElement === r.f && inApp() && canFind()) openFind(r.finder); }
+  else if (r.pointing) {                  // nobody asked the page to point: then it has nothing to say about it
     r.pointing = false;
     if (m.kind === 'thing') hold({ kind: 'thing', label: thingLabel(m, r.name), note: thingNote(m, r.path) });
     r.changed();
@@ -72,6 +77,14 @@ export function pointTools({ name, path, say }) {
   let cur = null, open = false;
   const usual = say.textContent;
   const mine = new Set();
+  // Finding words on the page: the bar is the one of the screen (find-bar.js), the looking is done inside the page.
+  let lookFor = '', tellFound = null;
+  const ask = (f, m) => { try { f.contentWindow?.postMessage({ atlas: 'find', ...m }, '*'); } catch { /* the frame is gone */ } };
+  const finder = {
+    look(words, told) { tellFound = told; lookFor = words.trim(); if (cur) ask(cur.f, { words: lookFor }); if (!lookFor) told(0, 0); },
+    step(by) { if (cur && lookFor) ask(cur.f, { words: lookFor, step: by }); },
+    end() { lookFor = ''; tellFound = null; if (cur) ask(cur.f, { words: '' }); },
+  };
   const word = h('span', { text: 'Click something to ask about it' });
   const button = h('button', { type: 'button', class: 'btn small', 'data-key': 'ws-point', title: 'Click one thing on the page, then say what should change', disabled: true, onclick: () => cur?.point(!cur.pointing) }, icon('hand', 15), word);
   const bar = h('div', { class: 'ws-point-bar' });
@@ -95,16 +108,18 @@ export function pointTools({ name, path, say }) {
       n && open ? h('ul', { class: 'ws-faults-list' }, cur.faults.map(f => h('li', { text: f.words + (f.times > 1 ? ` (${f.times} times)` : '') })), cur.more ? h('li', { text: `and ${cur.more} more` }) : null) : null);
   }
   function watch(f, root) {
-    const r = { f, name, path, root, taken: { fault: 0, other: 0 }, faults: [], more: 0, pointing: false, soon: 0, changed: () => { if (r === cur) draw(); },
+    const r = { f, name, path, root, taken: { fault: 0, other: 0, find: 0 }, finder, found: m => { if (r === cur) tellFound?.(m.n, m.of); }, faults: [], more: 0, pointing: false, soon: 0, changed: () => { if (r === cur) draw(); },
       point(on) { r.pointing = on; try { f.contentWindow?.postMessage(on ? 'atlas-point-on' : 'atlas-point-off', '*'); } catch { /* the frame is gone */ } r.changed(); } };
     // The page went to another of its pages while the person points: the new one is told too.
-    f.addEventListener('load', () => { if (r.pointing && frames.has(r)) r.point(true); });
+    f.addEventListener('load', () => { if (r.pointing && frames.has(r)) r.point(true); if (r === cur && lookFor) ask(r.f, { words: lookFor, stay: true }); });
     frames.add(r); mine.add(r);
   }
   function use(f) {
     for (const r of [...mine]) if (r.f !== f) { clearTimeout(r.soon); frames.delete(r); mine.delete(r); }
     cur = [...mine].find(r => r.f === f) || null;
+    // The page was loaded anew while the person looks for something, or it is gone.
+    if (lookFor && cur) ask(cur.f, { words: lookFor, stay: true }); else if (lookFor) closeFind(finder);
     draw();
   }
-  return { button, bar, watch, use };
+  return { button, bar, watch, use, finder };
 }

@@ -65,6 +65,8 @@ export type ToolDef = {
   outside?: boolean;
   /** For a tool that reads a page or a file: what it gave goes along with the next questions of the same conversation (readings.ts). Returns a sign that is another one when the thing has changed since, and throws when it may not be read now. */
   reads?(args: Record<string, any>, ctx: ToolCtx): string;
+  /** With `reads`, for a tool that shows something that moves on, such as the page in a browser window: what of its words is still true later, and the tool to look again with. A step that was done is never told as a step to do again. */
+  later?: { as: string; words(text: string): string };
   /** true: it only reads what anybody can read, so it is not asked about again after such words. */
   onlyLooks?: boolean;
   /** true: it leaves something that speaks later, or takes that away, so after such words it is asked about like what goes out. */

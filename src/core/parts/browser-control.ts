@@ -45,6 +45,10 @@ export function told(s: Seen, url: string, o: { find?: string; part?: number } =
     s.frames.length ? `\n[Parts of this page come from ${s.frames.slice(0, 5).join(', ')} and cannot be read or used here. The owner can use them in the window.]` : ''].filter((l, i) => l || i === 3).join('\n').trim();
 }
 
+/** The same for a later question: the numbers belong to the page as it was, so they go, and nothing looks as if it could still be pressed. */
+export const toldLater = (text: string) => text.replace(/^\[\d+\] /gm, '- ').replace(/\n\[Part (\d+) of (\d+)\.[^\n]*\]/, '\n[Part $1 of $2.]')
+  + '\n\n[This was on the page then. The browser window may show something else by now. Look with browser_read before you use the page.]';
+
 export const part: Part = {
   name: 'browserControl',
   install(d) {
@@ -100,7 +104,9 @@ export const part: Part = {
     // ---------- what is asked
 
     const answerOf = (ctx: ToolCtx) => ctx.root ?? ctx.jobId ?? '';
-    const wary = (ctx: ToolCtx) => mail.has(answerOf(ctx)) || core.tools.wasGiven(answerOf(ctx));        // an email, or a file somebody gave it
+    const wary = (ctx: ToolCtx) => mail.has(answerOf(ctx)) || core.tools.wasGiven(answerOf(ctx)) || carries(ctx);        // an email, or a file somebody gave it
+    /** An email that an earlier answer read goes along with this one. */
+    const carries = (ctx: ToolCtx) => { const j = core.jobs.live.get(answerOf(ctx)); return !!j && core.jobs.readings.tools(j).some(n => core.tools.get(n)?.group === 'Email'); };
     const yes = new Map<string, Set<string>>(), mail = new Set<string>();
     core.tools.on('job ended', (id: string) => { yes.delete(id); mail.delete(id); looked.delete(id); if (user === id) user = ''; if (visit?.answer === id) void inLine(() => leave(true)); });
 
@@ -170,8 +176,9 @@ export const part: Part = {
       });
     };
 
+    const LATER = { as: 'browser_read', words: toldLater };
     core.tools.register({
-      name: 'browser_open', title: 'Open a website in your browser', group: 'Browser control', risk: 'outside', theirs: true,
+      name: 'browser_open', title: 'Open a website in your browser', group: 'Browser control', risk: 'outside', theirs: true, reads: () => '', later: LATER,
       description: 'Opens a website in the owner\'s real browser window, where the owner may be signed in, and tells you what it shows. Use it when something must be done on a website, or a site needs a sign-in. To search, open a search page with the words in its address.',
       parameters: { type: 'object', required: ['address'], properties: { address: { type: 'string', description: 'For example "https://example.com/".' } } },
       available: mine,
@@ -193,7 +200,7 @@ export const part: Part = {
       }),
     });
     core.tools.register({
-      name: 'browser_read', title: 'Read the page in your browser', group: 'Browser control', risk: 'outside', theirs: true,
+      name: 'browser_read', title: 'Read the page in your browser', group: 'Browser control', risk: 'outside', theirs: true, reads: () => '', later: LATER,
       description: 'Tells you what the page in the browser window shows now. Everything that can be used has a number in brackets, for browser_do.',
       parameters: { type: 'object', properties: { find: { type: 'string', description: 'Only lines with these words.' }, part: { type: 'integer', description: 'Which part of a long page.' }, picture: { type: 'boolean', description: 'true: also look at a picture of it.' } } },
       available: mine,
@@ -210,7 +217,7 @@ export const part: Part = {
     };
     const WHAT = ['click', 'type', 'press', 'scroll', 'back', 'close_tab'];
     core.tools.register({
-      name: 'browser_do', title: 'Use the page in your browser', group: 'Browser control', risk: 'outside', alwaysAsk: true, neverFree: true, theirs: true,
+      name: 'browser_do', title: 'Use the page in your browser', group: 'Browser control', risk: 'outside', alwaysAsk: true, neverFree: true, theirs: true, reads: () => '', later: LATER,
       description: 'Does one step on the page in the browser window and tells you what it shows then. The owner is asked before anything is sent, bought, posted or deleted. Never type passwords, codes or card numbers: ask the owner to do that in the window.',
       parameters: { type: 'object', required: ['what'], properties: {
         what: { type: 'string', enum: WHAT }, number: { type: 'integer', description: 'For click and type: the number in brackets.' },

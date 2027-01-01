@@ -6,6 +6,7 @@ import { verdictWords } from './safety.js';
 import { renderPanel as renderHeat } from './heat.js';
 import { keepLoaded } from './together.js';
 import { unloadModel } from './unload.js';
+import { programsButton } from './gpu-programs.js';
 import { steady } from './steady.js';
 
 const POSITIONS = {
@@ -186,7 +187,7 @@ function renderGpu(st) {
   drawBar(loaded, other, free, total, `${system ? 'Memory of this computer' : 'Graphics memory'}: ${mem(atlas)} Atlas models, ${mem(other)} other programs, ${mem(free)} free, of ${mem(total)}`, !system);
   swap(gpuEls.legend,
     h('li', {}, h('i', { class: 'sw atlas' }), h('span', { text: 'Atlas models' }), h('b', { text: mem(atlas) })),
-    h('li', {}, h('i', { class: 'sw other' }), h('span', { text: 'Other programs' }), h('b', { text: mem(other) })),
+    h('li', {}, h('i', { class: 'sw other' }), h('span', {}, h('span', { text: 'Other programs' }), system || other < 1 ? null : [' ', programsButton('gpu-programs')]), h('b', { text: mem(other) })),
     h('li', {}, h('i', { class: 'sw free' }), h('span', { text: 'Free' }), h('b', { text: mem(free) })));
   swap(gpuEls.approx, g.exact === false ? h('p', { class: 'hint', text: system ? 'These numbers are for the whole memory of this computer. How much of it a model takes is not measured exactly.'
     : g.builtIn ? 'These numbers are approximate. The graphics are built into the processor and borrow ordinary memory, so what other programs leave free counts too.'
