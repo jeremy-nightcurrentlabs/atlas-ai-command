@@ -41,6 +41,8 @@ a.model-why { color: var(--brass); }
 /* the fit badge: always a sign and words, colour only repeats it */
 .fit { display: inline-flex; align-items: center; gap: 6px; font: 550 13.5px/1.3 var(--font-body); color: var(--text-2); }
 .fit .ico { flex: none; }
+.fits { display: grid; gap: 2px; min-width: 0; }
+.fit-now { font-size: 13px; line-height: 1.35; color: var(--text-2); }
 .fit.great { color: var(--go); }
 .fit.ok { color: var(--text); }
 .fit.no { color: var(--text-3); }
@@ -72,7 +74,7 @@ a.model-why { color: var(--brass); }
 .tick input { width: 18px; height: 18px; min-height: 0; padding: 0; accent-color: var(--brass-fill); flex: none; }
 .model-card { padding: 14px 0; border-top: 1px solid var(--line); align-items: start; }
 .model-card.cannot .model-name { color: var(--text-2); }
-.model-card > .fit { padding-top: 2px; }
+.model-card > .fits { padding-top: 2px; }
 .model-words { margin: 2px 0 0; font-size: 14.5px; max-width: 80ch; }
 .model-note.models-about { margin: 0 0 14px; max-width: 90ch; }
 .model-note { margin: 0; font-size: 13.5px; max-width: 80ch; color: var(--text-2); }
@@ -114,6 +116,6 @@ a.model-why { color: var(--brass); }
   #models-run .seg-btn { flex: 1; white-space: normal; }
   .pick, .model-card { grid-template-columns: minmax(0, 1fr) auto; }
   :is(.pick, .model-card) > .model-action { grid-area: 1 / 2; }
-  :is(.pick, .model-card) > .fit { grid-area: 2 / 1; padding: 0; }
+  :is(.pick, .model-card) > .fits { grid-area: 2 / 1; padding: 0; }
   :is(.pick, .model-card) > .model-action:has(.bar, .dl-words, .model-why) { grid-area: auto / 1 / auto / -1; justify-content: flex-start; }
 }

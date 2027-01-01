@@ -12,6 +12,7 @@
 //   - One card is lent to one PC at a time, and never on to a third (see People.mayUse).
 //
 // It gives room, not speed: the PCs take turns on every word. A model that fits on one card stays on one card.
+import { idleUseMb } from './gpu.ts';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -195,9 +196,9 @@ export class Split extends EventEmitter {
 
   view() {
     const { pool, people, governor } = this.d, r = governor.lastReading, l = this.loan;
-    const others = pool.splits().map(p => ({ id: p.id, name: p.name, offer: p.offer ? { freeMb: p.offer.freeMb, totalMb: p.offer.totalMb } : null, words: this.offerWords(p), on: this.picked(p.id), state: this.offerState(p) }));
-    const here = this.canLend() && r ? { totalMb: r.totalMb, freeMb: this.roomHere() } : null;
-    return { use: this.uses(), poolOn: pool.on(), here, others, togetherMb: (here?.freeMb ?? 0) + others.reduce((n, o) => n + (o.on && o.state === 'ready' ? o.offer!.freeMb : 0), 0),
+    const others = pool.splits().map(p => ({ id: p.id, name: p.name, offer: p.offer ? { freeMb: p.offer.freeMb, totalMb: p.offer.totalMb, idleMb: this.idleOf(p.offer) } : null, words: this.offerWords(p), on: this.picked(p.id), state: this.offerState(p) }));
+    const here = this.canLend() && r ? { totalMb: r.totalMb, freeMb: this.roomHere(), idleMb: Math.max(this.roomHere(), r.totalMb - idleUseMb(r.totalMb) - governor.opts.marginMb) } : null;
+    return { use: this.uses(), poolOn: pool.on(), here, others, /** With nothing loaded on any of them: what suits these PCs goes by this. */ togetherMb: (here?.idleMb ?? 0) + others.reduce((n, o) => n + (o.on && (o.state === 'ready' || o.state === 'busy') ? o.offer!.idleMb : 0), 0),
       models: (this.d.brains?.() ?? []).flatMap(b => { const w = this.wideNeed(b); return w ? [{ id: b.row.id, name: b.row.name, needMb: w }] : []; }),
       guests: people.list().filter(p => p.pc).map(p => ({ id: p.id, name: p.name, on: this.lends(p.id), until: this.lendsUntil(p.id) })),
       lent: l && !l.ended ? { name: l.name, mb: l.mb, since: l.since } : null,
@@ -343,8 +344,14 @@ export class Split extends EventEmitter {
     if (s && s.leastMb + this.d.governor.opts.marginMb <= r.totalMb && s.ramMb <= os.totalmem() / 1048576 * 0.75) return null;
     return need;
   }
-  /** What the other PCs could add right now, in MB: for the advice on the Models screen. */
-  extraMb(): number { return !this.uses() || !this.d.pool.on() ? 0 : this.usable().reduce((n, o) => n + Math.max(0, Math.floor((o.freeMb - WORK_MB) * 0.92)), 0); }
+  /** What another PC can lend while its card is idle. */
+  private idleOf(o: Offer): number { return Math.max(o.freeMb, o.totalMb - idleUseMb(o.totalMb) - this.d.governor.opts.marginMb - SWAY_MB); }
+  /** What the other PCs could add with their cards idle, in MB, for the advice on the Models screen. now: what they could add at this moment. */
+  extraMb(now = false): number {
+    if (!this.uses() || !this.d.pool.on()) return 0;
+    const free = now ? this.usable().map(o => o.freeMb) : this.d.pool.splits().filter(p => this.picked(p.id) && ['ready', 'busy'].includes(this.offerState(p))).map(p => this.idleOf(p.offer!));
+    return free.reduce((n, mb) => n + Math.max(0, Math.floor((mb - WORK_MB) * 0.92)), 0);
+  }
   private usable() { return this.d.pool.splits().filter(p => this.picked(p.id) && this.offerState(p) === 'ready').map(p => ({ id: p.id, name: p.name, freeMb: p.offer!.freeMb })); }
 
   /** Asked by the Governor before it makes room. why: it needs other PCs and they cannot help now. */

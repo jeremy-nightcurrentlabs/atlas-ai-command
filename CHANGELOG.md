@@ -9,6 +9,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Bug fix, models that were all "too big":** while another program held the graphics card, the Models page called nearly every model too big and switched its download off. What suits your PC now goes by its graphics card at idle, with nothing loaded, and the page says separately when the card is busy right now. The same holds for the welcome setup and for several PCs together. A model that you download meanwhile is no longer set up to run slowly for good.
 - **Live conversation:** press the new button on Home and talk with Atlas, and it talks back. It answers when you pause, begins to speak while the model is still writing, and is quiet as soon as you talk over it. Listening and speaking work on the processor, so the graphics card is free for the model that answers. It needs one more download of about 130 MB, a voice that speaks 31 languages. Questions that need a yes are still answered with the buttons.
 - **Second opinion on coding work:** if you set it up for a project, a stronger model, for example one on the internet, looks at finished work once more and names what is wrong. Before anything is sent you see which files go, to which company and about what it costs, and you can take files out. You choose what is repaired, and the model on your PC repairs and checks it. You can also let Atlas send and repair by itself, with a limit in dollars a month. Without this setting, nothing is sent for a second opinion.
 

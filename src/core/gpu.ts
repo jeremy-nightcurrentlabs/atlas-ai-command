@@ -7,6 +7,9 @@ import { findIntel, intelState, type IntelCard } from './intel.ts';
 import { engineDevices, makerOf, matchCard, namedBuiltIn, tidy, type EngineDevice, type EngineDevices } from './engines/devices.ts';
 export { namedBuiltIn };
 
+/** What the desktop and small programs take of a card on an ordinary day. What suits a computer goes by this, and never by what happens to be free just now. */
+export const idleUseMb = (totalMb: number): number => Math.max(1024, Math.round(totalMb * 0.1));
+
 export type GpuReading = {
   kind: 'nvidia' | 'amd' | 'intel' | 'other' | 'apple' | 'system';   // "system" = no usable card found; numbers are system memory. "other" = a card of another maker that the engine can use
   name: string;

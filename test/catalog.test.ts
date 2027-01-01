@@ -137,6 +137,20 @@ test('the list that ships with Atlas gives advice without going anywhere', async
   } finally { await rig.close(); }
 });
 
+test('a card that is busy right now changes no advice: it is said beside it', async () => {
+  const rig = await makeRig({ hf: 'http://127.0.0.1:9', totalMb: 16_376 });
+  try {
+    const get = async () => (await api(rig)('/api/catalog')).body, short = (c: any) => c.models.map((m: any) => [m.id, m.best, m.fit, m.usable, m.words, m.variants.map((v: any) => v.fit)]);
+    for (const mode of ['gpu', 'mixed']) {
+      await api(rig)('/api/settings', { runMode: mode }); rig.gpu.externalMb = 1640; const calm = await get(); rig.gpu.externalMb = 15_200; const busy = await get();
+      assert.deepEqual(short(busy), short(calm), mode); assert.deepEqual(busy.recommended, calm.recommended); assert.ok(busy.recommended.chat.length);
+      assert.ok(calm.models.every((m: any) => !m.busy)); assert.equal(busy.hardware.gpu.otherProgramsMb, 15_200, 'the screen still says how much is taken');
+      for (const m of busy.models) for (const v of m.variants) assert.equal(v.busy, v.fit !== 'no', `${m.name} ${v.quant}`);
+    }
+    assert.ok((await get()).models.some((m: any) => m.fit === 'no'), 'what is really too big stays so');
+  } finally { await rig.close(); }
+});
+
 test('Refresh reads the model site, keeps to trusted and suitable models, and Download checks every file', async () => {
   const hf = await fakeHf();
   const rig = await makeRig({ hf: hf.url });
@@ -166,6 +180,7 @@ test('Refresh reads the model site, keeps to trusted and suitable models, and Do
     const dest = path.join(rig.dir, 'models', 'hf', 'unsloth__Tiny-Chat-GGUF');
     fs.mkdirSync(dest, { recursive: true });
     fs.writeFileSync(path.join(dest, 'Tiny-Chat-Q8_0.gguf.part'), hf.files['unsloth/Tiny-Chat-GGUF/Tiny-Chat-Q8_0.gguf'].subarray(0, 700));
+    rig.gpu.externalMb = 7900;      // the card is busy meanwhile, and that must leave no mark on the model
     const d = await call('/api/catalog/download', { id: tiny.id, file: 'Tiny-Chat-Q8_0.gguf' });
     assert.equal(d.status, 200, JSON.stringify(d.body));
     await until(() => rig.core.catalog.downloads()[0].state === 'done', 5000, 'the download');
@@ -173,6 +188,7 @@ test('Refresh reads the model site, keeps to trusted and suitable models, and Do
     assert.deepEqual(fs.readFileSync(path.join(dest, 'Tiny-Chat-Q8_0.gguf')), hf.files['unsloth/Tiny-Chat-GGUF/Tiny-Chat-Q8_0.gguf']);
     const brain = rig.core.brains.list().find(b => b.row.name === 'Tiny Chat (Q8_0)')!;
     assert.equal(brain.row.kind, 'builtin-text'); assert.equal(brain.row.config.gpuLayers, undefined, 'it fits, so all of it goes on the card');
+    rig.gpu.externalMb = 0;
     const after = (await call('/api/catalog')).body.models.find((m: any) => m.id === tiny.id);
     assert.equal(after.installed, true); assert.equal(after.variants[0].brainId, brain.row.id);
     assert.equal((await call('/api/catalog/download', { id: tiny.id, file: 'Tiny-Chat-Q8_0.gguf' })).status, 409, 'not fetched twice');

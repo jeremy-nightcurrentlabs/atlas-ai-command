@@ -131,7 +131,7 @@ test('an answer is said while it is still being written, and the model is told t
 test('what is done without a model is said too, and spoken words never give a command', async () => {
   const rig = await makeRig(), call = api(rig), ear = await listen(rig), ai = await talker(rig);
   try {
-    const l = await ear.done((await call('/api/home/say', live('Remind me tomorrow at 9am to call Sam'))).body.turn); assert.match(l[0].text, /^Set for .*call Sam/); assert.deepEqual(l.at(-1), { done: true }); assert.equal(ai.asked.length, 0); assert.equal(rig.core.parts.reminders.open('owner').length, 1);
+    const l = await ear.done((await call('/api/home/say', live('Remind me tomorrow at 9am to call Sam'))).body.turn); assert.match(l.map((x: any) => x.text ?? '').join(' '), /^Set for .*call Sam/); assert.deepEqual(l.at(-1), { done: true }); assert.equal(ai.asked.length, 0); assert.equal(rig.core.parts.reminders.open('owner').length, 1);
     await ear.done((await call('/api/home/say', live('.new'))).body.turn); assert.equal(ai.asked.length, 1); assert.equal(ai.asked[0].messages.at(-1).content, 'new');
     // A PIN stays in the way, and no turn begins.
     assert.equal((await call('/api/safety/pin', { pin: '835264' })).status, 200); const n = ear.got.length; assert.equal((await call('/api/home/say', live('Remind me tomorrow at 9am to jump'))).status, 423); assert.equal((await call('/api/home/say', live('What day is it?'))).status, 200); await until(() => ear.got.length > n);

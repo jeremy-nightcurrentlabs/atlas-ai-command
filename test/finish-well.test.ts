@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { makeRig, finished, textCfg, tmpDir } from './helpers.ts';
+import { makeRig, finished, textCfg, tmpDir, until } from './helpers.ts';
 
 async function bench(closing = 'words') {
   const rig = await makeRig({ delay: 5 });
@@ -22,7 +22,7 @@ test('when its turns with tools are used up, the model is asked for an answer in
   try {
     const j = await b.ask(many);
     assert.equal(j.result, 'ok', j.detail); assert.equal(j.partial, 'All done, in words.');
-    assert.match(b.log(), /NO ANSWER IN WORDS \{"letters":\d+,"askedAgain":true\}/);
+    await until(() => /NO ANSWER IN WORDS \{"letters":\d+,"askedAgain":true\}/.test(b.log()));      // the log is written a moment later
     assert.ok(!j.messages.some((m: any) => /^You can(not)? use tools/.test(m.content)), 'what Atlas said about the turns is not kept');
   } finally { await b.rig.close(); }
 });
