@@ -10,6 +10,7 @@ import { h, swap, api, act, confirmBox, modal, toast, repairs } from './util.js'
 import { icon } from './icons.js';
 import { REACH, WIDER, NET } from './safety.js';
 import { levels } from './heat.js';
+import { inApp } from './text-keys.js';
 
 let live = null;
 const safety = () => live.safety?.settings || {};
@@ -41,6 +42,9 @@ const ITEMS = {
   keep: { title: 'How long should pictures and videos be kept?', sub: 'They are saved on this PC. Older ones are deleted by themselves.', now: () => safety().keepPicturesDays, options: () => (safety().keepChoices || [1, 7, 30]).map(d => [d, d === 1 ? '1 day' : `${d} days`]),
     ask: to => (to < safety().keepPicturesDays && live.safety?.pictures > 0 ? [`Keep pictures and videos for ${to === 1 ? '1 day' : to + ' days'} only?`, `Saved pictures and videos older than ${to === 1 ? '1 day' : to + ' days'} will be deleted.`, 'Yes, keep them for less time', true] : null), save: to => saveSafety({ keepPicturesDays: to }) },
   heat: { title: 'Temperature limits', sub: 'Atlas warns you, or pauses the models, when this PC gets too hot.', open: ['Set limits', () => levels(live.state.heat)] },
+  // The desktop app reads this choice (src/desktop/main.cjs). Without it there is nobody to show a message.
+  notices: { title: 'Show a message when Atlas is not in front?', sub: 'When a question waits for you, a reminder is due or a long task has ended. It never says what it is about.', now: () => (inApp() ? window.atlasKeep.get('atlas-notices') !== 'off' : undefined),
+    options: [[true, 'Yes'], [false, 'No']], save: to => { if (to) window.atlasKeep.remove('atlas-notices'); else window.atlasKeep.set('atlas-notices', 'off'); } },
   downloads: net('modelDownloads'), github: net('gitRemote'), connectors: net('connectors'), updates: net('updates'),
 };
 

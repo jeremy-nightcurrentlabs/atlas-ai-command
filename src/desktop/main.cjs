@@ -6,8 +6,9 @@ if (process.argv.includes('--try-page')) { require('./try-page.cjs'); return; }
 // The same for the test room of Atlas Proof, in the packed app, which can only start itself.
 if (process.argv.includes('--proof-room')) { require('../marker/room.cjs'); return; }
 const crypto = require('node:crypto');
-const { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, shell, dialog, Notification, systemPreferences, clipboard } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, shell, dialog, Notification, systemPreferences, clipboard, powerMonitor } = require('electron');
 const { editMenu } = require('./edit-menu.cjs');
+const { placeFor, makeTries, makeNews, NEWS, leaveQuestion, sessionOf, startingPage } = require('./window.cjs');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -40,6 +41,8 @@ function dataDir() {
 }
 
 let win = null, tray = null, coreChild = null, core = null, quitting = false, lastState = null, poll = null;
+let down = '';      // the core has stopped: 'trying' while it is started again, 'stopped' when that did not help
+let wanted = false; // the owner asked for the window before there was a core to show
 let DATA = null;   // the data folder in use: the owner's own, or the shared folder of the background service
 
 // ---------- the tray and window pictures
@@ -100,14 +103,14 @@ const pageColour = () => (nativeTheme.shouldUseDarkColors ? '#080d1a' : '#f3eee2
 
 // ---------- the language: the one chosen in the window, or the one of this computer (src/ui/words.js)
 
-let say = t => t, spoken = '', choice = 'auto', choiceAt = 0;
+let say = t => t, spoken = '', choice = 'auto', choiceAt = 0, quiet = false;      // quiet: no messages outside the window (Settings, This PC)
 async function speak() {
   try {
     // The choice is kept by the core, with the other looks of the screens.
     if (core && Date.now() - choiceAt > 5000) {
       choiceAt = Date.now();
       const r = await fetch(core.url + '/kept.js', { headers: { Authorization: 'Bearer ' + core.token } });
-      if (r.ok) choice = /"atlas-lang":"([a-z]{2})"/.exec(await r.text())?.[1] ?? 'auto';
+      if (r.ok) { const kept = await r.text(); choice = /"atlas-lang":"([a-z]{2})"/.exec(kept)?.[1] ?? 'auto'; quiet = kept.includes('"atlas-notices":"off"'); }
     }
     const { LANGS, bestLang, translator } = await import(pathToFileURL(path.join(ROOT, 'src', 'ui', 'words.js')).href);
     const lang = LANGS.some(l => l.code === choice) ? choice : bestLang(app.getPreferredSystemLanguages());
@@ -182,6 +185,11 @@ async function findOrStartCore() {
     try { token = fs.readFileSync(path.join(dir, 'token'), 'utf8').trim(); } catch { /* no key yet */ }
     if (token.length >= 32 && await knowsKey(running.url, token)) return { url: running.url, token, ours: false };
   }
+  return startCore(dir);
+}
+
+// port: the one the window is open on already, when the core is started again.
+function startCore(dir, port) {
   return new Promise((resolve, reject) => {
     // The core is run by the copy of Node.js that is inside this application.
     // An installed copy on Windows brings Microsoft's C++ libraries, beside the program: the engines and chat encryption find them by this.
@@ -191,26 +199,58 @@ async function findOrStartCore() {
     // zypak also catches a direct start of this same program, and fails without its settings: there the core starts by the Flatpak's own small script.
     const child = spawn(FLATPAK ? '/app/bin/atlas-ai-command' : process.execPath, [path.join(ROOT, 'src', 'core', 'main.ts')], {
       cwd: ROOT, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-      env: { ...inherited, PATH, ELECTRON_RUN_AS_NODE: '1', ATLAS_DATA_DIR: dir, NODE_NO_WARNINGS: '1', ATLAS_APP_COMMAND: JSON.stringify(APP_COMMAND), ATLAS_DESKTOP: '1' },
+      env: { ...inherited, PATH, ELECTRON_RUN_AS_NODE: '1', ATLAS_DATA_DIR: dir, NODE_NO_WARNINGS: '1', ATLAS_APP_COMMAND: JSON.stringify(APP_COMMAND), ATLAS_DESKTOP: '1', ...(port ? { ATLAS_PORT: String(port) } : {}) },
     });
     coreChild = child;
-    let out = '', err = '';
-    const timer = setTimeout(() => reject(new Error('The core did not start in time.\n' + err.slice(-600))), 30000);
+    let out = '', err = '', ready = false;
+    const timer = setTimeout(() => { reject(new Error('The core did not start in time.\n' + err.slice(-600))); child.kill(); }, 30000);
     child.stdout.on('data', d => {
       out += d;
       const m = /ATLAS_READY (\{.*\})/.exec(out);
-      if (m) { clearTimeout(timer); const j = JSON.parse(m[1]); resolve({ url: j.url, token: fs.readFileSync(j.tokenFile, 'utf8').trim(), ours: true }); }
+      if (m && !ready) { ready = true; clearTimeout(timer); const j = JSON.parse(m[1]); resolve({ url: j.url, token: fs.readFileSync(j.tokenFile, 'utf8').trim(), ours: true }); }
     });
     child.stderr.on('data', d => { err += d; });
     child.on('message', afterUpdate);
     child.on('exit', code => {
       clearTimeout(timer);
-      coreChild = null;
-      if (!core) reject(new Error(`The core stopped while starting (code ${code}).\n` + (err || out).slice(-600)));
-      else if (!quitting) { lastState = 'off'; refreshTray(); errorBox('The core stopped unexpectedly. Quit and start the application again.\n\n' + err.slice(-400)); }
+      if (coreChild === child) coreChild = null;
+      if (!ready) reject(new Error(`The core stopped while starting (code ${code}).\n` + (err || out).slice(-600)));
+      else if (!quitting) { console.error(`the core stopped (code ${code}):`, err.slice(-600)); revive(); }
     });
   });
 }
+
+// The core has stopped by itself: it is started again at the same address, so the window goes on where it was and unsaved text stays.
+// Not without end: after a few times in a while the window offers to start it (see showWindow), and so does the tray.
+const tries = makeTries();
+async function revive(byOwner = false) {
+  if (quitting || down === 'trying') return;
+  down = 'trying'; lastState = 'off'; refreshTray(); tellPage('trying');
+  const port = new URL(core.url).port;
+  for (let first = byOwner; first || tries.may(Date.now()); first = false) {
+    do await new Promise(res => setTimeout(res, first ? 0 : 1500)); while (ending() && !quitting);      // nothing is started while the computer shuts down
+    if (quitting) return;
+    try { core = await startCore(DATA, port); } catch (e) { console.error('the core could not be started again:', e); continue; }
+    await signIn().catch(e => console.error('the window could not be signed in again:', e));
+    if (!coreChild) continue;      // it stopped once more in the meantime
+    down = '';
+    await refreshState(); refreshTray();
+    if (wanted) showWindow();
+    return;
+  }
+  if (quitting) return;
+  down = 'stopped'; refreshTray(); tellPage('stopped');
+  if (away()) tell(NEWS.stopped);
+}
+/** The core that was started again does not know the window yet. It is signed in as always, with a code that works once. */
+async function signIn() {
+  if (!win || win.isDestroyed()) return;
+  const { code } = await call('/api/safety/browser-code', {});
+  const value = sessionOf(await fetch(`${core.url}/?code=${code}`, { redirect: 'manual' }));
+  await win.webContents.session.cookies.set({ url: core.url, name: 'atlas', value, path: '/', httpOnly: true, sameSite: 'strict', expirationDate: Date.now() / 1000 + 30 * 86_400 });
+}
+/** Says to the screens how it stands with the core (src/ui/app.js). Only fixed words are ever sent. */
+function tellPage(how) { if (win && !win.isDestroyed()) win.webContents.executeJavaScript(`window.dispatchEvent(new CustomEvent('atlas-core', { detail: '${how}' }))`).catch(() => {}); }
 
 async function call(pathname, body, again = true) {
   const r = await fetch(core.url + pathname, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + core.token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
@@ -246,7 +286,7 @@ function tellHeat(v) {
   const n = notification(t
     ? { title: 'Atlas paused itself to cool down', body: `The ${name[t.which]} reached ${t.c} °C and your limit is ${t.limit} °C. Running work kept its place. Press Open in Atlas to carry on.` }
     : { title: `The ${name[w]} is ${v[w].level === 'hot' ? 'too hot' : 'warm'}: ${v[w].c} °C`, body: `Your warning level is ${v[w].warn} °C.${v[w].auto ? ` Atlas pauses its models at ${v[w].stop} °C.` : ''}` });
-  n.on('click', showWindow);
+  n.on('click', () => showWindow());
   n.show();
 }
 
@@ -259,7 +299,7 @@ function tellLink(asks) {
     if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.showInactive(); win.flashFrame(true); win.once('focus', () => win.flashFrame(false)); } else showWindow();
     if (!Notification.isSupported()) continue;
     const n = notification({ title: `${q.name} asks to be linked`, body: 'Open Atlas to accept or decline.' });
-    n.on('click', showWindow);
+    n.on('click', () => showWindow());
     n.show();
   }
 }
@@ -275,9 +315,28 @@ function tellAsks(v) {
     if (win && !win.isDestroyed() && !win.isFocused()) { win.flashFrame(true); win.once('focus', () => win.flashFrame(false)); }
     if (!Notification.isSupported()) continue;
     const n = notification({ title: q.title, body: q.body });
-    n.on('click', showWindow);
+    n.on('click', () => showWindow());
     n.show();
   }
+}
+
+// What waits for the owner while no window of Atlas is in front: a question, a reminder that is due, a long task that has ended.
+// The message says only that, never what it is about. Once for each.
+const news = makeNews(), shown = new Set();
+const away = () => !BrowserWindow.getFocusedWindow();
+function tell(what) {
+  if (!Notification.isSupported()) return;
+  const n = notification(what), gone = () => shown.delete(n);
+  shown.add(n);                 // a message that nothing holds on to no longer hears its click
+  n.on('close', gone); n.on('click', () => { gone(); openAt(what.hash); });
+  n.show();
+}
+let looks = 0, delivered = [], tellFrom = Infinity;       // while the window is about to open, nothing is told beside it
+async function tellNews(s) {
+  if (Date.now() < tellFrom) return;
+  // The reminders are asked for now and then only: everything else is in the state.
+  if (looks++ % 3 === 0) delivered = (await call('/api/reminders').catch(() => null))?.delivered ?? [];
+  for (const k of news({ state: s, delivered, away: away(), now: Date.now() })) if (!quiet) tell(NEWS[k]);
 }
 
 async function refreshState() {
@@ -288,6 +347,7 @@ async function refreshState() {
     tellHeat(s.heat);
     tellLink(s.link && s.link.asks);
     tellAsks(s.asks);
+    tellNews(s).catch(e => console.error('the messages:', e));
     const summary = `${s.jobs.filter(j => j.state === 'running').length} running, ${s.queue.length} waiting, ${s.loaded.length} model${s.loaded.length === 1 ? '' : 's'} loaded`;
     if (state !== lastState || summary !== refreshState.summary) { lastState = state; refreshState.summary = summary; refreshTray(); }
   } catch { if (lastState !== 'off') { lastState = 'off'; refreshTray(); } }
@@ -309,25 +369,82 @@ function refreshTray() {
     item('Stop (end running work now)', 'stop', s === 'held'),
     { type: 'separator' },
     ...(core && core.service ? [{ label: say('Folders waiting for permission'), click: () => checkFolders(true) }] : []),
-    { label: say('Show window'), click: showWindow },
+    ...(down === 'stopped' ? [{ label: say('Start Atlas again'), click: () => revive(true) }] : []),
+    { label: say('Show window'), click: () => showWindow() },
     { label: say('Open in browser'), click: openInBrowser },
     { type: 'separator' },
-    { label: say('Quit Atlas AI Command'), click: () => quit() },
+    { label: say('Quit Atlas AI Command'), click: () => quit(null, { ask: true }) },
   ]));
 }
 
+// ---------- the window: its place, and what is kept about it between two starts
+
+const keptFile = () => path.join(app.getPath('userData'), 'window.json');
+let keptWindow = null;
+function keep(more) {
+  keptWindow = { ...(keptWindow ?? readJson(keptFile())), ...more };
+  try { fs.writeFileSync(keptFile(), JSON.stringify(keptWindow)); } catch (e) { console.error('the place of the window could not be kept:', e); }
+}
+function keepPlace() {
+  if (!win || win.isDestroyed() || win.isMinimized() || win.isFullScreen() || !win.isVisible()) return;
+  keep({ place: { ...win.getNormalBounds(), maximized: win.isMaximized() } });
+}
+/** F11 fills the whole screen with a window, and gives it back. */
+function fullKey(w) {
+  w.webContents.on('before-input-event', (e, key) => {
+    if (key.type !== 'keyDown' || key.key !== 'F11' || key.isAutoRepeat || key.control || key.alt || key.shift || key.meta) return;
+    e.preventDefault(); w.setFullScreen(!w.isFullScreen());
+  });
+}
+
+// Starting can take a while. A small window says so, and goes when the real one is there.
+let starting = null;
+function showStarting() {
+  wanted = true;
+  if (!app.isReady() || quitting) return;
+  if (starting && !starting.isDestroyed()) { starting.show(); starting.focus(); return; }
+  starting = new BrowserWindow({ width: 360, height: 150, resizable: false, maximizable: false, minimizable: false, fullscreenable: false, title: APP_NAME, backgroundColor: pageColour(), autoHideMenuBar: true, icon: appIcon(), center: true,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, javascript: false } });
+  starting.setMenuBarVisibility(false);
+  starting.on('page-title-updated', e => e.preventDefault());
+  starting.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(startingPage(say('Starting Atlas...'), nativeTheme.shouldUseDarkColors))).catch(() => {});
+}
+function endStarting() { if (starting && !starting.isDestroyed()) starting.destroy(); starting = null; }
+
+/** Opens the window on one of its screens. An open box with something typed in it is left alone. */
+let goTo = '';
+function openAt(hash) { goTo = hash ?? ''; showWindow(); }
+
 function showWindow() {
-  if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); return; }
+  const open = win && !win.isDestroyed();
+  // Nothing to show yet: the window comes by itself when the core is there.
+  if (!core || (down && !open)) { showStarting(); if (down === 'stopped') revive(true); return; }
+  wanted = false;
+  const hash = goTo; goTo = '';
+  if (open) {
+    if (win.isMinimized()) win.restore(); win.show(); win.focus();
+    if (hash) win.webContents.executeJavaScript(`if (!document.querySelector('dialog[open]')) location.hash = ${JSON.stringify(hash)}`).catch(() => {});
+    return;
+  }
+  keptWindow ??= readJson(keptFile()) ?? {};
+  const { maximized, ...size } = placeFor(keptWindow.place, require('electron').screen.getAllDisplays().map(d => d.workArea));
   win = new BrowserWindow({
-    width: 1280, height: 860, minWidth: 900, minHeight: 600, title: APP_NAME, backgroundColor: pageColour(), autoHideMenuBar: true, icon: appIcon(), show: false,
+    ...size, minWidth: 900, minHeight: 600, title: APP_NAME, backgroundColor: pageColour(), autoHideMenuBar: true, icon: appIcon(), show: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.setMenuBarVisibility(false);
   // The window is shown only when its first page is drawn, so a wrong-colour empty window never flashes.
   // If the page cannot be loaded at all, it is shown anyway after a few seconds rather than staying hidden.
-  const reveal = () => { if (win && !win.isDestroyed() && !win.isVisible()) win.show(); };
+  let revealed = false;
+  const reveal = () => { endStarting(); if (revealed || !win || win.isDestroyed()) return; revealed = true; const inSight = win.isVisible(); if (maximized) win.maximize(); if (!inSight) win.show(); };
   win.once('ready-to-show', reveal);
   setTimeout(reveal, 6000);
+  let soon = null;
+  for (const ev of ['resize', 'move', 'maximize', 'unmaximize']) win.on(ev, () => { clearTimeout(soon); soon = setTimeout(keepPlace, 500); });
+  fullKey(win);
+  // Windows signs out or shuts down: nothing is asked any more, and nothing is started again.
+  win.on('query-session-end', () => { endingAt = Date.now(); });
+  win.on('session-end', () => { endingAt = Infinity; quitting = true; });
   // The screens need the microphone, when the owner presses the button to talk to Atlas (src/ui/home-voice.js). The camera, the location and
   // everything else is refused, and so is every other window and everything that is shown in a frame, such as a page a model made.
   const ours = (wc, perm, kinds, from, d) => perm === 'media' && !!win && wc === win.webContents && d.isMainFrame === true && kinds.length > 0 && kinds.every(k => k === 'audio') && String(from).replace(/\/$/, '').split('/', 3).join('/') === core.url;
@@ -343,11 +460,13 @@ function showWindow() {
   win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   const closed = win.webContents.session.setProxy({ proxyRules: 'http://127.0.0.1:9', proxyBypassRules: '127.0.0.1;localhost' });
   // Signed in with a code that works once; the key itself is never put in the window's address.
-  closed.then(() => call('/api/safety/browser-code', {})).then(({ code }) => win.loadURL(`${core.url}/?code=${code}`)).catch(e => errorBox(String(e.message || e)));
+  closed.then(() => call('/api/safety/browser-code', {})).then(({ code }) => win.loadURL(`${core.url}/?code=${code}${hash}`)).catch(e => errorBox(String(e.message || e)));
   // The window only ever shows the core's own screens. Anything else opens in the normal browser.
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(core.url + '/')) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
   // One page may open in a window of its own: the map of the mesh. It is as closed in as this window.
   win.webContents.setWindowOpenHandler(({ url }) => {
+    // The button "Start Atlas again" of the screens. It opens nothing, and does something only while there is no core.
+    if (url === core.url + '/start-again') { if (down === 'stopped') revive(true); return { action: 'deny' }; }
     if (url === core.url + '/mesh.html') return { action: 'allow', overrideBrowserWindowOptions: {
       width: 1360, height: 860, minWidth: 420, minHeight: 480, title: `Mesh - ${APP_NAME}`, backgroundColor: pageColour(), autoHideMenuBar: true, icon: appIcon(),
       webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
@@ -358,13 +477,20 @@ function showWindow() {
   const menu = { Menu, clipboard, say: t => say(t), own: () => core.url + '/' }; editMenu(win, menu);
   win.webContents.on('did-create-window', child => {
     editMenu(child, menu);
+    fullKey(child);
     child.setMenuBarVisibility(false);
     child.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(core.url + '/')) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
     child.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
     child.on('page-title-updated', e => e.preventDefault());
   });
   win.on('page-title-updated', e => e.preventDefault());
-  win.on('close', e => { if (!quitting) { e.preventDefault(); win.hide(); } });
+  win.on('close', e => {
+    if (quitting) return;
+    e.preventDefault(); keepPlace();
+    if (win.isFullScreen()) { win.once('leave-full-screen', () => win.hide()); win.setFullScreen(false); } else win.hide();
+    // The first time, so that nobody takes it for closed.
+    if (tray && !keptWindow?.toldHidden && Notification.isSupported()) { keep({ toldHidden: true }); tell(NEWS.hidden); }
+  });
 }
 
 // Service mode: the service's account cannot see the owner's folders. For each workspace it cannot reach,
@@ -430,18 +556,46 @@ async function afterUpdate(m) {
   const env = { ...process.env };
   if (m.do === 'setup') {
     // The Setup file shows how far it is, waits for this program to end, and opens Atlas when it is done.
-    await quit(() => spawn(m.file, ['--updated'], { detached: true, stdio: 'ignore', env }).on('error', e => console.error('the Setup file could not be started:', e)).unref());
+    await quit(() => spawn(m.file, ['--updated'], { detached: true, stdio: 'ignore', env }).on('error', e => console.error('the Setup file could not be started:', e)).unref(), { ask: true });
     return;
   }
   // What an AppImage set for itself points into the old file.
   for (const k of ['APPIMAGE', 'APPDIR', 'OWD', 'ARGV0']) delete env[k];
   const [program, ...args] = APP_COMMAND.filter(a => a !== '--hidden');
-  await quit(() => spawn('/bin/sh', ['-c', 'n=0; while kill -0 "$1" 2>/dev/null && [ $n -lt 150 ]; do sleep 0.2; n=$((n+1)); done; shift; exec "$@"', 'sh', String(process.pid), program, ...args], { detached: true, stdio: 'ignore', env, cwd: os.homedir() }).unref());
+  await quit(() => spawn('/bin/sh', ['-c', 'n=0; while kill -0 "$1" 2>/dev/null && [ $n -lt 150 ]; do sleep 0.2; n=$((n+1)); done; shift; exec "$@"', 'sh', String(process.pid), program, ...args], { detached: true, stdio: 'ignore', env, cwd: os.homedir() }).unref(), { ask: true });
 }
 
-async function quit(last) {
+// Before Atlas is closed: is there text that is not saved, or work that is going on? The screens are asked the way a browser asks a
+// page that is left (src/ui/workspace.js). Whoever does not answer soon is not waited for.
+const inTime = (what, ms, or) => Promise.race([Promise.resolve(what).catch(() => or), new Promise(res => setTimeout(res, ms, or))]);
+const hasUnsaved = () => (win && !win.isDestroyed() ? inTime(win.webContents.executeJavaScript(`!window.dispatchEvent(new Event('beforeunload', { cancelable: true }))`), 1500, false) : false);
+const hasWork = async () => {
+  if (!core || down) return false;
+  const [s, t] = await Promise.all([inTime(call('/api/state'), 2000, null), inTime(call('/api/terminal'), 2000, null)]);
+  return !!s?.jobs?.some(j => j.state === 'running') || t?.running > 0;
+};
+let endingAt = 0, asksLeave = false;
+const ending = () => Date.now() - endingAt < 60_000;      // a sign-out can still be called off by another program
+async function mayLeave(update) {
+  if (ending()) return true;
+  const [unsaved, working] = await Promise.all([hasUnsaved(), hasWork()]);
+  const q = leaveQuestion({ unsaved, working, update });
+  if (!q || ending()) return true;
+  return (await messageBox({ type: 'warning', defaultId: 1, cancelId: 1, title: APP_NAME, ...q, detail: q.detail.map(t => say(t)).join('\n\n') })).response === 0;
+}
+
+// ask: the owner chose to close Atlas, or to start the new version. When the computer ends the program, nothing is asked.
+async function quit(last, { ask = false } = {}) {
   if (quitting) return;
+  if (ask) {
+    if (asksLeave) return;
+    asksLeave = true;
+    const yes = await mayLeave(typeof last === 'function').catch(() => true);
+    asksLeave = false;
+    if (!yes || quitting) return;
+  }
   quitting = true;
+  keepPlace();
   clearInterval(poll);
   clearInterval(folderPoll);
   if (coreChild) {
@@ -461,14 +615,17 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.setName(APP_NAME);
   if (process.platform === 'win32') app.setAppUserModelId('com.atlas-ai-command.app');
-  app.on('second-instance', showWindow);
+  app.on('second-instance', () => showWindow());
   app.on('activate', () => { if (core) showWindow(); });     // Mac: a click on the icon in the Dock
   app.on('window-all-closed', () => { /* keep running in the tray */ });
-  app.on('before-quit', e => { if (!quitting) { e.preventDefault(); quit(); } });
+  // Only a Mac has a Quit of its own in the menu, which is the owner's choice. Everywhere else this is the computer ending the program.
+  app.on('before-quit', e => { if (!quitting) { e.preventDefault(); quit(null, { ask: process.platform === 'darwin' }); } });
   app.whenReady().then(async () => {
     // No built-in menu: no developer tools or reload shortcuts in the window. A Mac needs these three, or copy and paste have no keys.
     Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
+    if (process.platform !== 'win32') powerMonitor.on('shutdown', () => { endingAt = Date.now(); });
     await speak();       // before anything can go wrong
+    if (!HIDDEN && !process.env.ATLAS_DESKTOP_SELFTEST) setTimeout(() => { if (!core) showStarting(); }, 1500);
     try {
       core = await findOrStartCore();
     } catch (e) {
@@ -477,13 +634,14 @@ if (!app.requestSingleInstanceLock()) {
       app.exit(1);
       return;
     }
-    try { tray = new Tray(icon('off')); tray.on('click', showWindow); } catch { tray = null; /* some Linux desktops have no tray: the window has the switch too */ }
+    try { tray = new Tray(icon('off')); tray.on('click', () => showWindow()); } catch { tray = null; /* some Linux desktops have no tray: the window has the switch too */ }
     await refreshState();
     refreshTray();
+    tellFrom = Date.now() + (HIDDEN && tray ? 0 : 8000);
     poll = setInterval(refreshState, 2000);
     if (core.service) { folderPoll = setInterval(checkFolders, 10000); setTimeout(checkFolders, 3000); }
     // Started hidden at sign-in: the tray icon opens the window. With no tray the window is shown anyway.
-    if (!HIDDEN || !tray) showWindow();
+    if (!HIDDEN || !tray || wanted) showWindow();
     if (process.env.ATLAS_DESKTOP_SELFTEST) selfTest();
   });
 }

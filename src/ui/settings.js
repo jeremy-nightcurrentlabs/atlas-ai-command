@@ -62,7 +62,7 @@ const build = () => {
     h('div', { class: 'set-side' }, h('div', {}, group('What models may do', at('tools', own('tools')), at('browser', own('browser')), at('browser-later', own('browser-later')), page('settings/safeguards', 'Safeguards', 'What models may not do without you.')),
     group('Other people and other PCs', at('others', own('others')), page('people', 'People and your phone', 'Invite someone, or use Atlas on your own phone.'),
       page('people/pool', 'Other PCs', 'Link another PC, and share work with it.'), page('people/limits', 'Limits', 'What this PC refuses to make for them.'))),
-    h('div', {}, group('This PC', at('start', panel('start', '')), at('pin', panel('pin', '')), at('keep', own('keep')),
+    h('div', {}, group('This PC', at('start', panel('start', '')), at('notices', own('notices')), at('pin', panel('pin', '')), at('keep', own('keep')),
       at('look', h('div', { class: 'ps-row' }, h('div', {}, h('h3', { text: 'How Atlas looks' }), lookLine('View', choice('set-view', 'View')), lookLine('Text size', choice('set-size', 'Text size')), lookLine('Colors', choice('set-theme', 'Colors')), lookLine('Language', lang)))),
       page('settings/cleanup', 'Clean up', 'What Atlas keeps on this PC, and how to delete it.')),
     els.more = h('section', { class: 'set-group', hidden: true }, h('h2', { text: 'On other screens' }), h('div', { class: 'panel choice-rows' }, ELSEWHERE.map(([href, title, sub]) => page(href, title, sub)))))))),
