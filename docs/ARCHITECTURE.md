@@ -173,6 +173,12 @@ on private network addresses, and only once the owner opened it for people, link
   package that was shown, and starts the repair as an ordinary job with the check on. Changes that were written out exactly are made by
   Atlas before the model's first step, as a part of that answer, so small models only do what is left. Packages and opinions are kept in
   memory only. Try the screens with `node tools/dev/demo-second.ts`.
+- **Primary and backup model** (same part, setting `coding.models`, `/api/coding-models`): two models for coding in all projects. The
+  backup is the reviewer of every project that has none of its own, and never a model on the internet. It differs in three things: it also
+  gets work that ended early, it gets what Atlas's own checks saw to be wrong (`broken`) and repairs that too when it names no fault, and
+  the repair is done by the backup and not by the model that did the work. It does so once for each piece of work, and never looks at its
+  own work by itself. Swapping the two on the card is left to the Governor. The primary is only what "Answered by" starts with. Try it with
+  `ATLAS_DEMO_BACKUP=1 node tools/dev/demo-second.ts`.
 - **Ways of working** (`flows.ts`, `parts/flows.ts`): a plan with tools that only look, the owner's yes, then the usual request of the Workspace with that plan in it, and how its check stands. Every step is an ordinary job. One at a time in a workspace; on disk (`flows.json`) only while unfinished, and shown as stopped after a restart.
 - **Safeguards** (`guards.ts`): what the owner may lift, for how long, and for whom it counts. Each part asks `lifted(id, request)`
   at the moment it matters.

@@ -385,6 +385,10 @@ share your PC only with people you trust.
   project, the switch on the Tools screen and a safety setting that keeps work at home all count here too. The record of changes says how
   many files went to which company. The second opinion can only name faults: it has no tools, and repairs are made on your PC as an
   ordinary answer that you can review and undo.
+- The backup model for coding is a second opinion that counts for all projects without one of their own. It is never a model on the
+  internet: Atlas refuses such a choice. So nothing is asked before it gets the work. Files that usually hold passwords stay out of what it is
+  given here too. By itself it repairs only faults that point at code Atlas found in the files, and what Atlas's own checks saw to be wrong,
+  once for each piece of work. Its repair is an ordinary answer with the same questions as any other, for example before a file is deleted.
 - A helper goes to another PC only under the rules for work with tools there. After that, the rest of the answer is held to the stricter
   rules for models on other PCs, because what the other PC wrote helps decide it.
 - What a checker says is the opinion of a model. "Found nothing wrong" is not a proof that there is nothing wrong.

@@ -1,5 +1,7 @@
 // "Second opinion" in Ask Atlas: a stronger model, mostly one on the internet, looks at finished work once more.
 // Set up once for each project, then: see what would be sent, send it, read what was found, and have it repaired.
+// Here too: the primary and the backup model for coding in every project. The backup is a second opinion by a model of this PC that
+// repairs what it finds itself, wherever a project has no reviewer of its own.
 // The core packs, sends and checks (src/core/parts/online-review.ts). Nothing here sends anything by itself.
 import { h, swap, api, act, modal, toast, plural } from './util.js';
 import { icon } from './icons.js';
@@ -18,6 +20,33 @@ const REPAIR = [
   { id: 'ask', name: 'I choose what is repaired', sub: 'You tick the faults and press Repair.' },
   { id: 'self', name: 'Atlas repairs what was found', sub: 'Once for each piece of work. You can undo it.' },
 ];
+const BACKUP_WHEN = [
+  { id: 'unsure', name: 'When the work is not confirmed', sub: 'A check failed, the work ended early, or nobody could check it. Finished and checked work does not wait for the backup.' },
+  { id: 'after', name: 'After every coding task', sub: 'The most careful, and the slowest.' },
+  { id: 'button', name: 'When I press the button', sub: 'Under finished work stands "Let the backup look at it".' },
+];
+const TIPS = [
+  'Primary: the best model for code that runs fully on your graphics card, or nearly. Speed counts most here.',
+  'Backup: the strongest model for code that your PC can run at all. It may share the card with ordinary memory.',
+  'Take two different families, for example Qwen and Mistral. Two sizes of the same model tend to miss the same things.',
+  'Both need to be able to use tools. If a model is called too big for this computer, choose a smaller one.',
+  'With one small graphics card, keep "When the work is not confirmed". Then easy work stays quick.',
+  'Projects with tests gain the most: Atlas sees when something is wrong, and tells the backup what failed.',
+];
+const BACKUP_REPAIR = [
+  { id: 'self', name: 'The backup repairs what it finds', sub: 'Once for each piece of work. You can undo it.' },
+  { id: 'ask', name: 'I choose what is repaired', sub: 'You tick the faults, and the backup repairs those.' },
+];
+/** How the two models share the graphics card. Empty when Atlas cannot tell. */
+export function pairWords(a, b, roomMb) {
+  if (!b) return '';
+  if (!a?.needMb || !b.needMb || !roomMb) return 'Where both do not fit at the same time, Atlas unloads one before it loads the other.';
+  return a.needMb + b.needMb <= roomMb
+    ? 'Both fit on your graphics card at the same time, so the backup can begin at once.'
+    : 'Both do not fit on your graphics card at the same time. Atlas unloads one before it loads the other, and loading a large model can take some minutes.';
+}
+/** What the button under finished work says. */
+export const askWords = (backup, again) => (backup ? 'Let the backup look at it' : again ? 'Have it looked at again' : 'Get a second opinion');
 /** What the model wrote stays as it wrote it, in its own direction. */
 const SAID = { translate: 'no', dir: 'auto' };
 const WEIGHT = { breaks: ['Does not work', 'bad'], wrong: ['Wrong result', 'warn'], risk: ['Risky', 'warn'] };
@@ -50,7 +79,7 @@ export const firstTicks = r => r.findings.filter(f => f.placed).map(f => f.id);
 
 /**
  * o: { live, redraw(id), here(): the workspace on screen, talk(id): its conversation, waitFor(id, jobId), answered(job), follow(jobId),
- *      jump(): to the end of the conversation, write(): may files be changed, model(): the model chosen under "Answered by", open(path, line) }
+ *      jump(): to the end of the conversation, write(): may files be changed, model(): the model chosen under "Answered by", primary(id, first): the primary model is this one; first: as Atlas was opened, open(path, line) }
  */
 export function secondDesk(o) {
   document.head.append(h('link', { rel: 'stylesheet', href: 'ws-second.css' }));
@@ -67,7 +96,7 @@ export function secondDesk(o) {
     if (r.gone) {
       if (was?.id === r.id) all.delete(r.answer);
     } else if (!was || was.id === r.id || was.createdAt <= r.createdAt) all.set(r.answer, r);
-    if (r.repair) begin(r);
+    if (r.repair) begin(r, r.backup ? r.model : '');
     o.redraw(r.workspaceId);
   }
   /** The repair is an ordinary answer, with a turn of its own in the conversation. Atlas may have begun it by itself. */
@@ -76,7 +105,7 @@ export function secondDesk(o) {
     const { jobId } = r.repair;
     // Only beside the work it belongs to: a conversation that was begun anew stays empty.
     if (!talk || !turnOf(r) || talk.turns.some(t => t.jobId === jobId)) return;
-    const words = 'Repair what the second opinion found.';
+    const words = r.backup ? 'Repair what the backup model found.' : 'Repair what the second opinion found.';
     const turn = { question: words, sent: words, jobId, text: '', done: false, error: '', note: '', brain: model || turnOf(r).brain || 'Atlas', bodyKey: '', startWords: '' };
     talk.turns.push(turn);
     if (r.repair.state === 'running' && !talk.jobId) {
@@ -103,8 +132,9 @@ export function secondDesk(o) {
     try {
       const { reviews, ...rest } = await api(ws(id), { noPin: true });
       known.set(id, rest);
+      o.primary(rest.coding?.primary || '', true);
       for (const r of reviews) all.set(r.answer, r);
-      for (const r of reviews) if (r.repair) begin(r);
+      for (const r of reviews) if (r.repair) begin(r, r.backup ? r.model : '');
     } catch (e) {
       if (e.status === 404) known.delete(id);
     }
@@ -117,32 +147,47 @@ export function secondDesk(o) {
 
   // ---------- setting it up
 
+  /** The backup model, where it is the one that looks at the work of this project. */
+  const backupOf = id => {
+    const k = known.get(id);
+    return k?.choices.find(c => c.id === k.coding?.backup);
+  };
+  /** Who looks at the work of this project. Empty: nobody. */
+  const reviewer = id => {
+    const own = known.get(id)?.settings.brain;
+    return own === 'none' ? '' : own || backupOf(id)?.id || '';
+  };
+  const byBackup = id => !known.get(id)?.settings.brain && !!backupOf(id);
+  /** One choice out of a few. s[key] is what is chosen, draw(id) shows it anew with the keyboard on it. */
+  const options = (s, title, key, list, draw) => [
+    h('h3', { id: `second-${key}`, text: title }),
+    h(
+      'div',
+      { class: `options${list.length === 2 ? ' two' : ''}`, role: 'radiogroup', 'aria-labelledby': `second-${key}` },
+      list.map(p =>
+        h(
+          'button',
+          { type: 'button', class: `option${s[key] === p.id ? ' on' : ''}`, role: 'radio', 'aria-checked': String(s[key] === p.id), 'data-key': `second-${p.id}`, onclick: () => { s[key] = p.id; draw(p.id); } },
+          h('span', { class: 'option-name', text: p.name }),
+          h('span', { class: 'option-sub', text: p.sub }),
+        ),
+      ),
+    ),
+  ];
+
   async function setup(id, name) {
     await load(id); // a model may have been added since
     const now = known.get(id);
     if (!now) return void toast('This cannot be chosen right now.', true);
     const s = { ...now.settings };
     const { choices } = now;
+    const backup = backupOf(id);
     let budget = String(now.budget);
     const saved = await modal(
       done => {
         const rest = h('div', { class: 'ws-second-rest' });
         const error = h('p', { class: 'note bad', role: 'alert', hidden: true });
-        const pick = (title, key, list) => [
-          h('h3', { id: `second-${key}`, text: title }),
-          h(
-            'div',
-            { class: `options${list.length === 2 ? ' two' : ''}`, role: 'radiogroup', 'aria-labelledby': `second-${key}` },
-            list.map(p =>
-              h(
-                'button',
-                { type: 'button', class: `option${s[key] === p.id ? ' on' : ''}`, role: 'radio', 'aria-checked': String(s[key] === p.id), 'data-key': `second-${p.id}`, onclick: () => { s[key] = p.id; draw(p.id); } },
-                h('span', { class: 'option-name', text: p.name }),
-                h('span', { class: 'option-sub', text: p.sub }),
-              ),
-            ),
-          ),
-        ];
+        const pick = (title, key, list) => options(s, title, key, list, draw);
         const draw = focus => {
           const m = choices.find(c => c.id === s.brain);
           swap(
@@ -191,7 +236,7 @@ export function secondDesk(o) {
         queueMicrotask(() => rest.closest('dialog')?.classList.add('ws-second-box'));
         return [
           h('h2', { id: 'dialog-title', text: 'Second opinion' }),
-          h('p', { text: `For the project "${name}". When work is finished, a stronger model looks at it once more and names what is wrong. The model on your PC then repairs it.` }),
+          h('p', { text: `Only for the project "${name}", in place of the backup model. When work is finished, the model you choose here looks at it once more and names what is wrong. The model that did the work then repairs it.` }),
           h(
             'div',
             { class: 'field' },
@@ -199,7 +244,8 @@ export function secondDesk(o) {
             h(
               'select',
               { id: 'second-brain', 'data-key': 'second-brain', onchange: e => { s.brain = e.target.value; draw(); } },
-              h('option', { value: '', text: 'Nobody', selected: !s.brain }),
+              h('option', { value: '', text: backup ? `The backup model: ${backup.name}` : 'Nobody', selected: !s.brain }),
+              backup ? h('option', { value: 'none', text: 'Nobody in this project', selected: s.brain === 'none' }) : null,
               choices.map(c => h('option', { value: c.id, selected: c.id === s.brain, text: c.online ? `${c.name} (online${c.company ? `, ${c.company}` : ''})` : c.name })),
             ),
           ),
@@ -214,15 +260,117 @@ export function secondDesk(o) {
     if (saved) toast('Saved.');
     o.redraw(id);
     if (document.activeElement === document.body) document.querySelector('[data-key="ws-second"]')?.focus({ preventScroll: true });
-    return known.get(id)?.settings.brain;
+    return reviewer(id);
+  }
+
+  // ---------- the primary and the backup model, for all projects
+
+  async function pair(id, name) {
+    let got;
+    try {
+      got = await api('/api/coding-models', { noPin: true });
+    } catch (e) {
+      return void toast(e.message, true);
+    }
+    const was = got.models;
+    const s = { ...was };
+    const next = await modal(
+      done => {
+        const rest = h('div', { class: 'ws-second-rest' });
+        const error = h('p', { class: 'note bad', role: 'alert', hidden: true });
+        const of = key => got.choices.find(c => c.id === s[key]);
+        const fit = key => {
+          const c = of(key);
+          return c?.fitWords ? h('p', { class: `note${c.fit === 'no' ? ' warn' : ''}` }, icon(c.fit === 'no' ? 'warn' : 'info', 17), h('span', {}, h('strong', { translate: 'no', text: `${c.name}: ` }), h('span', { text: c.fitWords }))) : null;
+        };
+        const draw = focus => {
+          const b = of('backup');
+          const own = known.get(id)?.settings.brain;
+          swap(rest, [
+            fit('primary'),
+            fit('backup'),
+            b ? h('p', { class: 'hint', text: pairWords(of('primary'), b, got.roomMb) }) : null,
+            b ? options(s, 'When does the backup work?', 'when', BACKUP_WHEN, draw) : null,
+            b ? options(s, 'What does it do?', 'repair', BACKUP_REPAIR, draw) : null,
+            b && own ? h('p', { class: 'note' }, icon('info', 17), h('span', { text: 'This project has a choice of its own under "Second opinion", so the backup does not work here.' })) : null,
+          ]);
+          if (focus) rest.querySelector(`[data-key="second-${focus}"]`)?.focus();
+        };
+        const select = (key, title, sub, none, list) =>
+          h(
+            'div',
+            { class: 'field' },
+            h('label', { for: `pair-${key}`, text: title }),
+            h(
+              'select',
+              { id: `pair-${key}`, 'data-key': `pair-${key}`, 'aria-describedby': `pair-${key}-sub`, onchange: e => { s[key] = e.target.value; draw(); } },
+              h('option', { value: '', text: none, selected: !s[key] }),
+              list.map(c => h('option', { value: c.id, selected: c.id === s[key], text: c.online ? `${c.name} (online${c.company ? `, ${c.company}` : ''})` : c.name })),
+            ),
+            h('span', { class: 'hint', id: `pair-${key}-sub`, text: sub }),
+          );
+        const save = h('button', { type: 'button', class: 'btn primary', 'data-key': 'pair-save', text: 'Save' });
+        save.addEventListener('click', async () => {
+          const body = Object.fromEntries(['primary', 'backup', 'when', 'repair'].filter(k => s[k] !== was[k]).map(k => [k, s[k]]));
+          if (was.missing && !s.backup) body.backup = '';
+          if (!Object.keys(body).length) return done('same');
+          save.disabled = true;
+          done.busy(true);
+          try {
+            await api('/api/coding-models', { method: 'PUT', body, pinFor: 'choose the models for coding' });
+            done('saved');
+          } catch (e) {
+            done.busy(false, e.message);
+            error.textContent = e.message;
+            error.hidden = false;
+            save.disabled = false;
+          }
+        });
+        draw();
+        queueMicrotask(() => rest.closest('dialog')?.classList.add('ws-second-box'));
+        return [
+          h('h2', { id: 'dialog-title', text: 'Primary and backup model' }),
+          h('p', { text: 'For coding in all your projects. The primary model does the work. The backup model then looks at it, and repairs what is wrong.' }),
+          was.missing ? h('p', { class: 'note warn', text: 'The backup model is not there any more. Choose another one.' }) : null,
+          select('primary', 'Primary model', 'A fast one that fits well on your graphics card. It does most of the work.', 'The one under "Answered by"', got.choices),
+          select('backup', 'Backup model', 'A stronger one. It may be slower, because it only works when it is needed.', 'Nobody', got.choices.filter(c => !c.online)),
+          got.choices.length < 2 ? h('p', { class: 'ws-no-online' }, 'For a backup you need a second model. ', h('a', { href: '#/models', text: 'Download one on the Models screen.' })) : null,
+          rest,
+          h(
+            'details',
+            { class: 'ws-second-tips' },
+            h('summary', { 'data-key': 'pair-tips', text: 'How do I choose two models?' }),
+            h('ul', {}, TIPS.map(text => h('li', { text }))),
+          ),
+          h('p', { class: 'hint' }, 'The backup model is never one on the internet. To have such a model look at this project: ', h('button', { type: 'button', class: 'linkish', 'data-key': 'ws-second-own', onclick: () => done('own') }, 'Second opinion')),
+          error,
+          h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(null), text: 'Cancel' }), save),
+        ];
+      },
+      { calm: true },
+    );
+    if (next === 'own') return setup(id, name);
+    if (next === 'saved') {
+      toast('Saved.');
+      await load(id);
+      if (s.primary !== was.primary && s.primary) o.primary(s.primary);
+    }
+    o.redraw(id);
+    if (document.activeElement === document.body) document.querySelector('[data-key="ws-second"]')?.focus({ preventScroll: true });
+    return reviewer(id);
   }
 
   // ---------- one second opinion
 
   async function start(t, btn) {
     const id = o.here();
-    if (!known.get(id)?.settings.brain && !(await setup(id, btn.dataset.name))) return;
-    await act(btn, async () => take(await api(ws(id), { method: 'POST', body: { answer: t.jobId, goal: t.question }, pinFor: 'get a second opinion' })));
+    if (!reviewer(id) && !(await pair(id, btn.dataset.name))) return;
+    await act(btn, async () => {
+      const r = await api(ws(id), { method: 'POST', body: { answer: t.jobId, goal: t.question }, pinFor: 'get a second opinion' });
+      take(r);
+      // Nothing leaves this PC with the backup, so there is nothing to look at first.
+      if (r.backup && !r.online) take(await api(url(r.id, '/send'), { method: 'POST', body: { print: r.print }, pinFor: 'get a second opinion' }));
+    });
   }
   const files = (r, btn) =>
     act(btn, async () => {
@@ -244,7 +392,7 @@ export function secondDesk(o) {
     if (o.talk(r.workspaceId)?.jobId) return void toast('Wait for the answer to finish first.', true);
     const ticks = uiOf(r).ticks || firstTicks(r);
     await act(btn, async () => {
-      const out = await api(url(r.id, '/repair'), { method: 'POST', body: { findings: ticks, brainId: o.model() }, pinFor: 'repair what was found' });
+      const out = await api(url(r.id, '/repair'), { method: 'POST', body: { findings: ticks, ...(r.backup ? {} : { brainId: o.model() }) }, pinFor: 'repair what was found' });
       begin(out.review, out.model);
       take(out.review);
       o.jump();
@@ -259,7 +407,7 @@ export function secondDesk(o) {
       done => {
         const box = h('div', { class: 'ws-second-words' }, h('h3', { text: 'What it is told to do' }), h('pre', { translate: 'no', tabindex: 0, text: got.order }), h('h3', { text: 'The work' }), h('pre', { translate: 'no', tabindex: 0, text: got.text }));
         queueMicrotask(() => box.closest('dialog')?.classList.add('ws-second-box'));
-        return [h('h2', { id: 'dialog-title', text: r.state === 'ready' ? 'This is sent, word for word' : 'This was sent, word for word' }), box, h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(null), text: 'Close' }))];
+        return [h('h2', { id: 'dialog-title', text: r.backup ? 'What it was given' : r.state === 'ready' ? 'This is sent, word for word' : 'This was sent, word for word' }), box, h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(null), text: 'Close' }))];
       },
       { calm: true },
     );
@@ -340,26 +488,28 @@ export function secondDesk(o) {
     const missing = opinion.wishes.filter(w => w.ok === false);
     const n = (uiOf(r).ticks || firstTicks(r)).length;
     const exact = r.findings.filter(f => f.exact).length;
+    const failed = r.backup && r.broken.length;
     return [
       head(sign, tone, text, r),
       opinion.summary ? h('p', { class: 'ws-second-text', ...SAID, text: opinion.summary }) : null,
       opinion.cut ? h('p', { class: 'note warn', text: 'The answer ended in the middle, so there may be more.' }) : null,
       missing.length && !r.findings.length ? h('ul', { class: 'ws-second-missing' }, missing.map(w => h('li', { ...SAID, text: w.why ? `${w.what}: ${w.why}` : w.what }))) : null,
       r.findings.length ? h('ul', { class: 'ws-second-found', 'aria-label': 'What was found' }, r.findings.map(f => findingRow(r, f))) : null,
+      failed ? h('div', {}, h('p', { class: 'ws-second-line', text: 'What Atlas saw after the work, which the backup repairs too:' }), h('ul', { class: 'ws-second-missing' }, r.broken.map(text => h('li', { text })))) : null,
       opinion.missing.length ? h('p', { class: 'hint' }, 'To be sure, it would also need to see: ', h('span', { translate: 'no', text: opinion.missing.join(', ') })) : null,
       r.note ? h('p', { class: 'note warn', text: r.note }) : null,
       r.repair
         ? h('p', { class: 'hint', role: 'status', text: r.repair.state === 'running' ? 'The repair is under way below.' : r.repair.state === 'done' ? 'The repair has ended. See below how it stands.' : 'The repair ended early. See below how far it came.' })
-        : r.findings.length && o.write()
-          ? h('div', { class: 'row wrap' }, button('', 'second-repair', 'Repair the chosen faults', b => repair(r, b), { disabled: !n }), exact ? h('span', { class: 'hint', text: `Atlas makes ${plural(exact, 'change')} itself, word for word. Your model checks them and does the rest.` }) : null)
+        : (r.findings.length || failed) && o.write()
+          ? h('div', { class: 'row wrap' }, button('', 'second-repair', r.backup ? 'Let the backup repair it' : 'Repair the chosen faults', b => repair(r, b), { disabled: !n && !failed }), exact ? h('span', { class: 'hint', text: `Atlas makes ${plural(exact, 'change')} itself, word for word. ${r.backup ? 'The backup' : 'Your model'} checks them and does the rest.` }) : null)
           : null,
-      h('p', { class: 'hint' }, r.online && r.cost !== undefined ? `It cost ${money(r.cost)}. ` : '', 'This is the opinion of a model, not a proof. ', link('second-words', 'What was sent', b => words(r, b))),
+      h('p', { class: 'hint' }, r.online && r.cost !== undefined ? `It cost ${money(r.cost)}. ` : '', 'This is the opinion of a model, not a proof. ', link('second-words', r.backup ? 'What it was given' : 'What was sent', b => words(r, b))),
     ];
   }
 
   function card(r, t) {
     if (r.state === 'ready') return readyCard(r);
-    if (r.state === 'sending') return [head('clock', '', `${r.model} is looking at the work`, r), h('p', { class: 'ws-second-line', role: 'status', text: 'This can take a few minutes. You can go on working.' }), h('div', { class: 'row' }, button('', 'second-stop', 'Stop', b => stop(r, b)))];
+    if (r.state === 'sending') return [head('clock', '', `${r.model} is looking at the work`, r), h('p', { class: 'ws-second-line', role: 'status', text: r.backup ? 'The backup model is loaded first, then it reads the work. This can take some minutes.' : 'This can take a few minutes. You can go on working.' }), h('div', { class: 'row' }, button('', 'second-stop', 'Stop', b => stop(r, b)))];
     if (r.state === 'done') return doneCard(r);
     return [head('info', r.state === 'failed' ? 'warn' : '', r.state === 'failed' ? `${r.model} gave no second opinion` : 'The second opinion was stopped', r), r.note ? h('p', { class: 'ws-second-text', text: r.note }) : null, h('div', { class: 'row' }, button('', 'second-start', 'Try again', b => start(t, b)))];
   }
@@ -368,14 +518,21 @@ export function secondDesk(o) {
     load,
     /** Beside "Who does what". */
     line: (id, name) =>
-      known.has(id) ? h('button', { type: 'button', class: 'linkish ws-team-link', 'data-key': 'ws-second', onclick: () => setup(id, name), text: 'Second opinion' }) : null,
+      known.has(id) ? h('button', { type: 'button', class: 'linkish ws-team-link', 'data-key': 'ws-second', onclick: () => pair(id, name), text: 'Primary and backup' }) : null,
+    /** Under it: who the two are, or that the backup is gone. */
+    who(id) {
+      const k = known.get(id);
+      if (k?.coding?.missing) return h('p', { class: 'ws-no-online', text: 'The backup model is not there any more. Choose another one.' });
+      const b = byBackup(id) ? backupOf(id) : null;
+      return b ? h('span', { class: 'ws-team-who' }, 'Backup: ', h('span', { translate: 'no', text: b.name })) : null;
+    },
     /** Under a finished answer: the button, or how its second opinion stands. can: it changed something that is still there. Says true when there is something new to read. */
     draw(t, can, name) {
       const id = o.here();
       const fresh = !t.secondEl;
       t.secondEl ||= h('div', { class: 'ws-second-slot' });
       const r = t.done && known.has(id) ? all.get(t.jobId) : null;
-      const key = r ? JSON.stringify([r, uiOf(r).ticks, o.write(), known.get(id).settings.never]) : t.done && can && known.has(id) ? 'button' : '';
+      const key = r ? JSON.stringify([r, uiOf(r).ticks, o.write(), known.get(id).settings.never]) : t.done && can && known.has(id) ? `button${byBackup(id)}` : '';
       if (t.secondKey === key) return false;
       t.secondKey = key;
       const news = !fresh && !!r && r.state !== 'sending' && r.id + r.state !== t.secondSeen;
@@ -387,7 +544,7 @@ export function secondDesk(o) {
         r
           ? h('section', { class: 'ws-second', 'aria-label': 'Second opinion' }, card(r, t))
           : key
-            ? button('', 'second-start', again ? 'Have it looked at again' : 'Get a second opinion', b => start(t, b), { 'data-name': name, title: 'A stronger model looks at this work once more. You see what is sent first.' })
+            ? button('', 'second-start', askWords(byBackup(id), again), b => start(t, b), { 'data-name': name, title: byBackup(id) ? 'The backup model looks at this work once more. Nothing leaves your home.' : 'A stronger model looks at this work once more. You see what is sent first.' })
             : null,
       );
       if (at) [...t.secondEl.querySelectorAll('[data-key]')].find(b => b.dataset.key === at && !b.disabled)?.focus({ preventScroll: true });

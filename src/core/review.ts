@@ -184,9 +184,10 @@ export function tryEdits(edits: Edit[], text: (path: string) => string | null | 
 // ---------- the repair
 
 /** The request of the repair. The wish of the person stays first: the checks on this PC read it from there. */
-export function repairAsk(goal: string, made: Finding[], open: Finding[]): string {
+export function repairAsk(goal: string, made: Finding[], open: Finding[], broken: string[] = []): string {
   const told = (f: Finding, i: number) => [`${i + 1}. ${f.title}`, `   Where: ${f.file || 'not said'}${f.line ? `, line ${f.line}` : ''}`, f.quote ? `   The code there: ${f.quote.split('\n').join('\n   ')}` : '', f.why ? `   What goes wrong: ${f.why}` : '', f.how ? `   How to repair it: ${f.how}` : ''].filter(Boolean).join('\n');
-  const parts = [goal, '[Atlas] The work above was done already. A second model looked at it and found faults, and the person wants them repaired.'];
+  const parts = [goal, `[Atlas] The work above was done already. ${made.length || open.length ? 'A second model looked at it and found faults, and the person wants them repaired.' : 'It is not right yet, and the person wants it repaired.'}`];
+  if (broken.length) parts.push(`This is what was seen on this computer after the work. Find the cause of each in the code and repair it there, never in the check:\n${broken.map(b => `- ${flat(b, 400)}`).join('\n')}`);
   if (made.length) parts.push(`Atlas has already made these changes in the files, exactly as the second model wrote them. Do not make them again. Read each place once, and see that it fits the rest of the code:\n\n${made.map(told).join('\n\n')}`);
   if (open.length) parts.push(`Repair these yourself, one after the other. Read the file first. The second model can be wrong: if the code is right after all, leave it as it is and say why.\n\n${open.map(told).join('\n\n')}`);
   parts.push('Change nothing else. If the project has tests, run all of them at the end and repair what fails. Then say in one short sentence for each point how it stands.');

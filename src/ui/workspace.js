@@ -1451,6 +1451,13 @@ const texters = () => { const l = (live.state?.brains || []).filter(b => b.caps?
 const askChoices = () => { const l = texters(); return l.length && live.state?.auto?.text !== false ? [AUTO, ...l] : l; };
 const ASK_BRAIN = 'atlas.ws.brain';
 const keptBrain = () => window.atlasKeep.get(ASK_BRAIN) || '';
+// The primary model for coding answers from the moment Atlas is opened. Another pick after that counts until Atlas is opened anew.
+let brainPicked = false;
+function usePrimary(id, first) {
+  if (!id || (first && (brainPicked || st.ask.jobId))) return;
+  brainPicked = true;
+  st.ask.brainId = id; window.atlasKeep.set(ASK_BRAIN, id);
+}
 
 // ---- work in steps (ws-flow.js) and who does what (ws-team.js) ----
 
@@ -1467,7 +1474,7 @@ function startAsk() {
     reload: () => loaded ? loadList() : null, reveal: () => { if (cols.askShut) setCols({ askShut: false }); },
     write: canWrite, model: () => st.ask.brainId, review: openReview, changed: () => { lookAtDisk(0); loadGit().then(() => renderSide()); }, unsaved: paths => st.tabs.filter(t => t.dirty && paths.includes(t.path)).map(t => t.title) });
   els.body.before(tasks.notice);
-  second = secondDesk({ live, redraw, here: () => st.id, talk: id => id === st.id ? st.ask : talks.get(id), waitFor, answered: onAnswer, follow: id => { els.pace?.start(); els.pace?.follow(id); }, write: canWrite, model: () => st.ask.brainId, open: openFile, jump: () => askFollow.jump() });
+  second = secondDesk({ live, redraw, here: () => st.id, talk: id => id === st.id ? st.ask : talks.get(id), waitFor, answered: onAnswer, follow: id => { els.pace?.start(); els.pace?.follow(id); }, write: canWrite, model: () => st.ask.brainId, primary: usePrimary, open: openFile, jump: () => askFollow.jump() });
 }
 
 /** What the column asks the core when a workspace comes on the screen. */
@@ -1558,9 +1565,9 @@ function renderAskHead() {
         label(cols.askWide ? 'right' : 'left', cols.askWide ? 'Smaller' : 'Bigger', 15)),
       els.askFold),
     list.length ? h('div', { class: 'field inline ws-ask-brain' }, h('label', { for: 'ws-brain', text: 'Answered by' }),
-      h('select', { id: 'ws-brain', title: 'The model that answers', 'data-key': 'ws-brain', onchange: e => { st.ask.brainId = e.target.value; window.atlasKeep.set(ASK_BRAIN, st.ask.brainId); renderAskHead(); renderAskForm(); } }, list.map(b => h('option', { value: b.id, selected: b.id === st.ask.brainId, text: b.online ? `${b.name} (online${b.company ? `, ${b.company}` : ''})` : b.name }))))
+      h('select', { id: 'ws-brain', title: 'The model that answers', 'data-key': 'ws-brain', onchange: e => { brainPicked = true; st.ask.brainId = e.target.value; window.atlasKeep.set(ASK_BRAIN, st.ask.brainId); renderAskHead(); renderAskForm(); } }, list.map(b => h('option', { value: b.id, selected: b.id === st.ask.brainId, text: b.online ? `${b.name} (online${b.company ? `, ${b.company}` : ''})` : b.name }))))
       : h('p', { class: 'note' }, icon('info', 17), h('span', {}, 'There is no brain that writes answers yet. ', h('a', { href: '#/brains', text: 'Add one on the Brains screen.' }))),
-    planLine(list.find(b => b.id === st.ask.brainId)), list.length ? [team.line(st.id, ws()?.name || ''), second.line(st.id, ws()?.name || '')] : null);
+    planLine(list.find(b => b.id === st.ask.brainId)), list.length ? [team.line(st.id, ws()?.name || ''), second.line(st.id, ws()?.name || ''), second.who(st.id)] : null);
 }
 
 /** An empty conversation. A plan that still waited for a yes is let go. */
@@ -1618,7 +1625,7 @@ function renderAskForm() {
   const pics = plan ? null : askPics.buttons(openPicture());
   swap(els.askForm, ways, say.line ? h('p', { class: `ws-ask-ctx${say.private ? ' private' : ''}`, role: 'note' }, icon(say.private ? 'lock' : 'file', 15), h('span', { text: say.line })) : null,
     // The choices are for the next question, so while an answer is written the room goes to the answer.
-    quick, pointChips(), part, askPics.strip(), st.ask.jobId ? null : askPics.word(live.state?.brains || [], st.ask.brainId, AUTO.id, id => { st.ask.brainId = id; window.atlasKeep.set(ASK_BRAIN, id); renderAskHead(); renderAskForm(); }),
+    quick, pointChips(), part, askPics.strip(), st.ask.jobId ? null : askPics.word(live.state?.brains || [], st.ask.brainId, AUTO.id, id => { brainPicked = true; st.ask.brainId = id; window.atlasKeep.set(ASK_BRAIN, id); renderAskHead(); renderAskForm(); }),
     askVoice.bar, input, idle && optionsOpen ? askOptions() : null, h('div', { class: 'ws-ask-go' }, pics, idle ? optionsButton() : null, h('span', { class: 'ws-ask-end' }, askVoice.button, add, stop || send)));
   if (had) { input.focus({ preventScroll: true }); try { input.setSelectionRange(had[0], had[1]); } catch { /* the caret goes to the end */ } }
   else if (inside && !els.askForm.contains(document.activeElement)) input.focus({ preventScroll: true });      // the button that was pressed is not there any more

@@ -37,6 +37,7 @@ The website has [a shorter version](https://atlasaicommand.com/tested.html).
 | GitHub: repositories, issues, pull requests | Built; tested against a stand-in, not yet with a real account |
 | Files a model writes, as downloads for invited people | Working; not yet tried from a second device |
 | Helpers in a workspace (builder, looker, checker), and the check of changed code | Working; tried with a real model on one PC, and with stand-ins between two copies of Atlas |
+| A second opinion on coding work, and a primary and a backup model for coding | New; tested with stand-in models only. Not yet with two real models that take turns on one graphics card |
 | The coding agent: a list of what was asked for, project notes (AGENTS.md), adding something while it works, undo for a whole answer | New; an earlier version was tried with a real model, the newest repairs only with stand-ins |
 | The mesh: live queues, automatic choice of model and PC, rankings, node map | Built; tested with stand-in models on one PC, on Windows and Linux; not yet tried between real PCs or with real models |
 | Proof: an agreed list, a sealed exam, tries, a signed card | Built. Measured with real models on small jobs, and tried from a wish to a card with games and a small tool ([results](PROOF.md#what-we-measured)). On 20 new small jobs 16 got a card, and 1 of those 16 was wrong |

@@ -85,6 +85,28 @@
 </ul>
 <div class="note warn"><strong>What leaves your PC</strong><p>An online model gets your request and what it reads for its part, such as your code. A model for hard questions gets only the question and the files named in it. All of it goes to the company you chose, and its terms say what happens to it. If you pick an online model yourself under <b class="ui">Answered by</b>, Atlas does not ask first. Files that usually hold passwords or keys are kept from models, unless you turned off <a href="/guides/safeguards.html#nine">that safeguard</a>.</p></div>
 
+<h2 id="backup">Set a primary and a backup model</h2>
+<p>Let a fast model do most of the work, and a stronger one look at it and repair what is wrong. You choose both once, and they count for all your projects. {{since:0.1.0-beta.11}} {{state:standin}}</p>
+<ol class="steps">
+<li><p>Get two models that can use tools: see <a href="/guides/models.html">Models</a>.</p></li>
+<li><p>In the Workspace, press <b class="ui">Primary and backup</b>, under the chosen model.</p></li>
+<li><p>Under <b class="ui">Primary model</b>, choose the best model for code that runs fully on your graphics card, or nearly. Speed counts most here.</p></li>
+<li><p>Under <b class="ui">Backup model</b>, choose the strongest model for code that your PC can run at all. It may be slow.</p></li>
+<li><p>Read what Atlas says about each: whether it fits, and whether both fit at the same time. Do not take one that is too big for your computer.</p></li>
+<li><p>Press <b class="ui">Save</b>, and give Atlas work as usual.</p></li>
+</ol>
+<p>Two different families work well together, for example Qwen for the work and Mistral as the backup. Two sizes of the same model tend to miss the same things.</p>
+<h3 id="backup-when">When the backup works</h3>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Choice</th><th scope="col">What it means</th></tr></thead><tbody>
+<tr><th scope="row"><b class="ui">When the work is not confirmed</b></th><td>The usual choice. The backup is loaded when a check failed, the work ended early, or nobody could check it. Work that Atlas confirmed does not wait.</td></tr>
+<tr><th scope="row"><b class="ui">After every coding task</b></th><td>The most careful, and the slowest.</td></tr>
+<tr><th scope="row"><b class="ui">When I press the button</b></th><td>Under finished work stands <b class="ui">Let the backup look at it</b>.</td></tr>
+</tbody></table></div>
+<p>The backup reads the request and the changes, names what is wrong, and repairs it once. Under <b class="ui">What does it do?</b> you can choose to tick the faults yourself first. What it changed stands in the conversation as an answer of its own, and you can undo it.</p>
+<p>When both models do not fit on the card at the same time, Atlas unloads one before it loads the other. Loading a large model can take some minutes. If the backup cannot be loaded, the work stays as the first model left it, and Atlas says so.</p>
+<p>Projects with tests gain the most, because Atlas then sees what is wrong and tells the backup. The backup can be wrong too, so try the result yourself.</p>
+<p>The backup is never a model on the internet. For one project you can have such a model look instead: press <b class="ui">Second opinion</b> at the bottom of the same box. You see what would be sent before it goes.</p>
+
 <h2 id="preview">See the page and point at it</h2>
 <p>Open a web page from the file list and it runs beside your files. It refreshes by itself when a file changes. The page has no internet there, and what it saves is lost at each refresh. You can click a part of it and say what should change:</p>
 <ol class="steps">

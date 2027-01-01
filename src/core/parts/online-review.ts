@@ -10,6 +10,9 @@
 //   - Files that usually hold passwords never go along, keys in the text are blacked out, and files that look like data stay here
 //     unless the owner lets one in. The owner can take out any file, also for good.
 //   - What Atlas sends by itself has a limit in money for each month, and one in number for each day.
+//   - The owner can also name a primary and a backup model for all projects. The backup is a model that is not on the internet. It takes the
+//     place of the reviewer wherever a project has none of its own: the primary works, then the backup is loaded, looks, and repairs what it
+//     found itself. The Governor takes the one off the card before the other goes on it. Without the backup the work stays as it is.
 //   - Packages, answers and faults are in memory only and gone when Atlas closes. The record of changes says what was sent where, never the words.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -18,23 +21,28 @@ import type { Part, PartDeps } from '../parts.ts';
 import type { Job } from '../jobs.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { log } from '../log.ts';
-import { reportOf } from '../report.ts';
+import { reportOf, type ReportLine } from '../report.ts';
 import { workWords } from '../told.ts';
+import { budgetMb, calm, fitOf } from '../catalog.ts';
+import type { Brain } from '../brains/types.ts';
 import { Workspaces } from '../workspace.ts';
 import { ORDER, pack, readOpinion, repairAsk, standsNow, tokensOf, tryEdits, type Finding, type Opinion, type Pack, type Packed, type PackFile } from '../review.ts';
 
 /** when: the owner presses the button, after work that Atlas could not confirm itself, or after every coding task. send: whether the package waits for the owner. repair: who picks the faults. never: files that never go along. */
+/** brain '': the backup model of all projects, if there is one. NOBODY: none for this project. */
 export type ReviewSettings = { brain: string; when: 'button' | 'unsure' | 'after'; send: 'ask' | 'always'; repair: 'ask' | 'self'; never: string[] };
+/** For all projects. primary '': whichever is chosen under "Answered by". backup '': nobody. */
+export type CodingModels = { primary: string; backup: string; when: ReviewSettings['when']; repair: ReviewSettings['repair'] };
 export type FindingView = Finding & { state: 'open' | 'repairing' | 'made' | 'changed' | 'same' | 'unknown' };
 /** What the screens get. ready: it waits for the owner's yes. left: changed files that cannot go along, and why. cost: in dollars, about; undefined: not known. */
 export type ReviewView = { id: string; workspaceId: string; answer: string; round: number; by: 'you' | 'atlas'; state: 'ready' | 'sending' | 'done' | 'failed' | 'stopped'; createdAt: number;
-  model: string; online: boolean; company: string; files: Packed[]; left: { path: string; why: string }[]; tokens: number; cost?: number; print: string; hidden: number; jobId?: string; note?: string;
+  model: string; online: boolean; /** It is the backup model, which repairs what it finds itself. */ backup?: true; /** What Atlas's own checks found wrong. */ broken: string[]; company: string; files: Packed[]; left: { path: string; why: string }[]; tokens: number; cost?: number; print: string; hidden: number; jobId?: string; note?: string;
   opinion?: Omit<Opinion, 'findings'>; findings: FindingView[]; repair?: { jobId: string; made: number; state: 'running' | 'done' | 'failed' | 'stopped' } };
 type Review = ReviewView & { brainId: string; answers: string[]; goal: string; coder: string; pack: Pack; off: Set<string>; on: Set<string>; earlier?: Finding[]; ctx: Partial<ToolCtx>; /** Found once, so that a look at the project in between does not change what was shown. */ around?: { near: string[]; names: string[] } };
 /** What is remembered of finished work: only while Atlas runs. */
-type Did = { ws: string; goal: string; coder: string; answers: string[]; list?: Job['plan']; checks: string[]; sure: boolean; earlier?: Finding[]; round: number; ctx: Partial<ToolCtx> };
+type Did = { ws: string; goal: string; coder: string; answers: string[]; list?: Job['plan']; checks: string[]; /** What was seen to be wrong, and that the work ended early. */ broken: string[]; /** The model that did it. */ by: string; sure: boolean; earlier?: Finding[]; round: number; ctx: Partial<ToolCtx> };
 
-const KEY = 'review.workspaces', SPENT = 'review.spent', BUDGET = 'review.budget', WHEN = ['button', 'unsure', 'after'], SEND = ['ask', 'always'], REPAIR = ['ask', 'self'];
+const KEY = 'review.workspaces', CODING = 'coding.models', NOBODY = 'none', SPENT = 'review.spent', BUDGET = 'review.budget', WHEN = ['button', 'unsure', 'after'], SEND = ['ask', 'always'], REPAIR = ['ask', 'self'];
 const MOST_A_DAY = 30, USUAL_BUDGET = 10, MOST_DID = 60, MOST_KEPT = 20, MOST_NEAR = 8, MOST_NEVER = 200;
 const MOST_LETTERS = 240_000;
 /** About how long an answer is, its thinking included, for the price that is shown before. */
@@ -51,9 +59,20 @@ function install(d: PartDeps) {
   const get = (ws: string): ReviewSettings => {
     const a = saved(), s = (Object.hasOwn(a, ws) ? a[ws] : undefined) ?? {}, b = typeof s.brain === 'string' && s.brain ? brains.get(s.brain) : undefined;
     // Anything damaged is read as the careful choice.
-    return { brain: b?.caps.text && !b.pool ? b.row.id : '', when: WHEN.includes(s.when as string) ? s.when! : 'button', send: s.send === 'always' ? 'always' : 'ask', repair: s.repair === 'self' ? 'self' : 'ask', never: Array.isArray(s.never) ? s.never.filter(f => typeof f === 'string') : [] };
+    return { brain: s.brain === NOBODY ? NOBODY : b?.caps.text && !b.pool ? b.row.id : '', when: WHEN.includes(s.when as string) ? s.when! : 'button', send: s.send === 'always' ? 'always' : 'ask', repair: s.repair === 'self' ? 'self' : 'ask', never: Array.isArray(s.never) ? s.never.filter(f => typeof f === 'string') : [] };
   };
   const put = (ws: string, next: ReviewSettings) => { const here = new Set(workspaces.list().map(w => w.id)); store.setSetting(KEY, { ...Object.fromEntries(Object.entries(saved()).filter(([id]) => here.has(id))), [ws]: next }); };
+  const usable = (id: unknown): Brain | undefined => { const b = typeof id === 'string' && id ? brains.get(id) : undefined; return b?.caps.text && !b.pool ? b : undefined; };
+  /** missing: a backup was chosen, and that model is not there any more. */
+  const coding = (): CodingModels & { missing?: true } => {
+    const v = store.getSetting<unknown>(CODING, {}), s = (v && typeof v === 'object' ? v : {}) as Partial<CodingModels>, backup = usable(s.backup)?.row.id ?? '';
+    return { primary: usable(s.primary)?.row.id ?? '', backup, when: WHEN.includes(s.when as string) ? s.when! : 'unsure', repair: s.repair === 'ask' ? 'ask' : 'self', ...(s.backup && !backup ? { missing: true as const } : {}) };
+  };
+  /** Who looks at the work of this project, and how: its own choice first, then the backup model. */
+  const chosen = (ws: string): ReviewSettings & { backup?: true } => {
+    const s = get(ws); if (s.brain === NOBODY) return { ...s, brain: '' }; if (s.brain) return s;
+    const c = coding(); return c.backup ? { ...s, brain: c.backup, when: c.when, repair: c.repair, send: 'ask', backup: true } : s;
+  };
   const nameOf = (ws: string) => workspaces.list().find(w => w.id === ws)?.name ?? '';
 
   // ---------- money
@@ -111,13 +130,13 @@ function install(d: PartDeps) {
   const reason = (r: Review, no: string) => `"${r.model}" cannot be asked, because ${no}.`;
 
   const prepare = async (answer: string, ws: string, by: 'you' | 'atlas', goal = ''): Promise<Review> => {
-    const s = get(ws), b = s.brain ? brains.get(s.brain) : undefined; if (!b) throw fail(409, 'Choose who gives the second opinion');
+    const s = chosen(ws), b = s.brain ? brains.get(s.brain) : undefined; if (!b) throw fail(409, 'Choose who gives the second opinion');
     const was = did.get(answer); if (was && was.ws !== ws) throw fail(404, 'That answer is not from this workspace');
     if (jobs.live.has(answer) || jobs.held.has(answer)) throw fail(409, 'Atlas is still at work on this. Wait until it is finished.');
     const words = was?.goal || goal; if (!words) throw fail(409, 'Atlas does not know any more what was asked for here, so nobody can judge it.');
     const old = [...all.values()].find(r => r.answer === answer); if (old?.state === 'sending') throw fail(409, 'A second opinion on this is under way already.');
     const choice = (await core.parts.team.choices()).find((c: { id: string }) => c.id === b.row.id);
-    const r: Review = { id: crypto.randomBytes(6).toString('hex'), workspaceId: ws, answer, round: was?.round ?? 1, by, state: 'ready', createdAt: Date.now(), model: b.row.name, online: choice?.online !== false, company: choice?.company ?? '', files: [], left: [], tokens: 0, print: '', hidden: 0, findings: [],
+    const r: Review = { id: crypto.randomBytes(6).toString('hex'), workspaceId: ws, answer, round: was?.round ?? 1, by, state: 'ready', createdAt: Date.now(), model: b.row.name, online: choice?.online !== false, company: choice?.company ?? '', ...(s.backup ? { backup: true as const } : {}), broken: was?.broken ?? [], files: [], left: [], tokens: 0, print: '', hidden: 0, findings: [],
       brainId: b.row.id, answers: was?.answers ?? [answer], goal: words, coder: was?.coder ?? '', pack: { text: '', files: [], letters: 0, hidden: 0 }, off: new Set(), on: new Set(), earlier: was?.earlier, ctx: by === 'atlas' ? was?.ctx ?? {} : {} };
     // The owner's own press is not held to what the work was planned for, but the switches of the project still count.
     const no = await core.parts.team.blocked(ws, b.row.id, ownCtx(r)); if (no) throw fail(409, reason(r, no));
@@ -158,14 +177,15 @@ function install(d: PartDeps) {
     if (r.online) { r.cost = costOf(r.brainId, job.tokensIn, job.tokensOut); if (r.cost) { const s = spent(); store.setSetting(SPENT, { ...s, usd: s.usd + r.cost }); } }
     if (job.result === 'stopped') { r.state = 'stopped'; r.note ??= 'Stopped. What was sent before that cannot be taken back.'; tell(r); return; }
     const said = job.partial.trim();
-    if (job.result !== 'ok' || !said) { r.state = 'failed'; r.note = job.result === 'ok' ? 'The model gave no answer.' : job.detail || 'The model gave no answer.'; tell(r); return; }
+    if (job.result !== 'ok' || !said) { r.state = 'failed'; r.note = job.result === 'ok' ? 'The model gave no answer.' : job.detail || 'The model gave no answer.'; if (r.backup) r.note += ' The work stays as the first model left it.'; tell(r); return; }
     const { findings, ...opinion } = readOpinion(said, textOf(r.workspaceId), new Set(r.files.filter(f => f.send !== 'no').map(f => f.path)));
     r.opinion = opinion; r.findings = findings.map(f => ({ ...f, state: 'open' as const })); r.state = 'done';
     tell(r);
     // By itself only once, only what Atlas found in the files, and never a second round of it.
-    if (r.round === 1 && get(r.workspaceId).repair === 'self') {
+    const rule = chosen(r.workspaceId);
+    if (r.round === 1 && rule.repair === 'self' && !!rule.backup === !!r.backup) {
       const ids = r.findings.filter(f => f.placed).map(f => f.id);
-      if (ids.length) try { repair(r, ids); } catch (e) { r.note = `Atlas did not begin the repair by itself: ${(e as Error).message}`; tell(r); }
+      if (ids.length || (r.backup && r.broken.length)) try { repair(r, ids); } catch (e) { r.note = `Atlas did not begin the repair by itself: ${(e as Error).message}`; tell(r); }
     }
   };
 
@@ -174,8 +194,8 @@ function install(d: PartDeps) {
   const repair = (r: Review, ids: string[], other?: string): Job => {
     if (r.state !== 'done') throw fail(409, 'There is nothing to repair yet.');
     if (r.repair) throw fail(409, 'The repair was begun already.');
-    const chosen = r.findings.filter(f => ids.includes(f.id)); if (!chosen.length) throw fail(400, 'Choose at least one thing to repair.');
-    const w = workspaces.get(r.workspaceId), coder = other || r.coder;
+    const picked = r.findings.filter(f => ids.includes(f.id)), broken = r.backup ? r.broken : []; if (!picked.length && !broken.length) throw fail(400, 'Choose at least one thing to repair.');
+    const w = workspaces.get(r.workspaceId), coder = r.backup ? r.brainId : other || r.coder;
     if (!w.write) throw fail(403, 'This workspace is look only. Allow changes first.');
     if (!core.tools.enabled()) throw fail(409, 'Tools are switched off on the Tools screen, so Atlas cannot work on files. Switch them on first.');
     if (coder !== 'auto' && !brains.get(coder)?.caps.text) throw fail(409, 'The model that did this work is not there any more. Choose another one under "Answered by".');
@@ -183,8 +203,8 @@ function install(d: PartDeps) {
     if ((core.parts.flows?.held() ?? []).some((f: { workspaceId: string }) => f.workspaceId === w.id)) throw fail(409, 'Work that was cut off waits for you in this workspace. Resume it or leave it first.');
     // Worked out on the files as they are now: what does not fit any more goes to the model instead.
     const text = textOf(w.id), seen = new Set(r.files.filter(f => f.send !== 'no').map(f => f.path)); let texts = new Map<string, string>(); const made: FindingView[] = [], open: FindingView[] = [];
-    for (const f of chosen) { const t = f.edits.length ? tryEdits(f.edits, text, seen, texts) : { no: '' }; if ('texts' in t) { texts = t.texts; made.push(f); } else open.push(f); }
-    const messages = [{ role: 'user' as const, content: repairAsk(r.goal, made, open) }], after = r.answers;
+    for (const f of picked) { const t = f.edits.length ? tryEdits(f.edits, text, seen, texts) : { no: '' }; if ('texts' in t) { texts = t.texts; made.push(f); } else open.push(f); }
+    const messages = [{ role: 'user' as const, content: repairAsk(r.goal, made, open, broken) }], after = r.answers;
     const job = jobs.submitText({ brainId: coder, space: 'workspace', workspaceId: w.id, tools: true, check: true, after, messages: [workWords(core, { workspaceId: w.id, space: 'workspace', messages }), ...messages] });
     // Before the model's first step: that waits for its turn, and this does not. All of it is a part of that answer, so it can be reviewed and undone with it.
     const failed: string[] = [];
@@ -192,9 +212,9 @@ function install(d: PartDeps) {
       try { const got = workspaces.write(w.id, file, now); answers.wrote(job.id, w.id, got); jobs.touched(job, [got.path]); jobs.outdate(job.id, got.path); } catch (e) { failed.push(file); log('review', 'a change could not be made: ' + (e as Error).message); }
     }
     if (failed.length) messages[0].content += `\n\n[Atlas] These files could not be changed after all, so make their changes yourself: ${failed.join(', ')}.`;
-    for (const f of chosen) f.state = 'repairing';
+    for (const f of picked) f.state = 'repairing';
     r.repair = { jobId: job.id, made: made.filter(f => !f.edits.some(e => failed.includes(e.file))).length, state: 'running' };
-    fixes.set(job.id, { r, made: new Set(made.map(f => f.id)), chosen });
+    fixes.set(job.id, { r, made: new Set(made.map(f => f.id)), chosen: picked });
     tell(r); d.changed(); return job;
   };
   const fixes = new Map<string, { r: Review; made: Set<string>; chosen: FindingView[] }>();
@@ -203,17 +223,21 @@ function install(d: PartDeps) {
 
   const remember = (job: Job): Did => {
     const files = answers.review(job.id, job.workspaceId!), rep = reportOf(job, files), fix = fixes.get(job.id), was = fix && did.get(fix.r.answer), added = job.added ? (job.messages ?? []).filter(m => m.role === 'user' && !m.own).slice(-job.added).map(m => m.content.slice(0, 4000)) : [];
-    const now: Did = { ws: job.workspaceId!, goal: fix ? fix.r.goal : [job.goal ?? '', ...added].filter(Boolean).join('\n\nAdded later:\n'), coder: job.auto ? 'auto' : job.brainId, answers: fix ? [...fix.r.answers, job.id] : [job.id], list: fix ? was?.list : job.plan?.map(l => ({ ...l })), sure: rep?.result === 'checked',
-      checks: rep ? [...rep.failed, ...rep.unchecked, ...rep.passed].filter(l => !l.list).map(l => l.text + (l.names?.length ? ` ${l.names.join('; ')}` : '')) : [], round: fix ? fix.r.round + 1 : 1, ...(fix ? { earlier: fix.chosen } : {}), ctx: { space: job.space, remote: job.touchedBy ?? job.ranOn, later: job.later } };
+    const words = (l: ReportLine) => l.text + (l.names?.length ? ` ${l.names.join('; ')}` : ''), early = job.result === 'failed' ? [`The work ended early: ${job.detail || '-'}`.slice(0, 400)] : [];
+    const now: Did = { ws: job.workspaceId!, goal: fix ? fix.r.goal : [job.goal ?? '', ...added].filter(Boolean).join('\n\nAdded later:\n'), coder: job.auto ? 'auto' : job.brainId, answers: fix ? [...fix.r.answers, job.id] : [job.id], list: fix ? was?.list : job.plan?.map(l => ({ ...l })), sure: rep?.result === 'checked' && job.result === 'ok', by: job.brainId,
+      broken: [...(rep?.failed ?? []).map(words), ...early],
+      checks: [...early, ...(rep ? [...rep.failed, ...rep.unchecked, ...rep.passed].filter(l => !l.list).map(words) : [])], round: fix ? fix.r.round + 1 : 1, ...(fix ? { earlier: fix.chosen } : {}), ctx: { space: job.space, remote: job.touchedBy ?? job.ranOn, later: job.later } };
     did.delete(job.id); did.set(job.id, now); while (did.size > MOST_DID) did.delete(did.keys().next().value!);
     return now;
   };
   const byItself = async (job: Job, now: Did) => {
-    const s = get(now.ws), b = s.brain ? brains.get(s.brain) : undefined;
+    const s = chosen(now.ws), b = s.brain ? brains.get(s.brain) : undefined;
+    // The backup does not judge its own work by itself. Work that ended early is only its business: a reviewer on the internet costs money.
+    if (s.backup ? b?.row.id === now.by : job.result !== 'ok') return;
     if (!b || s.when === 'button' || (s.when === 'unsure' && now.sure) || now.round > 1 || !job.touchedAny?.some(f => CODE.test(f)) || jobs.closing) return;
     if (await core.parts.team.blocked(now.ws, b.row.id, { userId: 'owner', isOwner: true, space: 'workspace', signal: new AbortController().signal, workspaceId: now.ws, ...now.ctx })) return;
     const r = await prepare(job.id, now.ws, 'atlas');
-    if (get(now.ws).send !== 'always' && r.online) return;       // it waits for the owner
+    if (chosen(now.ws).send !== 'always' && r.online) return;       // it waits for the owner
     if (r.online) {
       const { usd, n } = spent(), most = budget();
       const no = n >= MOST_A_DAY ? `Atlas sends at most ${MOST_A_DAY} a day by itself, and that is reached.` : r.cost !== undefined && usd + r.cost > most ? `With this one, your limit of $${most} a month would be passed.` : '';
@@ -234,7 +258,7 @@ function install(d: PartDeps) {
         const text = textOf(fix.r.workspaceId); for (const f of fix.chosen) f.state = standsNow(f, fix.made.has(f.id), text);
         fix.r.repair!.state = job.result === 'ok' ? 'done' : job.result!; tell(fix.r); return;
       }
-      if (job.result === 'ok') setImmediate(() => { byItself(job, now).catch(e => log('review', 'no second opinion: ' + (e as Error).message)); });
+      if (job.result !== 'stopped') setImmediate(() => { byItself(job, now).catch(e => log('review', 'no second opinion: ' + (e as Error).message)); });
     } catch (e) { log('review', 'the end of an answer could not be looked at: ' + (e as Error).message); }
   });
 
@@ -256,13 +280,43 @@ function install(d: PartDeps) {
   const place = (id: string) => { const w = workspaces.list().find(x => x.id === id); if (!w) throw fail(404, 'That workspace does not exist'); return w; };
   const one = (id: string) => { const r = all.get(id); if (!r) throw fail(404, 'That second opinion is not there any more. Ask for it again.'); return r; };
   const names = (v: unknown): string[] => { if (!Array.isArray(v) || v.length > MOST_NEVER || v.some(f => typeof f !== 'string' || f.length > 1000)) throw fail(400, 'Choose the files'); return [...new Set(v as string[])]; };
-  const page = async (ws: string) => ({ settings: get(ws), choices: (await core.parts.team.choices()).map((c: { id: string }) => { const p = brains.get(c.id)?.row.config.price; return { ...c, ...(p ? { price: p } : {}) }; }), budget: budget(), spent: spent().usd, reviews: [...all.values()].filter(r => r.workspaceId === ws).map(view) });
+  /** Where a model of this PC would run, in the words of the Models page. null: another program runs it, so Atlas cannot tell. */
+  const fitFor = (b: Brain, hw: Awaited<ReturnType<typeof core.catalog.hardware>>) => {
+    if (b.row.kind !== 'builtin-text') return null;
+    const size = (f: unknown) => { try { return typeof f === 'string' ? fs.statSync(f).size : 0; } catch { return 0; } }, c = b.row.config, bytes = size(c.modelPath); if (!bytes) return null;
+    const f = fitOf(bytes, size(c.mmprojPath), hw, core.catalog.runMode(), undefined, b.experts?.()); return { fit: f.fit, words: f.words };
+  };
+  const codingPage = async () => {
+    const hw = calm(await core.catalog.hardware()), room = hw.gpu.found ? budgetMb(hw) : 0;
+    const choices = (await core.parts.team.choices()).map((c: { id: string; online: boolean }) => { const b = brains.get(c.id)!, f = c.online ? null : fitFor(b, hw); return { ...c, ...(b.managed && b.usesLocalGpu ? { needMb: b.needMb() } : {}), ...(f ? { fit: f.fit, fitWords: f.words } : {}) }; });
+    return { models: coding(), choices, roomMb: room };
+  };
+  const page = async (ws: string) => ({ settings: get(ws), coding: coding(), choices: (await core.parts.team.choices()).map((c: { id: string }) => { const p = brains.get(c.id)?.row.config.price; return { ...c, ...(p ? { price: p } : {}) }; }), budget: budget(), spent: spent().usd, reviews: [...all.values()].filter(r => r.workspaceId === ws).map(view) });
   Object.assign(routes, {
+    'GET /api/coding-models': () => codingPage(),
+    // { primary?, backup?, when?, repair? } for all projects.
+    'PUT /api/coding-models': async req => {
+      const b = await readJson(req), { missing, ...was } = coding(), next = { ...was }; if (!b || typeof b !== 'object' || Array.isArray(b)) throw fail(400, 'Choose one of the models in the list');
+      const choices: { id: string; online: boolean }[] = await core.parts.team.choices(), one = (v: unknown) => { const c = v === '' ? null : choices.find(x => x.id === v); if (c === undefined) throw fail(400, 'Choose one of the models in the list'); return c; };
+      if (b.primary !== undefined) next.primary = one(b.primary)?.id ?? '';
+      if (b.backup !== undefined) {
+        const c = one(b.backup); if (c?.online) throw fail(400, 'The backup model works in every project, so it cannot be one on the internet. For one project you can choose such a model for a second opinion.');
+        next.backup = c?.id ?? '';
+      }
+      if (b.when !== undefined) { if (!WHEN.includes(b.when)) throw fail(400, 'Choose when the backup model works'); next.when = b.when; }
+      if (b.repair !== undefined) { if (!REPAIR.includes(b.repair)) throw fail(400, 'Choose who picks what is repaired'); next.repair = b.repair; }
+      if (next.backup && next.backup === next.primary) throw fail(400, 'Choose two different models. A model that looks at its own work tends to miss the same things again.');
+      store.setSetting(CODING, next);
+      const name = (id: string) => brains.get(id)?.row.name ?? '-';
+      if (was.primary !== next.primary || was.backup !== next.backup || missing) store.logChange('owner', `Models for coding. Primary: ${name(next.primary)}. Backup: ${name(next.backup)}`, null, null);
+      if (was.backup !== next.backup) for (const r of [...all.values()]) if (r.backup && r.state === 'ready') stop(r);
+      d.changed(); return codingPage();
+    },
     [`GET /api/second-look/${W}`]: (_q, _r, _u, m) => page(place(m[1]).id),
     [`PUT /api/second-look/${W}`]: async (req, _r, _u, m) => {
       const b = await readJson(req), w = place(m[1]), was = get(w.id), next = { ...was };
       if (!b || typeof b !== 'object' || Array.isArray(b)) throw fail(400, 'Choose who gives the second opinion');
-      if (b.brain !== undefined) { if (b.brain !== '' && !(await core.parts.team.choices()).some((c: { id: string }) => c.id === b.brain)) throw fail(400, 'Choose one of the models in the list'); next.brain = b.brain; }
+      if (b.brain !== undefined) { if (b.brain !== '' && b.brain !== NOBODY && !(await core.parts.team.choices()).some((c: { id: string }) => c.id === b.brain)) throw fail(400, 'Choose one of the models in the list'); next.brain = b.brain; }
       if (b.when !== undefined) { if (!WHEN.includes(b.when)) throw fail(400, 'Choose who gives the second opinion'); next.when = b.when; }
       if (b.send !== undefined) { if (!SEND.includes(b.send)) throw fail(400, 'Choose who gives the second opinion'); next.send = b.send; }
       if (b.repair !== undefined) { if (!REPAIR.includes(b.repair)) throw fail(400, 'Choose who gives the second opinion'); next.repair = b.repair; }
@@ -272,7 +326,7 @@ function install(d: PartDeps) {
       if (next.send === 'always' || (most !== undefined && most > budget())) pin(req);
       if (most !== undefined && most !== budget()) { store.setSetting(BUDGET, most); store.logChange('owner', `Second opinions that Atlas sends by itself: at most $${most} a month`, null, null); }
       put(w.id, next);
-      if (was.brain !== next.brain || was.send !== next.send || was.when !== next.when) store.logChange('owner', `Second opinion in the project "${w.name}": ${next.brain ? `by "${brains.get(next.brain)?.row.name}", ${next.send === 'always' ? 'sent without asking' : 'Atlas asks before it sends'}` : 'nobody'}`, null, null);
+      if (was.brain !== next.brain || was.send !== next.send || was.when !== next.when) store.logChange('owner', `Second opinion in the project "${w.name}": ${next.brain === NOBODY ? 'nobody' : next.brain ? `by "${brains.get(next.brain)?.row.name}", ${next.send === 'always' ? 'sent without asking' : 'Atlas asks before it sends'}` : 'as for all projects'}`, null, null);
       // A package that waits was made for the model that was chosen then.
       if (was.brain !== next.brain) for (const r of [...all.values()]) if (r.workspaceId === w.id && r.state === 'ready') stop(r);
       d.changed(); return page(w.id);

@@ -1,6 +1,7 @@
 // The second opinion (src/core/parts/online-review.ts) without any real model: a small project, a pretend coder that makes a fault, and a
 // pretend stronger model "on the internet" that finds it. Ask for anything in the workspace "Tip calculator".
 //   node tools/dev/demo-second.ts [port]     ATLAS_DEMO_PIN=480215: a PIN is set     ATLAS_DEMO_SAY=good: it finds nothing; fail: no answer
+//   ATLAS_DEMO_BACKUP=1: "Coder 7B" is the primary model and "Large 24B", also on this PC, the backup
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -36,6 +37,7 @@ const server = http.createServer(async (req, res) => {
   }
   const said = (b.messages ?? []).map((m: any) => String(m.content ?? ''));
   const send = (delta: object, end: string) => res.writeHead(200, { 'Content-Type': 'text/event-stream' }).end(`data: ${JSON.stringify({ choices: [{ delta, finish_reason: end }] })}\n\ndata: [DONE]\n\n`);
+  if (said[0]?.startsWith('You give a second opinion')) return void send({ content: JSON.stringify(words) }, 'stop');
   const used = (b.messages ?? []).filter((m: any) => m.role === 'tool').length;
   const again = said.some((t: string) => /Round to whole cents/.test(t));
   const file = again ? [{ path: 'tip.js', content: TIP.replace('bill * 0.15', 'Math.round(bill * 15) / 100').replace('bill / people', 'people > 0 ? bill / people : bill') }] : [{ path: 'tip.js', content: TIP }, { path: 'guests.csv', content: 'name,share\nAda,12\n' }];
@@ -52,6 +54,10 @@ core.tools.unregister('try_page');
 core.safety.set({ reach: 'internet' });
 core.brains.add({ name: 'Coder 7B', kind: 'openai', config: { url: `${at}/v1`, model: 'coder-7b' } });
 core.brains.add({ name: 'Big Model', kind: 'ollama', config: { url: at, model: 'big:cloud', price: { in: 3, out: 15 } } });
+if (process.env.ATLAS_DEMO_BACKUP) {
+  const large = core.brains.add({ name: 'Large 24B', kind: 'openai', config: { url: `${at}/v1`, model: 'large-24b' } }).row.id;
+  core.store.setSetting('coding.models', { primary: core.brains.list().find(b => b.row.name === 'Coder 7B')!.row.id, backup: large });
+}
 const folder = path.join(tmpDir('demo-second-work'), 'tips');
 fs.mkdirSync(folder);
 fs.writeFileSync(path.join(folder, 'README.md'), '# Tips\n\nA small calculator for tips.\n');

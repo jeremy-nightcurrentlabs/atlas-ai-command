@@ -40,3 +40,6 @@ dialog.confirm.ws-second-box { --box-w: 640px; }
 .ws-second-rest .option-name { font-size: 15px; overflow-wrap: anywhere; hyphens: auto; }
 .ws-second-rest .option-sub { display: block; color: var(--text-2); font-size: 14px; }
 .ws-second-words pre { max-height: 28vh; margin: 8px 0 0; padding: 10px 12px; overflow: auto; border-radius: var(--r-ctl); background: var(--inset); font: 500 13px/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ws-second-tips { margin: 12px 0; }
+.ws-second-tips summary { min-height: 32px; padding: 5px 0; color: var(--brass); font-size: 15px; font-weight: 600; cursor: pointer; }
+.ws-second-tips ul { display: grid; gap: 6px; margin: 4px 0 0; padding-inline-start: 20px; color: var(--text-2); font-size: 14.5px; line-height: 1.45; }
