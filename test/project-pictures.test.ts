@@ -162,8 +162,9 @@ test('a picture can be made anew in other words, the earlier one comes back, and
     let now = (await d.call(d.w.id)).data.pictures.find((p: any) => p.path === stage.path);
     assert.equal(now.back, true);
     assert.match(now.shows, /red curtain/);
-    await d.call(`${d.w.id}/back`, { path: stage.path });
+    const back = await d.call(`${d.w.id}/back`, { path: stage.path });
     assert.ok(d.read(stage.path).equals(first));
+    assert.equal(back.data.pictures.find((p: any) => p.path === stage.path).shows, stage.shows, 'with its own words');
     await d.call(`${d.w.id}/back`, { path: stage.path });
     assert.ok(d.read(stage.path).equals(second), 'and forth again');
     const photo = photoPlace(300, 300);

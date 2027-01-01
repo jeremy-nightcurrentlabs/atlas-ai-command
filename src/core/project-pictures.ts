@@ -11,7 +11,9 @@ export type ItemState = 'waiting' | 'making' | 'done' | 'failed' | 'photo';
 export type Item = Want & { state: ItemState; why?: string; step?: number; of?: number; at?: number };
 export type Phase = 'download' | 'load' | 'make' | 'back' | 'done' | 'stopped' | 'failed';
 /** What is kept of a picture that was made. kept: the version before this one, under "Kept versions". own: the person put a picture of their own there. */
-export type Made = Want & { seed?: number; model?: string; answer?: string; at: number; kept?: string; photo?: true; own?: true };
+/** What was made. kept: the version before it, and was: what belonged to that one. */
+type Version = { seed?: number; model?: string; photo?: true; own?: true };
+export type Made = Want & Version & { answer?: string; at: number; kept?: string; was?: Version & Pick<Want, 'shows' | 'people'> };
 
 export const MOST = 12;
 const LEAST_SIDE = 256,

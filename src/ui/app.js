@@ -40,7 +40,7 @@ export const live = {
   state: null,
   connected: false,
   safety: null,          // the last answer of GET /api/safety, for the verdict shown on every screen
-  handlers: { state: [], delta: [], reset: [], plan: [], heard: [], pace: [], finished: [], connection: [], safety: [], look: [], tool: [], reminder: [], terminal: [], codemap: [], mesh: [], chromium: [], speech: [], talker: [], preview: [], proof: [], home: [], 'home-live': [], 'home-news': [], 'self-check': [], checkins: [], tuning: [], tests: [], flow: [], tasks: [], 'second-look': [] },
+  handlers: { state: [], delta: [], reset: [], plan: [], heard: [], pace: [], finished: [], connection: [], safety: [], look: [], tool: [], reminder: [], terminal: [], codemap: [], mesh: [], chromium: [], speech: [], talker: [], preview: [], proof: [], home: [], 'home-live': [], 'home-news': [], 'self-check': [], checkins: [], tuning: [], tests: [], flow: [], tasks: [], 'second-look': [], pictures: [] },
   on(ev, fn) { this.handlers[ev].push(fn); },
   emit(ev, data) { for (const fn of this.handlers[ev]) { try { fn(data); } catch (e) { console.warn(e); } } },
   /** Ask the core for the Safety picture again (never asks for the PIN by itself). */

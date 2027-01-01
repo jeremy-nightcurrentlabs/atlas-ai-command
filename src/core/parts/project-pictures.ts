@@ -66,6 +66,8 @@ function install(d: PartDeps) {
       log('pictures', `what was made could not be written down: ${(error as Error).message}`);
     }
   };
+  /** What belongs to one version of a picture, and so goes back with it. */
+  const about = ({ shows, people, model, seed, photo, own }: Made): Made['was'] => ({ shows, people, model, seed, photo, own });
   // A workspace that was taken out of Atlas takes its descriptions along.
   try {
     const there = new Set(workspaces.list().map(w => `${w.id}.json`));
@@ -157,8 +159,9 @@ function install(d: PartDeps) {
     core.answers.wrote(r.view.answer, w, out);
     item.path = out.path;
     item.at = Date.now();
-    const { path: p, shows, style, place, people, width, height } = item;
-    remember(w, { path: p, shows, style, place, people, width, height, at: item.at, answer: r.view.answer, kept: out.kept, ...more });
+    const { path: p, shows, style, place, people, width, height } = item,
+      had = load(w).find(x => same(x.path, p));
+    remember(w, { was: had && about(had), path: p, shows, style, place, people, width, height, at: item.at, answer: r.view.answer, kept: out.kept, ...more });
     if (of) jobs.touched(of, [p]);
   };
 
@@ -454,7 +457,7 @@ function install(d: PartDeps) {
     return {
       pictures: load(ws)
         .toReversed()
-        .flatMap(({ answer: _a, seed: _s, kept, ...m }) => {
+        .flatMap(({ answer: _a, seed: _s, was: _w, kept, ...m }) => {
           const full = fullOf(ws, m.path);
           return full ? [{ ...m, changedAt: fs.statSync(full).mtimeMs, back: !!kept && workspaces.keptPrint(ws, kept, true) !== null }] : [];
         }),
@@ -498,7 +501,7 @@ function install(d: PartDeps) {
     workspaces.restore(ws, had.kept);
     // What was there until now was kept by that, so the same button brings it back.
     const kept = workspaces.kept(ws).find((k: { path: string }) => same(k.path, had.path)) as { id: string } | undefined;
-    remember(ws, { ...had, kept: kept?.id, photo: undefined, at: Date.now() });
+    remember(ws, { ...had, photo: undefined, own: undefined, ...had.was, was: about(had), kept: kept?.id, at: Date.now() });
     return view(ws);
   };
   routes[`POST ${W}/stop`] = async (req, _r, _u, m) => {
@@ -531,7 +534,7 @@ function install(d: PartDeps) {
     const bytes = Buffer.concat(all);
     if (!isPng(bytes)) throw fail(400, 'That is not a picture Atlas can use.');
     const out = workspaces.writePicture(ws, had.path, bytes);
-    remember(ws, { ...had, kept: out.kept, photo: undefined, own: true, at: Date.now() });
+    remember(ws, { ...had, was: about(had), kept: out.kept, photo: undefined, own: true, at: Date.now() });
     return view(ws);
   };
 
