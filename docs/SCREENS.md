@@ -21,6 +21,14 @@ is quieter, smaller, or one press away.
   `page-settings.js`. The button is put there by itself.
 - The same setting may stand on several screens. It is one value in the core, and widening it asks the same question everywhere.
 
+## Features people would miss
+
+- A useful feature that does not stand in sight is told with `addTip()` (`tips.js`; those of the Workspace are in `ws-features.js`). It then
+  stands in the list behind "Features", and it may come as a tip.
+- A tip comes at most once a day on all screens together, at a calm moment that fits, and never again after a no. Do not build another
+  kind of hint card.
+- What lets a model do more stands in the list only. It is never pushed with a tip.
+
 ## Looks
 
 - Colours, corners and sizes come from `tokens.css`. No screen names a colour. Night and Day must both be right.

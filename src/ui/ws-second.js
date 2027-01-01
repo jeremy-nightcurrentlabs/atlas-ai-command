@@ -566,6 +566,13 @@ export function secondDesk(o) {
 
   return {
     load,
+    setup,
+    pair,
+    /** For the tips: who looks at the work of this project, and how many models there are for it. */
+    looks(id) {
+      const k = known.get(id);
+      return { backup: byBackup(id), second: !!reviewer(id) && !byBackup(id), own: k?.choices.filter(c => !c.online).length ?? 0, online: !!k?.choices.some(c => c.online) };
+    },
     /** Beside "Which model does what". */
     line(id, name) {
       here = name;

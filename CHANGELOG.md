@@ -9,6 +9,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Tips for features you might miss:** now and then, when it fits what you are doing, the Workspace shows a small card with one useful feature, such as a checker that repairs mistakes, a second opinion, a plan before the work begins, or talking instead of typing. One button turns it on or opens it. There is at most one tip a day, a "No thanks" is for good, and "Show tips?" in the Settings turns all of them off.
+- **All features in one place:** "Features" at the top of the Workspace lists what Atlas can do there and what is on already, with the options for experienced users folded away below.
 - **Close files with an X:** every open file in the Workspace has an X on its tab, previews too. When something is not saved, Atlas asks first.
 - **Everyday file work in the Workspace:** copy, cut, paste, duplicate and move files, drop files in from your PC, sort the list, see two files side by side, and use a menu with the right mouse button on files and tabs. Files that other programs add show up, and open tabs stay open when you change folders.
 - **A better editor:** undo takes back whole words and still works after you look at another file, long lines can wrap, and there is Replace and "Go to a line". Text you had not saved is offered again after a crash.

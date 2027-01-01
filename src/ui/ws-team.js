@@ -186,6 +186,7 @@ export function teamDesk(o) {
 
   return {
     load,
+    open,
     known: id => known.has(id),
     /** Is there an online model to choose? Undefined while this is not known. */
     online: id => (known.has(id) ? known.get(id).choices.some(c => c.online) : undefined),
