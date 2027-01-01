@@ -1,5 +1,5 @@
 // Activity: the finished work, newest first, grouped by day. Counts and timings only.
-import { h, swap, api, num, dur, cap, kindWord, nameNode, TOKENS_HINT, plainBrain } from './util.js';
+import { h, swap, api, act, num, dur, cap, kindWord, nameNode, TOKENS_HINT, plainBrain } from './util.js';
 import { locale } from './words.js';
 import { icon } from './icons.js';
 import { keptPath, onKept, openPicture } from './picture-keep.js';
@@ -11,7 +11,7 @@ export function init(el, l) {
   root = el; live = l;
   onKept(() => { if (rows) render(); });
   body = h('div', { class: 'panel flush' });
-  const refresh = h('button', { type: 'button', class: 'btn small', onclick: load }, icon('refresh', 15), h('span', { text: 'Look again' }));
+  const refresh = h('button', { type: 'button', class: 'btn small', onclick: e => act(e.currentTarget, load) }, icon('refresh', 15), h('span', { text: 'Look again' }));
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Activity' }),
       h('p', { class: 'lead', text: 'What Atlas has done, newest first. Only counts and times are kept, never what was asked or answered.' }), refresh),

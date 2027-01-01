@@ -112,7 +112,7 @@ function renderSettings() {
     view = await api('/api/channels/settings', { method: 'POST', body: { defaultBrain: brain.value } });
     toast(brain.value ? `Saved: ${texters.find(b => b.id === brain.value)?.name || 'that brain'} answers in chat.` : 'Saved: Atlas chooses the brain for chat.');
     render();
-  }));
+  }).then(() => { brain.value = view.settings?.defaultBrain || ''; }));      // what was not saved does not stay chosen
 
   if (roomsDraft === null) roomsDraft = (s.rooms || []).join('\n');
   const rooms = h('textarea', { id: 'chat-rooms', rows: 4, spellcheck: 'false', 'data-key': 'chat-rooms', placeholder: '!abcdefgh:example.org' });

@@ -37,6 +37,7 @@ const pic = {
   current: null,      // finished JobView shown large
   strip: [],          // last few finished picture jobs
   error: '',
+  prompt: '',         // the words of the picture being made
   sized: false,       // the person typed a size of their own
 };
 
@@ -59,7 +60,7 @@ export function init(el, l) {
   els.useToolsSub = h('p', { id: 'chat-tools-sub', class: 'composer-note' });
   els.toolsOff = h('div', { hidden: true });
   els.useToolsLine = h('label', { class: 'pick-pill', for: 'chat-tools' }, els.useTools, icon('tools', 16), h('span', { text: 'Let Atlas use tools' }));
-  els.input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); els.form.requestSubmit(); } });
+  els.input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); els.form.requestSubmit(); } });
 
   talk = liveTalk({ key: 'try', here: () => location.hash === '#/try' && els.mode === 'answer', say: sayAloud, asks: () => (live.state?.approvals || []).some(a => a.space === 'dashboard'),
     keep: words => { els.input.value = [els.input.value.trim(), words].filter(Boolean).join(' '); }, cover: on => { els.form.hidden = on; },
@@ -78,6 +79,7 @@ export function init(el, l) {
 
   els.picBrain = h('select', { id: 'pic-brain', onchange: e => { pic.brainId = e.target.value; window.atlasKeep.set(PIC_BRAIN, pic.brainId); setPicDefaults(); } });
   els.prompt = h('textarea', { id: 'pic-prompt', rows: 3, placeholder: 'A lighthouse at dusk, oil painting' });
+  els.prompt.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.target.form.requestSubmit(); } });
   els.width = h('input', { id: 'pic-w', type: 'number', min: 64, max: 4096, step: 64, value: 1024, oninput: () => { pic.sized = true; } });
   els.height = h('input', { id: 'pic-h', type: 'number', min: 64, max: 4096, step: 64, value: 1024, oninput: () => { pic.sized = true; } });
   els.seed = h('input', { id: 'pic-seed', type: 'number', min: 0, placeholder: 'Any' });
@@ -230,7 +232,7 @@ function sendChat() {
   const text = els.input.value.trim();
   if (!text || chat.jobId) return;
   if (!chat.brainId) { toast('Choose a brain first.', true); return; }
-  els.input.value = ''; send(text);
+  els.input.value = ''; els.input.focus(); send(text);
 }
 async function send(text, aloud = false) {
   chat.turns.push({ role: 'user', content: text });
@@ -252,7 +254,10 @@ async function send(text, aloud = false) {
     renderLog(); return { job };
   } catch (e) {
     turn.status = 'failed'; turn.content = ''; turn.error = e.message;
-    if (e.refused) leaveOut(turn);
+    // Words that did not get through go back in the box, unless the next ones already stand there.
+    const back = !aloud && !els.input.value.trim();
+    if (back) els.input.value = text;
+    if (e.refused || back) leaveOut(turn);
     setWriting(false);
     els.pace.clear();
     renderLog(); return { error: e };
@@ -266,6 +271,7 @@ async function stopChat() {
   if (!chat.jobId) return;
   if (tooSoon(chat.stopSince)) { toast(EARLY_WORDS); return; }
   await act(els.stop, () => api(`/api/jobs/${encodeURIComponent(chat.jobId)}/stop`, { method: 'POST' }));
+  if (!chat.jobId && document.activeElement === document.body) els.input.focus({ preventScroll: true });
 }
 
 function newChat() {
@@ -274,10 +280,12 @@ function newChat() {
 }
 
 function setWriting(on) {
+  const onStop = document.activeElement === els.stop;
   els.stop.hidden = !on;
   els.send.hidden = on;
   els.send.disabled = on || !chat.brainId;
   if (!on) chat.jobId = null;
+  if (onStop && !on) els.input.focus({ preventScroll: true });
 }
 
 function brainWhere(id) { return (live.state?.brains || []).find(b => b.id === id)?.where || ''; }
@@ -412,8 +420,9 @@ function paintStream(jobId) {
 // ---------------- pictures ----------------
 
 async function makePicture() {
+  if (els.make.disabled && pic.brainId) return;      // one is being made already
   const prompt = els.prompt.value.trim();
-  if (!prompt) { toast('Describe the picture first.', true); return; }
+  if (!prompt) { toast('Describe the picture first.', true); els.prompt.focus(); return; }
   if (!pic.brainId) { toast('Choose a brain that can draw.', true); return; }
   const body = { brainId: pic.brainId, prompt };
   // On Automatic the model's own size is used, unless the person typed one.
@@ -422,10 +431,10 @@ async function makePicture() {
   pic.error = '';
   await act(els.make, async () => {
     const job = await api('/api/picture', { method: 'POST', body });
-    pic.jobId = job.id;
-    els.make.disabled = true;
+    pic.jobId = job.id; pic.prompt = prompt;
     renderPicStatus(live.state);
   });
+  els.make.disabled = !pic.brainId || !!pic.jobId;
 }
 
 function renderPicStatus(st) {
@@ -458,7 +467,7 @@ function onPictureFinished(j) {
   pic.jobId = null;
   els.make.disabled = !pic.brainId;
   if (j.result === 'ok') {
-    j.prompt = els.prompt.value.trim();
+    j.prompt = pic.prompt;
     pic.current = j;
     pic.strip.unshift(j);
     pic.strip = pic.strip.slice(0, 6);
@@ -481,7 +490,7 @@ function renderPicture() {
     h('p', { class: 'meta detail-only' }, [j.seed !== undefined ? `Seed ${j.seed}: use the same number to get the same picture again` : null, plainBrain(j.brainName, j.ranOn), `waited ${dur(j.waitMs)}`, `made in ${dur(j.runMs)}`, j.detail || null].filter(Boolean).join(' · ')),
   ] : h('div', { class: 'pic-frame' }, h('div', { class: 'pic-empty' }, icon('picture', 26), h('span', { text: 'Your picture will appear here.' }))));
   swap(els.strip, pic.strip.length > 1 ? pic.strip.map(p => {
-    const b = h('button', { type: 'button', class: `thumb${p === j ? ' on' : ''}`, 'aria-label': `Show picture with seed ${p.seed ?? ''}` }, pictureImg(p, 'thumb-img'));
+    const b = h('button', { type: 'button', class: `thumb${p === j ? ' on' : ''}`, 'data-key': 'pic-thumb-' + p.id, 'aria-label': `Show picture with seed ${p.seed ?? ''}` }, pictureImg(p, 'thumb-img'));
     b.addEventListener('click', () => { pic.current = p; renderPicture(); });
     return b;
   }) : null);

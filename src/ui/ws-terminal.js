@@ -4,6 +4,7 @@ import { h, swap, api, confirmBox, toast, act, when, dur } from './util.js';
 import { chromiumBlock } from './chromium.js';
 import { icon } from './icons.js';
 import { follow } from './follow.js';
+import { selectAll } from './ws-learned.js';
 import { isLifted, liftButton, leftNode, putBack } from './guards.js';
 
 const KEEP = 200_000;            // characters of output kept on the page for one run
@@ -79,11 +80,11 @@ function liftRow(x, redraw) {
  * `onOpen(open)` lets the screen give the panel room.
  */
 export function makeTerminal({ live, get, onOpen, allowChanges }) {
-  const st = { open: false, over: null, error: '', cur: '', runs: new Map(), typed: '', answer: '', timer: 0, loading: false, wsId: '' };
+  const st = { open: false, over: null, error: '', cur: '', runs: new Map(), typed: '', back: -1, draft: '', answer: '', timer: 0, loading: false, wsId: '' };
   const head = h('button', { type: 'button', class: 'ws-term-head', 'aria-expanded': 'false', 'data-key': 'term-toggle' });
   const body = h('div', { class: 'ws-term-body', hidden: true });
   const el = h('div', { class: 'ws-term' }, head, body);
-  let outEl = null, outFollow = null;
+  let outEl = null, outFollow = null, outOf = '';
 
   const wsNow = () => get() || null;
   const mine = () => (st.over?.runs || []).filter(r => r.workspaceId === wsNow()?.id);
@@ -239,6 +240,18 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
     const run = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'term-run' }, icon('open', 16), h('span', { text: 'Run' }));
     const problem = h('p', { class: 'note bad ws-term-problem', role: 'alert', hidden: true });
     const form = h('form', { class: 'ws-term-form' }, h('label', { for: 'term-command', text: 'Command' }), h('div', { class: 'ws-term-line' }, input, run), h('span', { class: 'hint', id: 'term-example', text: 'For example: node --version' }));
+    // Up and Down bring back earlier commands, as in any terminal. What was being typed comes back at the end.
+    input.addEventListener('input', () => { st.back = -1; });
+    input.addEventListener('keydown', e => {
+      const step = { ArrowUp: 1, ArrowDown: -1 }[e.key];
+      if (!step || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+      const past = [...new Set(mine().map(r => r.command))], to = st.back + step;
+      e.preventDefault();
+      if (to < -1 || to >= past.length) return;
+      if (st.back === -1) st.draft = input.value;
+      st.back = to; input.value = to === -1 ? st.draft : past[to];
+      input.setSelectionRange(input.value.length, input.value.length);
+    });
     form.addEventListener('submit', async e => {
       e.preventDefault();
       const command = input.value;
@@ -247,7 +260,7 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
       await act(run, async () => {
         try {
           const r = await api('/api/terminal/run', { method: 'POST', body: { workspaceId: w.id, command }, pinFor: `run the command ${command.trim().slice(0, 80)}` });
-          st.typed = ''; input.value = ''; st.cur = r.id; buf(r.id).info = r;
+          st.typed = ''; st.back = -1; input.value = ''; st.cur = r.id; buf(r.id).info = r;
           await load(); draw(); read(r.id).then(tick);
         } catch (err) {
           // What was typed stays in the box, and the reason is said beside it.
@@ -256,8 +269,12 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
       });
     });
 
-    outEl = h('pre', { class: 'ws-term-out', role: 'log', 'aria-live': 'off', tabindex: 0, 'aria-label': 'What the command printed' });
-    outFollow = follow(outEl, { words: 'New lines below' });
+    // The same run keeps its element, and with it the place the person scrolled to.
+    const keptAt = outEl && outOf === st.cur ? outEl.scrollTop : -1;
+    if (keptAt < 0) {
+      outEl = h('pre', { class: 'ws-term-out', role: 'log', 'aria-live': 'off', tabindex: 0, 'data-key': 'term-out', 'aria-label': 'What the command printed', onkeydown: selectAll });
+      outFollow = follow(outEl, { words: 'New lines below' }); outOf = st.cur;
+    }
     const answer = h('input', { type: 'text', id: 'term-answer', class: 'ws-term-input', value: st.answer, autocomplete: 'off', spellcheck: 'false', 'data-key': 'term-answer' });
     const sendBtn = h('button', { type: 'submit', class: 'btn', 'data-key': 'term-send' }, icon('send', 16), h('span', { text: 'Send answer' }));
     const stop = h('button', { type: 'button', class: 'btn danger-outline', 'data-key': 'term-stop' }, icon('stop', 16), h('span', { text: 'Stop it' }));
@@ -304,7 +321,7 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
       carefulPart(w),
       chromiumBlock(live, 'h3'),
       h('div', { class: 'ws-term-foot' }, h('span', { class: 'hint detail-only', text: st.over.note || '' }), off));
-    if (!cur) outEl = null;
+    if (!cur) outEl = null; else if (keptAt >= 0) outEl.scrollTop = keptAt;
     paintOutput();
     tick();
   }
@@ -335,7 +352,7 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
     /** The workspace on screen changed, or its look-only setting did. */
     async refresh() {
       const id = wsNow()?.id || '';
-      if (id !== st.wsId) { st.wsId = id; st.cur = ''; st.typed = ''; st.answer = ''; }
+      if (id !== st.wsId) { st.wsId = id; st.cur = ''; st.typed = ''; st.back = -1; st.answer = ''; }
       if (st.open) { await load(); draw(); } else drawHead();
     },
     isOpen: () => st.open,

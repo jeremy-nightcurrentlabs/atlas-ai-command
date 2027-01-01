@@ -2,7 +2,7 @@
 // The run itself is the core's (parts/ide.ts): it asks the same question first as when a model wants to run them.
 import { h, swap, api, act, confirmBox, dur, plural, when } from './util.js';
 import { icon } from './icons.js';
-import { label } from './ws-learned.js';
+import { label, selectAll } from './ws-learned.js';
 
 const BUSY = new Set(['asking', 'running']);
 /** The sentence at the top, and the colour of it. */
@@ -90,7 +90,7 @@ export function makeTests(o) {
       r.failures.length ? h('ul', { class: 'wi-fails', 'aria-label': 'What failed' }, r.failures.map(failure)) : null,
       r.good.length && !busy() ? h('details', { class: 'wi-more', open: r.state === 'passed' && r.good.length <= 30 }, h('summary', { text: `What passed (${r.good.length})` }),
         h('ul', { class: 'wi-good' }, r.good.map(n => h('li', {}, icon('check', 15), h('span', { translate: 'no', text: n }))))) : null,
-      r.output && !busy() ? h('details', { class: 'wi-more', open: r.state === 'broken' }, h('summary', { text: 'What the test program printed' }), h('pre', { class: 'wi-out', translate: 'no', tabindex: 0, text: r.output })) : null,
+      r.output && !busy() ? h('details', { class: 'wi-more', open: r.state === 'broken' }, h('summary', { text: 'What the test program printed' }), h('pre', { class: 'wi-out', translate: 'no', tabindex: 0, onkeydown: selectAll, text: r.output })) : null,
       r.command ? h('p', { class: 'wi-cmd detail-only' }, 'Command: ', h('code', { translate: 'no', text: r.command })) : null);
   }
 

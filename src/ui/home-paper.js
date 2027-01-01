@@ -3,7 +3,7 @@ import { h, swap, api, act, toast, modal, confirmBox } from './util.js';
 import { need } from './page-settings.js';
 import { locale } from './words.js';
 import { icon } from './icons.js';
-import { setupFold } from './home.js';
+import { setupFold, steady } from './home.js';
 
 const M = 10_000, SHARE = 1_000_000;
 const p = {}, order = { side: 'buy', by: 'money' };
@@ -18,7 +18,7 @@ const away = (url, text, cls) => h('a', { href: url, target: '_blank', rel: 'noo
 async function load() {
   clearTimeout(timer); if (p.root.hidden) return;
   try { view = await api('/api/home-paper', { noPin: true }); error = ''; } catch (e) { error = e.message; }
-  draw();
+  steady(draw);
   timer = setTimeout(load, 60_000);          // fresh prices once a minute, only while this is open
 }
 

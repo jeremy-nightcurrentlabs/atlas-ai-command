@@ -234,15 +234,17 @@ function projectBox(first) {
     });
   }
 
+  /** Ctrl+Enter presses the button that sends it, and in a box of one line Enter does. */
+  const pressOn = (key, line = false) => e => { if (e.key === 'Enter' && !e.isComposing && (line || e.ctrlKey || e.metaKey)) { e.preventDefault(); view.querySelector(`[data-key="${key}"]`)?.click(); } };
   const said = (author, when, text) => h('article', { class: 'gh-said' }, h('p', { class: 'gh-meta' }, h('strong', { text: author }), when ? `, ${ago(when)}` : ''), h('div', { class: 'gh-text', text: text || 'Nothing was written here.' }));
   const comment = n => {
-    const t = h('textarea', { id: 'gh-comment', rows: 3, maxlength: 5000 });
+    const t = h('textarea', { id: 'gh-comment', rows: 3, maxlength: 5000, onkeydown: pressOn('gh-send') });
     return h('div', { class: 'gh-write' }, h('div', { class: 'field' }, h('label', { for: 'gh-comment', text: 'Write a comment' }), t),
       h('div', { class: 'row' }, button('Send the comment', e => act(e.currentTarget, async () => {
         if (!t.value.trim()) { t.focus(); throw new Error('Write something first.'); }
         await api(`${at}/${kind}/${n}/comment`, { method: 'POST', body: { text: t.value }, pinFor: 'send your comment to GitHub' });
         toast('Sent the comment.'); open(n);
-      }), { ico: 'send' })));
+      }), { ico: 'send', key: 'gh-send' })));
   };
   function open(n) {
     load(back(), () => api(`${at}/${kind}/${n}`), i => {
@@ -291,7 +293,7 @@ function projectBox(first) {
   function form() {
     turn++;
     const isPull = kind === 'pulls', s = o.status;
-    const title = h('input', { id: 'gh-new-title', type: 'text', maxlength: 250, autocomplete: 'off' }), text = h('textarea', { id: 'gh-new-text', rows: 6, maxlength: 5000 });
+    const title = h('input', { id: 'gh-new-title', type: 'text', maxlength: 250, onkeydown: pressOn('gh-make', true), autocomplete: 'off' }), text = h('textarea', { id: 'gh-new-text', rows: 6, maxlength: 5000, onkeydown: pressOn('gh-make') });
     const into = h('input', { id: 'gh-new-into', type: 'text', maxlength: 200, autocomplete: 'off', spellcheck: 'false', placeholder: 'the main branch' });
     swap(view, back(), head(`New ${KIND[kind].one}`),
       isPull ? [h('p', { class: 'ws-ch-lead', text: `This asks to have your branch ${s.branch} taken into the main branch of ${project}.` }),
@@ -303,7 +305,7 @@ function projectBox(first) {
         if (!title.value.trim()) { title.focus(); throw new Error('Type a title first.'); }
         const out = await api(`${at}/${kind}`, { method: 'POST', body: { title: title.value, text: text.value, ...(isPull && into.value.trim() ? { into: into.value.trim() } : {}) }, pinFor: `make the ${KIND[kind].one} on GitHub` });
         toast(`Made ${KIND[kind].one} #${out.number}.`); open(out.number);
-      }), { ico: 'send', primary: true })));
+      }), { ico: 'send', primary: true, key: 'gh-make' })));
     title.focus();
   }
 

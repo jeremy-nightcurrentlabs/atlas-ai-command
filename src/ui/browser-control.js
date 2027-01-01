@@ -42,7 +42,15 @@ export function sites(v, at = 'bc') {
   const box = h('input', { type: 'text', id: `${at}-site`, 'data-key': `${at}-site`, placeholder: 'example.com', autocomplete: 'off', spellcheck: 'false', maxlength: 200 });
   box.value = els.typed || ''; box.addEventListener('input', () => { els.typed = box.value; });
   const form = h('form', { class: 'chromium-line' }, box, h('button', { type: 'submit', class: 'btn', 'data-key': 'bc-add', text: 'Add' }), button('any', 'warn', 'Allow every website...', b => anySite(b, true), 'btn ghost'));
-  form.addEventListener('submit', e => { e.preventDefault(); const s = box.value.trim(); if (s) { els.typed = ''; save(form.querySelector('[data-key="bc-add"]'), { sites: [...v.sites, s] }); } });
+  form.addEventListener('submit', e => { e.preventDefault(); addSite(); });
+  const addSite = async () => {
+    const s = box.value.trim(), before = view;
+    if (!s) { box.focus(); return; }
+    els.typed = '';
+    await save(form.querySelector('[data-key="bc-add"]'), { sites: [...v.sites, s] });
+    // What was refused stays in the box. After one that was added, the next can be typed at once.
+    if (view === before) els.typed = s; else document.getElementById(`${at}-site`)?.focus({ preventScroll: true });
+  };
   return [h('h3', { text: 'Sites Atlas may use without asking' }),
     h('p', { class: 'hint', text: 'For every other site Atlas asks once in each answer. Important steps are still asked about.' }),
     v.sites.length ? h('ul', { class: 'trusted-rows bc-list' }, v.sites.map(s => h('li', {}, h('span', { class: 'strong', text: s }), button(`site-${s}`, 'remove', 'Remove', b => save(b, { sites: v.sites.filter(x => x !== s) }), 'btn small ghost')))) : null,
@@ -66,7 +74,7 @@ function drawTools() {
   if (!v.browsers.length) { swap(el, row(what), h('p', { class: 'note', text: 'No Brave, Chrome, Edge, Vivaldi or Chromium was found on this PC. Install one of them, then come back here.' })); return; }
   if (!v.on) { swap(el, row(what, button('on', 'check', 'Turn it on', turnOn, 'btn'))); return; }
   const pick = h('select', { id: 'bc-browser', 'data-key': 'bc-browser' }, v.browsers.map(b => h('option', { value: b.id, text: b.name })));
-  pick.value = v.browser; pick.addEventListener('change', () => save(pick, { browser: pick.value }));
+  pick.value = v.browser; pick.addEventListener('change', async () => { await save(pick, { browser: pick.value }); pick.value = view.browser; });
   // What Atlas may do there is one press away; what it does right now stands in the row.
   const choices = h('details', { class: 'fold-more', open: els.open }, h('summary', { 'data-key': 'bc-choices' }, icon('down', 14), h('span', { text: 'What Atlas may do there' })),
     h('div', { class: 'bc-choices' },

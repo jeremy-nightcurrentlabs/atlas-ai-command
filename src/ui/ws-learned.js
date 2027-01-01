@@ -6,6 +6,13 @@ export const label = (ico, text, size = 17) => [icon(ico, size), h('span', { tex
 /** A box with more in it gets more room. */
 export const widen = el => { queueMicrotask(() => el.closest('dialog')?.classList.add('wide')); return el; };
 
+/** Ctrl+A in what a program printed chooses that, and not the whole screen. */
+export function selectAll(e) {
+  if (e.key.toLowerCase() !== 'a' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+  e.preventDefault();
+  document.getSelection().selectAllChildren(e.currentTarget);
+}
+
 /** Solutions that worked, which Atlas looks up for new requests (see solutions.ts): the owner turns it on, looks at them, deletes them, and names projects to leave out. */
 export async function learned() {
   let v, open = false;

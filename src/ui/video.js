@@ -13,6 +13,7 @@ export function videoPanel(l) {
   live = l;
   els.brain = h('select', { id: 'vid-brain', onchange: e => { vid.brainId = e.target.value; window.atlasKeep.set(BRAIN, vid.brainId); } });
   els.prompt = h('textarea', { id: 'vid-prompt', rows: 3, placeholder: 'Waves rolling onto a beach at sunset, the camera moves slowly forward' });
+  els.prompt.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); els.form.requestSubmit(); } });
   els.shape = h('select', { id: 'vid-shape', onchange: e => { shape = e.target.value; } }, h('option', { value: 'wide', text: 'Wide, like a TV' }), h('option', { value: 'tall', text: 'Tall, like a phone' }));
   els.seconds = h('select', { id: 'vid-seconds' }, [[2, 'About 2 seconds'], [3, 'About 3 seconds'], [5, 'About 5 seconds']].map(([n, text]) => h('option', { value: n, text })));
   els.seconds.value = '3';
@@ -55,8 +56,9 @@ export function videoState(st) {
 }
 
 async function make() {
+  if (els.make.disabled) return;      // one is being made already
   const prompt = els.prompt.value.trim();
-  if (!prompt) { toast('Describe the video first.', true); return; }
+  if (!prompt) { toast('Describe the video first.', true); els.prompt.focus(); return; }
   const c = (live.state?.brains || []).find(b => b.id === vid.brainId)?.config || {};
   const a = c.width || 832, b = c.height || 480, long = Math.max(a, b), short = Math.min(a, b);
   const body = { brainId: vid.brainId, prompt, seconds: Number(els.seconds.value), width: shape === 'tall' ? short : long, height: shape === 'tall' ? long : short };
@@ -65,9 +67,9 @@ async function make() {
   await act(els.make, async () => {
     const job = await api('/api/video', { method: 'POST', body });
     vid.jobId = job.id; vid.prompt = prompt;
-    els.make.disabled = true;
     renderStatus(live.state);
   });
+  els.make.disabled = !vid.brainId || !!vid.jobId;
 }
 
 function renderStatus(st) {

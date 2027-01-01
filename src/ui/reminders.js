@@ -73,7 +73,9 @@ function render() {
     return;
   }
   els.add.hidden = els.delivered.hidden = false;
-  renderOpen(); renderDone(); renderDelivered(); renderAdd();
+  renderOpen(); renderDone(); renderDelivered();
+  // Somebody is filling in the form right now: news from the core does not draw it anew under their hands.
+  if (!draft || !els.add.contains(document.activeElement)) renderAdd();
 }
 
 // ---------------- the calendars, read only ----------------
@@ -181,6 +183,9 @@ function fields(v, idp) {
   return { build, read, body, problem };
 }
 
+/** Enter makes a new line in the words. With Ctrl it sends the form. */
+const quickly = form => form.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); } });
+
 // ---------------- add ----------------
 
 function renderAdd() {
@@ -192,17 +197,21 @@ function renderAdd() {
     f.build(() => { addError = ''; renderAdd(); }),
     addError ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: addError })) : null,
     h('div', { class: 'row end' }, go));
+  for (const kind of ['input', 'change']) form.addEventListener(kind, () => Object.assign(draft, f.read()));
+  quickly(form);
   form.addEventListener('submit', async e => {
     e.preventDefault();
+    if (go.disabled) return;
     Object.assign(draft, f.read());
     addError = f.problem();
-    if (addError) { renderAdd(); return; }
+    if (addError) { renderAdd(); if (!draft.text.trim()) els.add.querySelector('#rem-text').focus(); return; }
     go.disabled = true;
     try {
       const r = await api('/api/reminders', { method: 'POST', body: f.body(false) });
       toast(`${r.kind === 'ask' ? 'Scheduled request' : 'Reminder'} set for ${plainWhen(r.dueAt)}.`);
       draft = null; addError = '';
       await load();
+      if (!root.hidden && document.activeElement === document.body) els.add.querySelector('#rem-text')?.focus({ preventScroll: true });
     } catch (err) { addError = err.cancelled ? '' : err.message; renderAdd(); }
     go.disabled = false;
   });
@@ -223,8 +232,10 @@ function change(r) {
     draw();
     const form = h('form', { class: 'rem-form' }, h('h2', { id: 'dialog-title', text: 'Change this reminder' }), holder, err,
       h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(false), text: 'Cancel' }), go));
+    quickly(form);
     form.addEventListener('submit', async e => {
       e.preventDefault();
+      if (go.disabled) return;
       const p = f.problem();
       if (p) { err.textContent = p; err.hidden = false; return; }
       go.disabled = true; done.busy(true);
