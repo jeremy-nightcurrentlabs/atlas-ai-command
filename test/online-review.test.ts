@@ -146,7 +146,10 @@ test('files that change all the time while it is sent: what goes out is always, 
     const storm = (async () => { while (on) { fs.writeFileSync(path.join(b.dir, 'a.js'), `${A}// ${++n}\n`); await sleep(n * 7 % 60); } })(), shown: string[] = []; let refused = 0;
     try {
       for (let i = 0; i < 25; i++) {
-        const r = await b.ok('POST', b.ws, { answer: job.id }), { text } = await b.ok('GET', `of/${r.id}/text`), sent = await b.call('POST', `of/${r.id}/send`, { print: r.print });
+        const r = await b.ok('POST', b.ws, { answer: job.id }), { text } = await b.ok('GET', `of/${r.id}/text`);
+        // On a fast computer the file may never change just between the two. Now and then it is made sure that it does.
+        if (i % 5 === 4) { const was = n; await until(() => n > was, 3000, 'a change'); }
+        const sent = await b.call('POST', `of/${r.id}/send`, { print: r.print });
         if (sent.status === 200) { shown.push(text); assert.equal((await b.done(r.id)).state, 'done'); } else { assert.equal(sent.status, 409); assert.match(sent.body.error, /nothing was sent|different from what you saw/); refused++; }
       }
     } finally { on = false; await storm; }

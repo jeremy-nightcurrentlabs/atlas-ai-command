@@ -467,7 +467,9 @@ jobs:
       - name: Install, as an owner does it
         run: |
           ls -la setup; hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" setup/*.dmg > /dev/null
-          ls -la "$RUNNER_TEMP/dmg"; ditto "$RUNNER_TEMP/dmg/Atlas AI Command.app" "$APP"; hdiutil detach "$RUNNER_TEMP/dmg"
+          ls -la "$RUNNER_TEMP/dmg"; ditto "$RUNNER_TEMP/dmg/Atlas AI Command.app" "$APP"
+          # A Mac is sometimes still looking through the opened file, and then does not let go of it at once.
+          hdiutil detach "$RUNNER_TEMP/dmg" || { sleep 15; hdiutil detach -force "$RUNNER_TEMP/dmg"; }
           [ "$(node -p 'require(process.env.APP + "/Contents/Resources/app/package.json").version')" = "$(node -p 'require("./package.json").version')" ]
           curl -sfL --retry 3 -o small.gguf "$MODEL"
       - name: Whole, signed, and for this processor
