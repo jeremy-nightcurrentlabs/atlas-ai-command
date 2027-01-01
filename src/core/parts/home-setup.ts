@@ -242,7 +242,7 @@ export class HomeSetup {
     }
   }
   private specs(i: Item): { l: Spec[]; words: string } {
-    const { deed } = i, zone = this.zone();
+    const { deed } = i;
     if (deed.do === 'own') { const { words, ...r } = this.wanted(deed.text); return { l: [{ ...r, kind: 'remind' }], words }; }
     if (deed.do !== 'timed') throw new Error('not a reminder');
     const kind = deed.text.startsWith('.') ? 'ask' as const : 'remind' as const, at = minutes(i.at!), base = { text: deed.text, kind };
