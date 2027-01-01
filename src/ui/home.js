@@ -14,6 +14,8 @@ import { readButton, talkBox } from './home-voice.js';
 import { liveTalk } from './home-live.js';
 import { earlierButton, openTalks, whenGone } from './talks.js';
 import { openReminder, plainText, plainWhen } from './reminders.js';
+import { unfinished } from './home-setup.js';
+import { addTip, tipBox } from './tips.js';
 
 let live = null;
 let view = null, error = '';
@@ -146,11 +148,15 @@ export const assistant = {
     a.lists = h('section', { id: 'home-side-lists' });
     a.watch = h('section', { id: 'home-watch' });
     a.phone = h('section', { id: 'home-phone' });
-    a.side = h('div', { class: 'home-side' }, a.soon, a.lists, a.watch, a.phone);
+    a.setup = h('section', { id: 'home-setup-link', hidden: true }, h('p', { class: 'home-p' }, h('a', { href: '#/home/setup', 'data-key': 'home-setup-side', text: 'Let Atlas set up your day' })));
+    addTip('home', { id: 'home-setup', icon: 'wand', title: 'Let Atlas set up your day', text: 'Atlas asks about your day, and builds your summary, your reminders and more from the answers.', button: 'Start',
+      run: () => { location.hash = '#/home/setup'; }, on: () => a.wizard === false, fits: () => a.wizard === true && !!view?.talk.length });      // an empty conversation has the card
+    a.tips = tipBox('home', { calm: () => location.hash === '#/home' && !!view && !view.typing && !view.game && !working().length && !a.form.hidden && !a.input.value.trim() });
+    a.side = h('div', { class: 'home-side' }, a.soon, a.lists, a.watch, a.phone, a.setup);
     el.append(
       h('div', { class: 'page-head' }, h('h1', { text: 'Home assistant' }), a.earlier, a.clear),
       h('div', { class: 'home-ask' },
-        h('div', { class: 'home-talk' }, a.log, h('div', { class: 'home-foot' }, a.trouble, a.now, a.live.panel, a.voice.bar, a.form)),
+        h('div', { class: 'home-talk' }, a.log, h('div', { class: 'home-foot' }, a.trouble, a.now, a.tips.el, a.live.panel, a.voice.bar, a.form)),
         a.side));
     new ResizeObserver(fitSide).observe(a.side);
     screen(el, drawAssistant);
@@ -158,7 +164,7 @@ export const assistant = {
     place({ find: id => (working().some(j => j.id === id) ? a.askEl : null), has: id => working().some(j => j.id === id), follow: card => a.follow.show(card), go: () => { location.hash = '#/home'; } });
     l.on('state', () => { if (!view || el.hidden) return; if (!!a.typing?.isConnected !== (view.typing || working().length > 0)) drawAssistant(); else drawDoing(); });
   },
-  show() { load(); a.follow.jump(); },
+  show() { load(); a.follow.jump(); unfinished().then(on => { if (a.wizard === on) return; a.wizard = on; if (view) drawAssistant(); }); },
 };
 
 async function send(text, btn = a.send) {
@@ -250,6 +256,9 @@ function drawAssistant() {
   const ids = new Set(view.talk.map(t => t.id));
   for (const id of bubbles.keys()) if (!ids.has(id)) bubbles.delete(id);
   a.hello ||= h('div', { class: 'try-hello' }, mark(52), h('h2', { text: 'What can I do for you?' }), h('p', { text: 'Reminders, searches and games in one place. Write to it here, or from a chat app on your phone.' }));
+  // The questions about the day are offered here until they were answered once and set up.
+  a.card ||= h('a', { class: 'hs-card', href: '#/home/setup', 'data-key': 'home-setup-go' }, icon('wand', 22), h('span', {}, h('strong', { text: 'Let Atlas set up your day' }), h('span', { text: 'A few short questions, and it runs with you.' })), icon('right', 16));
+  if (!a.wizard) a.card.remove(); else if (!a.card.parentNode) a.hello.querySelector('p').after(a.card);
   if (!a.typing) {
     a.doing = h('div', { class: 'msg-extra' }); a.askEl = h('div', { class: 'approval-slot' });
     a.stop = h('button', { type: 'button', class: 'btn small', 'data-key': 'home-stop' }, icon('stop', 15), h('span', { text: 'Stop' }));
@@ -262,7 +271,7 @@ function drawAssistant() {
   const last = nodes.at(-1), grew = last !== a.last || nodes.length !== a.count; a.last = last; a.count = nodes.length;
   keepNodes(a.log, nodes);
   if (grew) a.follow.wrote();
-  drawDoing(); drawChips(); drawSide();
+  drawDoing(); drawChips(); drawSide(); a.tips.check();
   if (a.next) { const t = a.next; a.next = ''; fill(t); }
 }
 
@@ -339,6 +348,7 @@ function drawLines() {
       : h('p', { class: 'empty', text: 'Atlas is not looking for anything.' }));
 }
 function drawSide() {
+  a.setup.hidden = !a.wizard || !view.talk.length;      // an empty conversation has the card
   drawLines();
   const on = live.state?.parts?.channels?.matrix === 'on' || Object.values(live.state?.parts?.['chat-apps'] ?? {}).includes('on'), rooms = view.rooms.length;
   swap(a.phone, h('div', { class: 'panel-head' }, h('h2', { text: 'On your phone' })),

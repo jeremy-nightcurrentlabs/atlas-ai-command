@@ -71,7 +71,7 @@ test('a snapshot fences the words of strangers, and only news of the right form 
 test('the summary: by code, each part by itself, on time once, late once, and only in private', async () => {
   const dir = tmpDir('checkins'); let rig = await makeRig({ dir }), { C, w, call, cmd, model } = await world(rig); model();
   try {
-    let t = await cmd('brief'); assert.match(t, /^Your summary for Thursday 24 December\.\n\nNo reminders for the rest of today and no word yet from my nightly check\.$/); assert.ok(!/calendar|Weather/i.test(t), 'what is not set up is left out');
+    let t = await cmd('brief'); assert.match(t, /^Your summary for Thursday 24 December\.\n\nNo reminders for the rest of today\.$/); assert.ok(!/calendar|Weather/i.test(t), 'what is not set up is left out');
     const v = await call('GET', '/api/home-checkins'); assert.deepEqual(v.data.brief.parts.filter((p: any) => !p.ready).map((p: any) => p.id), ['weather', 'calendar', 'parcels', 'mail', 'finds']);
     rig.core.store.setSetting('home.place', { town: 'Austin' }); await rig.core.parts.home.calendars.add('Family', FEED); rig.core.parts.reminders.create('owner', { text: 'Call the vet', dueAt: NOW + 2 * H }); rig.core.parts.reminders.create('owner', { text: 'Not today', dueAt: NOW + 30 * H });
     t = await cmd('brief'); assert.match(t, /Weather for Austin, Texas:\nNow: partly cloudy[^]*On your calendar:\n9:00 AM to 10:00 AM: Dentist \[Family\]\n\nReminders:\n9:00 AM: Call the vet\n/); assert.ok(!t.includes('Not today')); assert.match(t, /Open-Meteo\.com/);
@@ -87,6 +87,18 @@ test('the summary: by code, each part by itself, on time once, late once, and on
     await rig.close(); rig = await makeRig({ dir }); ({ C, w, call, cmd, model } = await world(rig)); model(); w.now = new Date(2026, 11, 26, 9, 0).getTime(); await C.tick(); await C.tick(); assert.equal(w.home.length, 1); assert.match(w.home[0], /It is late, because I was not awake at 7:30/);
     w.now = new Date(2026, 11, 27, 11, 0).getTime(); await C.tick(); assert.equal(w.home.length, 1); assert.match(C.view().brief.came, /left out/); w.now = new Date(2026, 11, 28, 7, 31).getTime(); await C.tick(); assert.equal(w.home.length, 2);
     await cmd('brief off'); w.now += 24 * H; await C.tick(); assert.equal(w.home.length, 2); assert.equal(w.asked.length, 0, 'no model sees any of it');
+  } finally { await rig.close(); }
+});
+
+test('the summary can greet by name, and come at another time at the weekend', async () => {
+  const rig = await makeRig(), { C, w, call, cmd } = await world(rig), at = (d: number, h: number, mi = 0) => new Date(2026, 11, d, h, mi).getTime();
+  try {
+    for (const b of [{ name: 5 }, { name: 'x'.repeat(61) }, { also: 'late' }, { also: { at: '9:00', days: [6] } }, { also: { at: '09:00', days: [] } }, { also: { at: '09:00' } }]) assert.equal((await call('POST', '/api/home-checkins/brief', b)).status, 400, JSON.stringify(b));
+    const v = (await call('POST', '/api/home-checkins/brief', { on: true, at: '07:30', name: ' Sam\n', also: { at: '09:00', days: [6, 0] } })).data.brief; assert.deepEqual([v.name, v.also], ['Sam', { at: '09:00', days: [0, 6] }]);
+    w.now = at(25, 7, 31); await C.tick(); assert.equal(w.home.length, 1); assert.match(w.home[0], /^Good morning, Sam\. Your summary for Friday 25 December\.\n/); w.now = at(26, 7, 31); await C.tick(); assert.equal(w.home.length, 1, 'not yet on a Saturday'); w.now = at(26, 9, 20); await C.tick(); assert.equal(w.home.length, 2); assert.match(w.home[1], /not awake at 9:00/);
+    w.now = at(26, 14); assert.match(await cmd('brief'), /^Good afternoon, Sam\./); w.now = at(26, 20); assert.match(await cmd('brief'), /^Good evening, Sam\./);
+    // One time for all days again, as it is said in the chat.
+    assert.match(await cmd('brief on'), /comes at 7:30 every day, and at 9:00 at the weekend\./); assert.match(await cmd('brief at 8:00'), /comes at 8:00 every day\./); assert.equal(C.state.brief.also, null); await call('POST', '/api/home-checkins/brief', { name: '' }); assert.match(await cmd('brief'), /^Your summary for/);
   } finally { await rig.close(); }
 });
 

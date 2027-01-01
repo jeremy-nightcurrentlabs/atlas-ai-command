@@ -23,6 +23,7 @@ import * as lists from './lists.js';
 import * as home from './home.js';
 import { paper } from './home-paper.js';
 import { abilities } from './home-abilities.js';
+import * as homeSetup from './home-setup.js';
 import * as approvals from './approvals.js';
 import * as setup from './setup.js';
 import * as activity from './activity.js';
@@ -64,6 +65,7 @@ const SCREENS = {
   dashboard: { title: 'Dashboard', mod: dashboard },
   home: { title: 'Home', tabs: [
     { id: '', key: 'home', ico: 'try', label: 'Assistant', title: 'Home assistant', mod: home.assistant },
+    { id: 'setup', key: 'home-setup', ico: 'home', label: 'Set up', title: 'Set up your home assistant', mod: homeSetup },
     { id: 'abilities', key: 'home-abilities', ico: 'wand', label: 'Abilities', title: 'Abilities', mod: abilities },
     { id: 'reminders', key: 'reminders', ico: 'bell', label: 'Reminders', title: 'Reminders', mod: reminders },
     { id: 'lists', key: 'home-lists', ico: 'check', label: 'Lists', title: 'Lists', mod: lists },
