@@ -116,11 +116,16 @@ export class Control extends EventEmitter {
       await sleep(200);
     }
   }
+  /** On a busy computer the browser can tell the new address late. When it still says that no website is open, the page itself is asked. */
+  private async late() {
+    const t = this.tabs.at(-1); if (!t || this.box || siteOf(t.url)) return;
+    const at = await this.where().catch(() => ''); if (siteOf(at) && !siteOf(t.url)) { t.url = at; t.seen = null; this.emit('change'); }
+  }
   /** Everything that does something goes through here, so that what the page answers in boxes is dealt with and told. */
   private async act(signal: AbortSignal, fn: () => Promise<void>): Promise<string[]> {
     if (this.doing) throw new Error('The browser is busy with something else. Try again in a moment.');
     this.doing = true; this.said = []; this.opened = ''; this.asking.clear();
-    try { await fn(); await this.rest(signal); return this.said; } finally { this.doing = false; }
+    try { await fn(); await this.rest(signal); await this.late(); return this.said; } finally { this.doing = false; }
   }
 
   goTo(u: URL, signal: AbortSignal) {

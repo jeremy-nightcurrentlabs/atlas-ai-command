@@ -129,6 +129,18 @@ test('a page is read and used, sites and important steps are asked about', { ski
   } finally { await r.close(); s.close(); other.close(); }
 });
 
+test('a page is read also when the browser tells its new address late', { skip, timeout: 60_000 }, async () => {
+  const s = await shop(), r = await rigWith({ anySite: true }); controlTest.websites = [s.host];
+  const open = async (to: string) => (await r.core.tools.call({ id: '1', name: 'browser_open', args: { address: `http://${s.host}${to}` } }, r.ctx())).text;
+  try {
+    assert.match(await open('/one'), /You are at \/one/);
+    const c = r.core.parts.browserControl.control, heard = c.heard.bind(c), ask = c.line.ask.bind(c.line), blank = { targetInfo: { url: 'about:blank' } };
+    c.heard = (m: string, ...rest: any[]) => { if (m !== 'Target.targetInfoChanged') heard(m, ...rest); };
+    c.line.ask = (m: string, ...rest: any[]) => (m === 'Target.getTargetInfo' ? Promise.resolve(blank) : ask(m, ...rest));
+    assert.match(await open('/two'), /You are at \/two/); assert.equal(c.url, `http://${s.host}/two`);
+  } finally { await r.close(); s.close(); }
+});
+
 test('a page cannot swap a button under a yes, and the owner can take over, stop and wipe it', { skip, timeout: 120_000 }, async () => {
   const s = await shop(), r = await rigWith(); controlTest.websites = [s.host];
   try {
