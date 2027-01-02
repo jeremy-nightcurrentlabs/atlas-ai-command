@@ -2,9 +2,12 @@
 
 # the test gives a wrong key on purpose
 9c76162839a3d0ee994f400b5b12b49bf6eeee1c:test/connectors.test.ts:generic-api-key:76
+64f61e7d769759531a835eca3f15166be74944bc:test/connectors.test.ts:generic-api-key:76
 
 # a made-up pass that the pretend eBay of the test hands out
 bcf7eae404a9a2abb7754b08a137051f2606e972:test/home-shopping.test.ts:generic-api-key:30
+b13d83fe785580a603bc2ad4693b617576c7f9b3:test/home-shopping.test.ts:generic-api-key:30
 
 # a made-up key, to test that keys are blacked out
 4863e6612a8c100d107b7d1a92ca11771d36d02c:test/solutions.test.ts:generic-api-key:14
+e59f5422b3b62d726e20ef6540f05228fe63c447:test/solutions.test.ts:generic-api-key:14
