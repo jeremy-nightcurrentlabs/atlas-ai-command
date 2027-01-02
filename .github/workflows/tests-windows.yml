@@ -27,6 +27,8 @@ jobs:
           "TEMP=$dir", "TMP=$dir" >> $env:GITHUB_ENV
       - run: npm ci
         env: { ATLAS_SKIP_ENGINES: '1' }
+      # Electron fetches its program when it is first used. Here it is fetched before the tests, so that none of them waits for it.
+      - run: node node_modules/electron/install.js
       - run: node tools/setup-engines.ts cpu
       - name: All tests but those of the service
         shell: cmd
