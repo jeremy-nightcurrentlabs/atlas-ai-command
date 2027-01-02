@@ -33,7 +33,8 @@ export function next(now: string, kind: string): string | null {
 }
 /** Lines for the changelog from the first lines of changes, for when nobody wrote any. Each once, without the ones that say nothing to an owner. */
 export function lines(subjects: string[]): string {
-  const say = subjects.map(s => s.trim().replace(/\.$/, '')).filter(s => s && !/^(Merge |Take in |Version \d|Bump )/.test(s));
+  const say = subjects.map(s => s.trim().replace(/\.$/, '')).filter(s => s && !/^(Merge |Take in |Version \d|Bump |(build|chore|ci|docs|refactor|style|test)(\(.*?\))?!?: )/.test(s))
+    .map(s => s.replace(/^[a-z]+(\(.*?\))?!?: /, '')).map(s => s[0].toUpperCase() + s.slice(1));
   return [...new Set(say)].map(s => `- ${s}.`).join('\n');
 }
 /** What F-Droid shows under "What's new": the first words of each change, as many as fit in the 500 characters it takes. */
@@ -97,7 +98,7 @@ if (import.meta.main) {
     fs.writeFileSync(at(words), short(part(read('CHANGELOG.md'), v) ?? '', page));
     if (!push) console.log(`This is ${v} now. Commit, and push to main to build, try and publish it.`);
     else {
-      git('add', words); git('commit', '--all', '--quiet', '--message', `Version ${v}`); git('push', '--quiet', 'origin', 'HEAD:main');
+      git('add', words); git('commit', '--all', '--quiet', '--message', `chore(release): ${v}`); git('push', '--quiet', 'origin', 'HEAD:main');
       console.log(`${v} is on its way. GitHub builds and tries it, and publishes it only if every check passes.`);
     }
   }

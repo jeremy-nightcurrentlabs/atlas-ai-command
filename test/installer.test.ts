@@ -48,6 +48,8 @@ test('the next number follows the rules of semver, and betas end in the version 
   for (const v of ['0.1.0-beta.4', '0.1.0', '1.2.3-beta.9', '2.0.0-beta.1']) for (const n of after(v)) assert.ok(newer(n!, v), `${n} is newer than ${v}`);
   assert.equal(next('0.1.0', 'other'), null); assert.equal(next('x', 'beta'), null);
   assert.equal(lines(['A door opens', 'Merge branch \'x\'', 'A door opens.', '', 'Version 0.1.0-beta.4', 'It closes again']), '- A door opens.\n- It closes again.');
+  // Commits say what kind of change they are: an owner hears of what is new, repaired or faster, without the mark in front.
+  assert.equal(lines(['feat(home): add a door', 'fix: close it again', 'chore(release): 0.1.0-beta.4', 'docs: tell about doors', 'perf(home)!: open it faster']), '- Add a door.\n- Close it again.\n- Open it faster.');
 });
 
 test('every engine goes in, and an installer without one is refused', () => {
