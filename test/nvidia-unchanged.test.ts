@@ -1,4 +1,4 @@
-// A computer with an NVIDIA card behaves as it did before other cards were known (commit 8cdc763). A stand-in
+// A computer with an NVIDIA card behaves as it did before other cards were known (commit ccfa7a8). A stand-in
 // nvidia-smi answers here; what is expected was recorded by running the same steps on that commit. Not tried on a real card.
 import test from 'node:test';
 import assert from 'node:assert/strict';

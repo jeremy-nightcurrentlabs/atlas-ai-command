@@ -72,7 +72,7 @@ The next step is a timed comparison on one PC: the same model, prompts and chat 
 
 ## Sources
 
-- Atlas code: [the original change](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/commit/52d6e57), [the planning code](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/src/core/experts.ts) and [its tests](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/test/experts.test.ts), which hold the part sizes read from the model file
+- Atlas code: [the original change](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/commit/ab5231f), [the planning code](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/src/core/experts.ts) and [its tests](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/test/experts.test.ts), which hold the part sizes read from the model file
 - [llama.cpp server options](https://raw.githubusercontent.com/ggml-org/llama.cpp/HEAD/tools/server/README.md)
 - [Qwen4 35B-A3B architecture](https://sebastianraschka.com/llm-architecture-gallery/models/qwen4-35b-a3b/), Sebastian Raschka
 - [Running Qwen4 35B-A3B locally](https://computingforgeeks.com/run-qwen4-35b-a3b-locally/), ComputingForGeeks

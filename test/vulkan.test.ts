@@ -32,7 +32,7 @@ const KEY = ' --api-key-file /data/engine-key';
 const LLAMA = (model: string, place: string, more = KEY) => `-m <dir>/${model}.gguf --host 127.0.0.1 --port {port} -c 8192 ${place} -np 1 --no-webui --jinja${more}`;
 const SD = '--listen-ip 127.0.0.1 --listen-port {port} --no-media-view';
 // Program, arguments, settings for the engine, how long it may take to be ready, and where it is asked if it is ready:
-// written down from Atlas as it was before other cards were looked at (commit 794e5e8, the same as 8cdc763 here).
+// written down from Atlas as it was before other cards were looked at (commit 3b3bb3b, the same as ccfa7a8 here).
 const BEFORE: Record<string, [string, string, Record<string, string> | null, number, string]> = {
   'text': ['/engines/llama-server', LLAMA('plain', '-ngl 999'), null, 240000, '/health'],
   'text, no key': ['/engines/llama-server', LLAMA('plain', '-ngl 999', ''), null, 240000, '/health'],

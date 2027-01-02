@@ -21,7 +21,7 @@ Binaries:
 Builds:
   - versionName: 0.1.0-beta.6
     versionCode: 100006
-    commit: f492326842102a3f459f2b28ae749de0552bf2d3
+    commit: 8e04edbc53988b2a704809dde7c34392658fd528
     subdir: mobile
     sudo:
       - apt-get update
