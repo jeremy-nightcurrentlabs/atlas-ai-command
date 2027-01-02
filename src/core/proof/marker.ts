@@ -3,7 +3,7 @@
 // The room is a second Electron process with Chromium's sandbox on. It is used for many markings and closed after a couple of
 // idle minutes. When it hangs, crashes or takes too long it is stopped and a new one is started for what was left.
 import { spawn, type ChildProcess } from '../programs.ts';
-import { createRequire } from 'node:module';
+import { electronHere } from '../electron.ts';
 import fs, { chooser } from '../rooms/fs.ts';
 import os from 'node:os';
 import path from 'node:path';
@@ -17,7 +17,7 @@ const START_MS = 40_000, QUIET_MS = 15_000, IDLE_MS = 120_000, CAN_AGAIN_MS = 60
 /** The Electron program: the one this runs in, or the one in node_modules. */
 export function findElectron(): string | null {
   if (process.versions.electron) return process.execPath;
-  try { const p = createRequire(import.meta.url)('electron') as unknown; return typeof p === 'string' && fs.existsSync(p) ? p : null; } catch { return null; }
+  return electronHere();
 }
 
 /** The packed app starts only itself, whatever file it is given: src/desktop/main.cjs then opens the room. */

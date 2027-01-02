@@ -7,7 +7,7 @@ import { spawn } from './programs.ts';
 import fs from './rooms/fs.ts';
 import os from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
+import { electronHere } from './electron.ts';
 import { compareTune, tuneSays } from './tunes.ts';
 
 export type Step = { do: 'press' | 'hold' | 'click' | 'double' | 'right' | 'hover' | 'drag' | 'watch' | 'type' | 'wait' | 'js' | 'look' | 'reload'; text: string; times: number; ms: number; x?: number; y?: number; /** of a drag: where the mouse lets go */ to?: string; /** or this far from where it began */ by?: [number, number]; /** what to watch: "114" or "app.js 114", and the values there */ at?: string; list?: string[] };
@@ -35,8 +35,7 @@ export const KINDS: Record<string, string> = { html: 'text/html; charset=utf-8',
 export function roomCommand(): string[] | null {
   try { const c = JSON.parse(process.env.ATLAS_APP_COMMAND ?? ''); if (Array.isArray(c) && c.length && c.every(x => typeof x === 'string') && fs.existsSync(c[0])) return [...c.filter(x => x !== '--hidden'), '--try-page']; } catch { /* not started by the app */ }
   if (!fs.existsSync(path.join(ROOT, 'src', 'desktop', 'try-page.cjs'))) return null;     // the copy from npm: an Electron of something else is no use
-  try { const exe = createRequire(import.meta.url)('electron'); if (typeof exe === 'string' && fs.existsSync(exe)) return [exe, ROOT, '--try-page']; } catch { /* the window is not installed */ }
-  return null;
+  const exe = electronHere(); return exe ? [exe, ROOT, '--try-page'] : null;
 }
 
 /** "a, f(b, c), [d, e]" is three things. */
