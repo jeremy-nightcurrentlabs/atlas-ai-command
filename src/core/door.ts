@@ -585,7 +585,11 @@ export class Door extends EventEmitter {
       throw new DoorError(404, 'No such address');
     } catch (e) {
       // The rest of a file that is not wanted runs out for a moment, because a phone hears the answer only when it has sent what it was sending.
-      if (!req.complete && !req.destroyed && !this.slow.has(req)) { req.unpipe(); req.resume(); setTimeout(() => { if (!req.complete) req.destroy(); }, REST_MS).unref(); }
+      if (!req.complete && !req.destroyed && !this.slow.has(req)) {
+        req.unpipe(); req.resume(); setTimeout(() => { if (!req.complete) req.destroy(); }, REST_MS).unref();
+        // Windows throws the answer away when the line is closed on something unread. What is short has its moment to come in first.
+        await new Promise<void>(r => { const t = setTimeout(r, 1000); req.once('close', () => { clearTimeout(t); r(); }); req.once('end', () => { clearTimeout(t); r(); }); });
+      }
       const status = (e as any).status >= 400 && (e as any).status < 600 ? (e as any).status : 400;
       json(status, { error: status === 400 || (e as any).status ? String((e as Error).message).slice(0, 300) : 'Something went wrong', ...((e as any).refused ? { refused: (e as any).refused } : {}), ...((e as any).why === 'path' ? { why: 'path' } : {}) });
     }
