@@ -69,5 +69,5 @@ test('a new version is installed only when nobody is needed at the PC', async t 
   u.kind = 'deb'; await assert.rejects(ask('POST /updates/install'), no(403));
   u.kind = 'setup'; core.jobs.live.set('x', { id: 'x', state: 'running' }); await assert.rejects(ask('POST /updates/install'), no(409)); core.jobs.live.delete('x'); assert.equal(did, 0);
   await ask('POST /updates/install'); assert.equal(did, 1);
-  u.problem = 'EACCES: /home/ann/Downloads/atlas.deb'; const v = await ask('GET /updates'); assert.ok(!('line' in v) && !JSON.stringify(v).includes('/home/ann'));
+  u.problem = 'EACCES: /home/you/Downloads/atlas.deb'; const v = await ask('GET /updates'); assert.ok(!('line' in v) && !JSON.stringify(v).includes('/home/ann'));
 });

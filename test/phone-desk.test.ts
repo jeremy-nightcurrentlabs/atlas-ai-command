@@ -77,7 +77,7 @@ function instead(rig: Rig, method: string, at: string, answer: (req: any, res: a
 
 test('no place on this PC is told, however it is written, and none in what went wrong', async t => {
   const rig = await open(t), ask = await phoneOf(rig), { dir, id } = folder(rig), list = rig.core.workspaces.list.bind(rig.core.workspaces);
-  const win = String.raw`C:\Users\Ann\Shop`; rig.core.workspaces.list = () => [...list(), { ...list()[0], id: '0123456789ab', path: win, name: "$& $' \"Shop\"" }];
+  const win = String.raw`C:\Users\you\Shop`; rig.core.workspaces.list = () => [...list(), { ...list()[0], id: '0123456789ab', path: win, name: "$& $' \"Shop\"" }];
   let say: unknown = ''; instead(rig, 'GET', '/home-lists', () => ({ say })); const told = async (x: unknown) => { say = x; return (await ask('GET /pc/home-lists')).say; };
   for (const p of [win, win.toLowerCase(), win.replaceAll('\\', '/'), win.replaceAll('\\', '\\\\')]) assert.equal(await told(`In ${p} now`), "In $& $' \"Shop\" now");
   assert.equal(await told(`${dir}/a.txt`), 'Garden/a.txt'); assert.deepEqual(await told({ [dir]: [dir] }), { Garden: ['Garden'] });

@@ -9,6 +9,13 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **The phone app, made anew:** it looks like Atlas on the PC now, and a bar at the bottom leads to five pages: Overview, Chat, Workspace, Home and Control.
+- **Workspace on the phone:** open your projects, read and change files, see what changed, save versions, send them to GitHub and run the tests. Photos and files from the phone can go straight into a folder.
+- **Home on the phone:** lists, reminders, routines, devices, the daily summary and all of its settings, with the questions of the set-up. You can write or talk to it.
+- **Control on the phone:** load and unload models, get new ones, see the heat and the line of waiting work, go on with work that was cut off, read plans and say go, look at drafts of emails, and install a new version of Atlas.
+- **Messages on the phone:** reminders, your daily summary, finished work and questions reach the phone. In quiet hours only reminders and questions come through.
+- **Safer from afar:** unlocking a door, opening a garage or turning off an alarm from the phone needs a PIN that is set on the PC.
+
 ## 0.1.0-beta.13 (2027-01-02)
 
 - **Lending a graphics card is safer:** Atlas now reads every message from the other PC before the lending program gets it. When something does not add up, it cuts the line, ends the loan and tells you why. The lending program also runs with reduced rights, so it can change very little on your PC. Update both PCs. Still lend only to your own PCs, or to someone you trust.

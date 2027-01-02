@@ -46,6 +46,8 @@ button:disabled { opacity: .45; cursor: default; }
 input, textarea, select { font: 1rem/1.5 var(--font); color: var(--text); }
 input { width: 100%; min-height: 48px; padding: 10px 14px; background: var(--field); border: 1px solid var(--field-line); border-radius: var(--r-ctl); }
 input::placeholder, textarea::placeholder { color: var(--text-3); opacity: 1; }
+/* An empty field with a direction of its own goes by its words, and they are those of the page. */
+[dir="rtl"] :is(input, textarea)[dir="auto"]:placeholder-shown { direction: rtl; }
 label { display: block; font-size: .8125rem; line-height: 1.4; font-weight: 600; color: var(--text-2); }
 :focus { outline: none; }
 input:focus { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }

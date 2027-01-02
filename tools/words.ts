@@ -189,7 +189,7 @@ function html(file: string): Piece[] {
 
 /** Everything people see, each English piece once. */
 export function pieces(): Map<string, string> {
-  const all = new Map<string, string>(), add = (l: Piece[]) => { for (const p of l) if (!all.has(p.text)) all.set(p.text, p.from); };
+  const all = new Map<string, string>(), add = (l: Piece[]) => { for (const p of l) if (!all.has(p.text) && !NO_TEXT.has(p.text)) all.set(p.text, p.from); };
   add(forGuests());
   add(forPhones());
   for (const f of ['index.html', 'mesh.html']) add(html('src/ui/' + f));
@@ -213,10 +213,12 @@ export function pieces(): Map<string, string> {
 function forGuests(): Piece[] { return [...html('src/ui/member/index.html'), ...read('src/ui/member/member.js'), ...read('src/ui/member/owner.js'), ...read('src/ui/member/md.js'), ...['door', 'people', 'phones', 'content', 'tools/covers', 'tools/session'].flatMap(f => read(`src/core/${f}.ts`)), ...questions()]; }
 /** What only the owner's phone shows: its pages, and what the phone desk itself answers. Kept apart, so that a guest does not wait for it. */
 function forPhones(): Piece[] { return [...fs.readdirSync(at('src/ui/member')).filter(f => f.endsWith('.js')).sort().map(f => 'src/ui/member/' + f), ...fs.readdirSync(at('src/core/phone-desk')).sort().map(f => 'src/core/phone-desk/' + f)].flatMap(f => read(f)).filter(p => !NOT_ON_PHONES.test(p.text)); }
+/** Names of parts, keys and orders between two pieces of code: nobody reads them, and translated they would do harm. */
+const NO_TEXT = new Set(['work {1}', 'chat here', 'also {1}', 'load {1}', 'done {1}', 'attachment; filename*=UTF-8\'\'{1}', 'missing', 'memory', 'delete {1}', 'not a reminder', 'new {1}: {2}']);
 /** Names that the pages give to their own parts, and to looks. */
 const NOT_ON_PHONES = /^(?:[a-z]+ )?(?:ct|hm|hs|mg|wk)-|^[a-z]+ \{1\}$|^(?:chat here|clear line|not a reminder|memory|new \{1\}: \{2\}|attachment; .*|Atlas \{1\}\.png)$/;
 /** What else of the core comes onto those pages. */
-const DESK = new RegExp(String.raw`^src/core/(?:(?:answers|catalog|flows|governor|heat|quiet|reminders|startup|talks|updates|workspace|mail/check|speech/speech|home/(?:checkins|devices|lists|memory|routines|setup|voice|when)|parts/(?:checkins|devices|email|flows|home|home-setup|ide|lists|memory|reminders|routines|self-check|talks|tasks|together|voice))\.ts|catalog/seed\.json)$`);
+const DESK = /^src\/core\/(?:(?:answers|catalog|flows|governor|heat|quiet|reminders|startup|talks|updates|workspace|mail\/check|speech\/speech|home\/(?:checkins|devices|lists|memory|routines|setup|voice|when)|parts\/(?:checkins|devices|email|flows|home|home-setup|ide|lists|memory|reminders|routines|self-check|talks|tasks|together|voice))\.ts|catalog\/seed\.json)$/;
 /** The questions of Atlas: the owner answers them on the phone too. The names of the tools stand above them. */
 function questions(): Piece[] {
   const asks = Object.entries(PICKED).filter(([f]) => !['home/paper', 'parts/code-map', 'parts/preview', 'tools/registry'].includes(f)).flatMap(([f, shown]) => read(`src/core/${f}.ts`).filter(p => shown.test(p.text)));

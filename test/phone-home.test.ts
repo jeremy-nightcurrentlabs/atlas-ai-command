@@ -5,9 +5,9 @@ import { makeRig, until, type Rig } from './helpers.ts';
 
 const phone = { id: 'a'.repeat(12), name: 'My phone', addedAt: 0, lastUsed: 0 };
 function asker(rig: Rig) {
-  return (ask: string, body?: unknown): Promise<any> => {
+  return (ask: string, body?: unknown, ticket?: string): Promise<any> => {
     const [method, at] = ask.split(' '), u = new URL('http://x' + at);
-    return rig.core.parts.phones.answer(method, u.pathname, async () => body ?? {}, phone, undefined, u.searchParams);
+    return rig.core.parts.phones.answer(method, u.pathname, async () => body ?? {}, phone, ticket, u.searchParams);
   };
 }
 async function open(t: { after(fn: () => unknown): void }) { const rig = await makeRig(); t.after(() => rig.close()); return { rig, ask: asker(rig) }; }

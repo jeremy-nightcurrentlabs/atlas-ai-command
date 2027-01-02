@@ -15,7 +15,7 @@ It is built with [Tauri](https://tauri.app). The desktop app is a different prog
    **Join**.
 
 After that the app opens that PC by itself. The arrow at the top left leads to the list of your PCs, and so does Android's own way back.
-The page of your own phone has two sides, **Overview** and **Chat**, with the switch at the top. **Sign out** is in the menu with the three dots.
+The page of your own phone has five pages, with the bar at the bottom: **Overview**, **Chat**, **Workspace**, **Home** and **Control**. **Sign out** is in the menu with the three dots.
 
 ### Notifications on Android
 
@@ -25,6 +25,9 @@ asks whether Atlas may show them. From then on the phone says:
 - **Atlas needs your answer**, when a question waits for your yes or no. A tap opens the app, where you read it and answer. There is no "yes" in the
   notification itself. When the question is answered elsewhere, it goes away.
 - **Finished**, when something you asked for on the phone or in a workspace took longer than 15 seconds.
+- **Reminders, your daily summary and what Atlas keeps an eye on.** A reminder has the buttons **Done** and **In 10 minutes**, unless the PC asks for a PIN.
+
+In the **Quiet hours** (page Home, its settings) only reminders make a sound. Questions come without one, and everything else reaches the phone when the quiet ends.
 
 There is no server of ours that could send them, and nothing goes through Google. So the phone itself keeps one line open to your PC, and as long as it
 does, Android shows **Watching** with the name of the PC and a button **Turn off**. What that means:

@@ -16,7 +16,7 @@ Change the right side in `src/ui/words/<language>.json`, then run:
 node tools/words.ts tidy
 ```
 
-It checks every translation and brings the short lists for invited people (`src/ui/member/words-<language>.json`) up to date. If
+It checks every translation and brings the short lists for invited people (`src/ui/member/words-<language>.json`) and for the owner's own phone (`src/ui/member/own-<language>.json`) up to date. If
 you would rather not use git, open an issue that names the language, the text you saw and what it should say.
 
 ## After changing English text

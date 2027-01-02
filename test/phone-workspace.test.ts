@@ -23,7 +23,7 @@ async function open(t: { after(fn: () => unknown): void }, write = true) {
 const no = (status: number) => (e: any) => e.status === status;
 
 test('where the versions stand: no name, no email address and no place on the PC goes to the phone', async t => {
-  const { ask, git, dir, W } = await open(t); git('config', 'user.name', 'Ann Secret'); git('config', 'user.email', 'ann.secret@example.com'); git('remote', 'add', 'origin', '/home/ann/backup.git');
+  const { ask, git, dir, W } = await open(t); git('config', 'user.name', 'Ann Secret'); git('config', 'user.email', 'ann.secret@example.com'); git('remote', 'add', 'origin', '/home/you/backup.git');
   fs.writeFileSync(path.join(dir, 'a.txt'), 'one\n2\n'); fs.writeFileSync(path.join(dir, '.env'), 'KEY=1\n');
   const g = await ask(`GET ${W}/git`), said = JSON.stringify(g);
   assert.ok(!/Secret|secret|backup/.test(said), said); assert.equal(g.signs, true); assert.equal(g.sends, true); assert.equal(g.sendsTo, '');
