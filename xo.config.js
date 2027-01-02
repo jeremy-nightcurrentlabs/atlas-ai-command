@@ -1,5 +1,6 @@
 // What xo looks for in the code, the JSON files, the pages and the styles: npm run lint:code
 // Every rule of xo is on, but for those listed here. Take a line out of a list, run it, fix what it finds.
+import js from '@eslint/js';
 import globals from 'globals';
 
 // These can point at a real mistake, and the code does not pass them yet. The first ones to take out.
@@ -32,6 +33,7 @@ const LATER = [
   'no-shadow',
   'no-unmodified-loop-condition',
   'no-unused-expressions',
+  'no-useless-assignment',
   'no-useless-escape',
   'no-var',
   'prefer-const',
@@ -310,6 +312,10 @@ const off = (rules) => Object.fromEntries(rules.map((rule) => [rule, 'off']));
 
 export default [
   { ignores: ['website/dist/**', 'docs/papers/**', 'mobile/src-tauri/gen/**', 'mobile/src-tauri/target/**'] },
+  // ESLint's own list of likely mistakes. xo runs it, so there is one linter, and the lists above still decide.
+  { files: ['**/*.{js,mjs,cjs,ts}'], rules: js.configs.recommended.rules },
+  // TypeScript looks for unknown names itself, and knows the names of types too.
+  { files: ['**/*.ts'], rules: { 'no-undef': 'off' } },
   // Spaces and line breaks are for Prettier.
   {
     space: 2,
