@@ -38,8 +38,9 @@ test('small models are told from the others by the names their files really have
 });
 
 test('what a model file says of itself counts more than its name', () => {
+  // The time of each file is set: written twice within one tick of the clock, it would look like the same file.
   const dir = tmpDir('gguf'), u32 = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; }, u64 = (n: number) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b; }, text = (s: string) => Buffer.concat([u64(Buffer.byteLength(s)), Buffer.from(s)]);
-  const make = (name: string, params: number, type: number) => { const p = path.join(dir, name); fs.writeFileSync(p, Buffer.concat([u32(0x46554747), u32(3), u64(1), u64(1), text('general.file_type'), u32(4), u32(type), text('w'), u32(2), u64(1000), u64(params / 1000), u32(0), u64(0), Buffer.alloc(64)])); return strengthOf(brain('builtin-text', 'M', { modelPath: p })); };
+  const make = (name: string, params: number, type: number) => { const p = path.join(dir, name); fs.writeFileSync(p, Buffer.concat([u32(0x46554747), u32(3), u64(1), u64(1), text('general.file_type'), u32(4), u32(type), text('w'), u32(2), u64(1000), u64(params / 1000), u32(0), u64(0), Buffer.alloc(64)])); fs.utimesSync(p, type, type); return strengthOf(brain('builtin-text', 'M', { modelPath: p })); };
   assert.equal(make('my-model.gguf', 9e9, 12), 'small'); assert.equal(make('a-4B.gguf', 35e9, 15), 'usual'); assert.equal(make('b.gguf', 14.8e9, 12), 'small', 'compressed below 4 bits'); assert.equal(make('b.gguf', 14.8e9, 15), 'usual', 'read again when the file is another one');
   assert.equal(make('big-70B-00001-of-00003.gguf', 9e9, 15), 'usual', 'only the first of several files');
 });
