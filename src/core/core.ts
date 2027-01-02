@@ -47,6 +47,7 @@ import { canBox, lendBox } from './split-box.ts';
 import { deviceName, LOAN, lendProgram, Split, type LendProgram, type SplitTiming } from './split.ts';
 import { Asks, type AskTiming } from './asks.ts';
 import type { Part } from './parts.ts';
+import type { Local } from './phone-desk/desk.ts';
 import type { UpdatesOpts } from './updates.ts';
 import { inServiceMode, shareWithOwners } from './startup.ts';
 import { haltWords } from './project-pictures.ts';
@@ -79,7 +80,10 @@ export type Core = {
   rigName: string; paths: Paths; store: Store; gpu: Gpu; brains: BrainRegistry; governor: Governor; jobs: Jobs; ownerSwitch: OwnerSwitch;
   api: Api | null; token: string; url: string; safety: Safety; catalog: Catalog; workspaces: Workspaces; connectors: Connectors; people: People; tools: Tools; guards: Guards; content: Content; handed: Handed; answers: Answers; door: Door; pool: Pool; linking: Linking; mesh: Mesh; split: Split; asks: Asks; heat: Heat;
   /** What each part of the core offers the others (for example parts.reminders), filled in as parts are installed. */
-  parts: Record<string, any>; installed: Part[]; updatesOpts?: UpdatesOpts; tuningOpts?: TuningDeps;
+  parts: Record<string, any>; installed: Part[];
+  /** The answers of this PC's own screens, for the owner's phone (phone-desk/desk.ts). There once the screens are. */
+  local?: Local;
+  updatesOpts?: UpdatesOpts; tuningOpts?: TuningDeps;
   engineInfo(): Promise<any>; enginePids(): Set<number>;
   stop(): Promise<void>;
 };

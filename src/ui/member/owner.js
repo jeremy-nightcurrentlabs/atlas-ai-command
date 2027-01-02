@@ -1,27 +1,15 @@
 // The owner's own page: what Atlas is doing, what waits for a yes, and stop and pause. The door offers it to a phone that
 // the owner let in on the PC, and to nobody else. For everybody else this file does nothing: every request it makes is refused.
+import { make, box, button, iconButton, icon, named, own, facts, time, gb, lasting, bar, ask, dialog, choice, sure, say, section, row, put, calmly, frame, page as addPage, choose, last, told as tellPage, clear, isOpen, lock } from './kit.js';
+import { workspace } from './workspace.js';
+import { home } from './home.js';
+import { control } from './control.js';
+
 const EVERY = 5000, ARM_MS = 700, SURE_MS = 4000;
-const PAGE = 'atlas.page';     // where the page that was open last is remembered
-let page, tabs, count, line, asks, rest, jobs, idle, brand, allowedRow, gone = () => {};
-let now = null, timer = 0, asking = false, again = false, on = false, waiting = null, finger = false, late = false, scrolled = 0;
-let unlocked = { ticket: '', until: 0 };
+let page, tabs, strips, count, asks, rest, jobs, idle, brand, allowedRow, gone = () => {};
+let now = null, timer = 0, asking = false, again = false, on = false, waiting = null;
 const cards = new Map();       // the questions on the page. A card stays the same thing while it waits, so nothing moves under a finger
 
-function make(tag, cls, text) { const d = document.createElement(tag); if (cls) d.className = cls; if (text !== undefined) d.textContent = text; return d; }
-function box(cls, ...parts) { const d = make('div', cls); d.append(...parts.filter(Boolean)); return d; }
-function button(words, cls, run) { const b = make('button', cls, words); b.type = 'button'; b.addEventListener('click', () => run(b)); return b; }
-/** A button that is only a picture. It says its words to a screen reader. */
-function iconButton(label, path, cls, run) { const b = button(undefined, 'mg-icon ' + cls, run); b.setAttribute('aria-label', label); b.append(icon(path)); return b; }
-const PATHS = { pause: 'M9 6v12M15 6v12', stop: 'M8 8h8v8H8z', hold: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.5V12l3 2', more: 'M9 6l6 6-6 6', done: 'M5 12.5l4.5 4.5L19 7.5', no: 'M6.5 6.5l11 11M17.5 6.5l-11 11', key: 'M12 3l7 3v5.500c0 4.300-2.900 7.800-7 9.500-4.100-1.700-7-5.200-7-9.500V6zM9 12l2.200 2.200L15.200 10' };
-function icon(path, size = 20) {
-  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
-  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: size, height: size, 'aria-hidden': 'true' })) svg.setAttribute(k, v);
-  p.setAttribute('d', PATHS[path]); if (path === 'stop') svg.setAttribute('class', 'full'); svg.append(p); return svg;
-}
-/** Gives a button a name, so that it is found again after its part of the page was drawn anew. */
-function named(b, key) { b.dataset.k = key; return b; }
-/** Words from a person or a model: they keep their own direction, and are never translated. */
-function own(el) { el.dir = 'auto'; el.setAttribute('translate', 'no'); return el; }
 // The same as in src/ui/command-said.js. test/command-said.test.ts keeps the two alike.
 const LEAD = /^(Run with reduced rights|Run with FULL rights|Will NOT run|Will NOT run \(reduced rights are not possible here\)) in "(.*?)": ([^]*)$/;
 const lead = (how, name) =>
@@ -44,93 +32,6 @@ function commandSaid(tool, summary) {
   const cut = /^([^]*) \.\.\. \(this command is too long to show in full, so it will be refused\)$/.exec(m[3]);
   return cut ? [...out, { exact: `${cut[1]} ...` }, {}, { text: 'This command is too long to show in full, so it will be refused.' }] : [...out, { exact: m[3] }];
 }
-/** Short facts in a row, with a dot between them. */
-function facts(...all) {
-  const p = make('p', 'mg-facts');
-  for (const f of all.filter(Boolean)) { if (p.firstChild) p.append(' \u00B7 '); p.append(typeof f === 'string' ? make('span', '', f) : f); }
-  return p;
-}
-const time = at => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-const gb = mb => (mb / 1024).toFixed(1).replace(/\.0$/, '');
-function lasting(ms) {
-  const min = Math.floor(ms / 60_000), hours = Math.floor(min / 60);
-  return min < 1 ? 'Began just now' : min < 60 ? `Began ${min} min ago` : `Began ${hours} h ${min % 60} min ago`;
-}
-function bar(done, of, label) { const p = make('progress', 'mg-bar'); p.max = of; p.value = Math.min(done, of); p.setAttribute('aria-label', label); return p; }
-
-/** One request. When the PC wants the PIN first, it is asked for here, and the request is made again. */
-async function ask(path, body) {
-  const headers = body === undefined ? {} : { 'Content-Type': 'application/json' };
-  if (unlocked.ticket && Date.now() < unlocked.until) headers['x-atlas-unlock'] = unlocked.ticket;
-  const r = await fetch('/api/owner' + path, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', headers, body: body === undefined ? undefined : JSON.stringify(body) });
-  const data = await r.json().catch(() => null);
-  if (r.status === 423 && path !== '/unlock' && await pin()) return ask(path, body);
-  if (!r.ok) throw Object.assign(new Error((data && data.error) || 'That did not work. Try again.'), { status: r.status });
-  return data;
-}
-
-// ---------- boxes in front of the page
-
-let titles = 0;        // the PIN may be asked for over another sheet
-/** build: what stands in it. shown: called once it is on the page. */
-function dialog(build, shown) {
-  return new Promise(done => {
-    const d = make('dialog', 'sheet mg-box');
-    const from = document.activeElement?.dataset.k;
-    const end = v => {
-      if (d.close && d.open) d.close();
-      d.remove();
-      // The keyboard goes back to where it was, also when that part of the page was drawn anew in the meantime.
-      if (from && document.activeElement === document.body) [...rest.querySelectorAll('[data-k]')].find(b => b.dataset.k === from)?.focus({ preventScroll: true });
-      done(v);
-    };
-    d.append(...build(end));
-    const title = d.querySelector('h2'); if (title) { title.id = `mg-title-${++titles}`; d.setAttribute('aria-labelledby', title.id); }
-    d.addEventListener('cancel', e => { e.preventDefault(); end(false); });
-    // A touch beside the sheet is a No. Only when it also began there: a finger that slides off the sheet closes nothing.
-    const beside = e => { const r = d.getBoundingClientRect(); return e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
-    let began = false;
-    d.addEventListener('pointerdown', e => { began = beside(e); });
-    d.addEventListener('click', e => { if (began && beside(e)) end(false); });
-    document.body.append(d);
-    if (d.showModal) d.showModal(); else d.setAttribute('open', '');
-    shown?.();
-  });
-}
-/** One row of a sheet: a picture, what it does, and what that means. */
-function choice(path, title, words, run) {
-  const b = button(undefined, 'sheet-row mg-choice', run), text = make('span', 'mg-choice-text');
-  text.append(make('span', 'mg-choice-title', title), make('span', 'small', words)); b.append(icon(path), text); return b;
-}
-const sure = (title, words, yes) => dialog(end => [make('h2', '', title), make('p', '', words),
-  box('mg-buttons', button('Cancel', '', () => end(false)), button(yes, 'primary', () => end(true)))]);
-function pin() {
-  return dialog(end => {
-    const f = make('form'), input = make('input'), label = make('label', '', 'Your PIN'), problem = make('p', 'problem');
-    input.type = 'password'; input.id = 'mg-pin'; input.autocomplete = 'off'; label.htmlFor = 'mg-pin'; problem.setAttribute('role', 'alert');
-    const go = make('button', 'primary', 'Go on'); go.type = 'submit';
-    f.append(make('h2', '', 'Enter your PIN'), make('p', '', 'It is the PIN you set on the PC. This phone stays unlocked for ten minutes.'), label, input, problem, box('mg-buttons', button('Cancel', '', () => end(false)), go));
-    f.addEventListener('submit', async e => {
-      e.preventDefault(); go.disabled = true;
-      try { const out = await ask('/unlock', { pin: input.value }); unlocked = { ticket: out.ticket, until: out.unlockedUntil }; end(true); }
-      catch (err) { problem.textContent = err.message; input.value = ''; go.disabled = false; input.focus(); }
-    });
-    return [f];
-  });
-}
-/** Does something, and says so in the line at the bottom when it did not work. */
-async function run(b, path, body, said = '') {
-  b.disabled = true;
-  try { await ask(path, body); say(said); } catch (e) { say(e.message, true); }
-  b.disabled = false;
-  await look();
-}
-let quiet = 0;
-function say(words, bad = false) {
-  clearTimeout(quiet); line.textContent = words; line.className = 'mg-said' + (bad ? ' bad' : ''); line.hidden = !words;
-  if (words) quiet = setTimeout(() => { line.hidden = true; }, bad ? 8000 : 4000);
-}
-
 // ---------- what waits for a yes or a no
 
 const RISK = { look: 'Only looks', change: 'Changes something on your PC', outside: 'Goes out to the internet', run: 'Runs a program on your PC' };
@@ -222,6 +123,14 @@ function card(a) {
   return el;
 }
 
+/** Does something, and says so in the line at the bottom when it did not work. */
+async function run(b, path, body, said = '') {
+  b.disabled = true;
+  try { await ask(path, body); say(said); } catch (e) { say(e.message, true); }
+  b.disabled = false;
+  await look();
+}
+
 // What became of a question stays in the conversation as one quiet line, also after the page was opened anew.
 const SAIDS = 'atlas.said', KEEP = 100;
 const ANSWERED = { yes: 'You said yes.', session: 'You said yes, for this session.', always: 'You said yes, always.', no: 'You said no.', late: 'Nobody answered in time, so it counts as No.', gone: 'This question is no longer waiting.' };
@@ -242,7 +151,7 @@ function settle(el, how) {
   if (at && at !== asks) {
     const p = note(s); el.replaceWith(p); if (!tray?.el.contains(p)) notes.set(a.id, p);
     if (held) { p.tabIndex = -1; p.focus({ preventScroll: true }); }
-  } else { el.remove(); if (how !== 'gone' && !page.hidden) say(ANSWERED[how]); }
+  } else { el.remove(); if (how !== 'gone' && !isOpen('chat')) say(ANSWERED[how]); }
   for (const c of cards.values()) c.arm();
 }
 let tray = null;      // the sheet with the questions that belong to no answer in the conversation
@@ -259,7 +168,7 @@ async function showAsks() {
 /** Puts the questions where they belong: into the answer that asked, into the open sheet, or to the top of the overview. The card itself stays the same. */
 function drawAsks() {
   const all = now.approvals; for (const id of done) if (!all.some(a => a.id === id)) done.delete(id);
-  const list = all.filter(a => !done.has(a.id)).sort((a, b) => a.askedAt - b.askedAt), chat = page.hidden;
+  const list = all.filter(a => !done.has(a.id)).sort((a, b) => a.askedAt - b.askedAt), chat = isOpen('chat');
   let fresh = false, moved = false;
   // The answer comes from another place, from a yes that covers it too, or nobody gave one in time.
   for (const [id, el] of [...cards]) if (!el.busy && !list.some(a => a.id === id)) { const a = el.about; settle(el, covered.find(([scope, what]) => what && wideOf(a, scope) === what)?.[0] ?? (now.at > until(a) - 2000 ? 'late' : 'gone')); }
@@ -292,9 +201,14 @@ function drawAsks() {
   if (fresh) try { navigator.vibrate?.(150); } catch { /* not allowed here */ }
   if (tray && !tray.el.querySelector('.mg-ask, .mg-link')) { const last = tray.el.querySelector('.mg-note span')?.textContent; tray.end(true); if (last) say(last); }
 }
+/** On the other pages a line above the pages says that something waits. A touch opens the questions right there. */
+function strip(n = waiting ?? 0) {
+  const show = on && n > 0 && !isOpen('now') && !isOpen('chat'); strips.hidden = !show;
+  if (show) strips.firstChild.textContent = n === 1 ? 'Atlas is waiting for your answer' : `${n} questions are waiting for you`;
+}
 /** How many questions wait: on the switch and in the name of the page. elsewhere: those that the conversation does not show. */
 function tell(n, elsewhere) {
-  count.textContent = n || ''; count.hidden = !n; document.title = n ? `(${n}) Atlas` : 'Atlas';
+  count.textContent = n || ''; count.hidden = !n; strip(n); document.title = n ? `(${n}) Atlas` : 'Atlas';
   if (elsewhere !== waiting) { waiting = elsewhere; window.dispatchEvent(new CustomEvent('atlas-waiting', { detail: elsewhere })); }
 }
 
@@ -373,11 +287,6 @@ function machine() {
   return box('mg-card mg-machine', ...parts);
 }
 
-const section = (title, ...parts) => { const s = make('section'); s.append(make('h2', 'mg-cap', title), box('mg-card mg-list', ...parts)); return s; };
-/** A name on one side, what there is to say about it on the other. */
-function row(name, value, more = '', done = 0, of = 0) {
-  return box('mg-group', box('mg-row', make('span', '', name), make('span', 'mg-value', value)), more ? make('p', 'small', more) : null, of ? bar(done, of, name) : null);
-}
 function others() {
   const m = now.more, rows = [];
   for (const d of now.downloads) rows.push(row(`Downloading ${d.name}`, d.totalBytes ? `${Math.floor(d.doneBytes / d.totalBytes * 100)}%` : 'Waiting', '', d.doneBytes, d.totalBytes));
@@ -389,28 +298,13 @@ function others() {
   return rows.length ? section('Also', ...rows) : null;
 }
 
-// ---------- drawing. Only what is different is drawn again: the rest of the page, the scrolling and the keyboard stay where they are.
-
-const shown = new Map();
-/** Puts parts into a place on the page. all: [a name for the part, the part as it should be now]. */
-function put(place, all) {
-  const list = all.filter(([, el]) => el), kept = [];
-  for (const [key, el] of list) {
-    const was = shown.get(key), html = was?.el === el ? was.html : el.outerHTML;
-    if (was?.html === html && was.el.parentNode === place) { kept.push(was.el); continue; }
-    const focus = was?.el.contains(document.activeElement) ? document.activeElement.dataset.k : undefined;
-    if (was?.el.parentNode === place) was.el.replaceWith(el); else place.append(el);
-    shown.set(key, { el, html, place }); kept.push(el);
-    if (focus) [...el.querySelectorAll('[data-k]')].find(b => b.dataset.k === focus)?.focus({ preventScroll: true });
-  }
-  for (const [key, was] of shown) if (was.place === place && !kept.includes(was.el)) { was.el.remove(); shown.delete(key); }
-  kept.forEach((el, i) => { if (place.children[i] !== el) place.insertBefore(el, place.children[i] ?? null); });
-}
 function draw() {
   drawAsks();
-  // While a finger is on the page nothing is taken away from under it.
-  if (finger) { late = true; return; }
-  late = false;
+  tellPage(now);
+  calmly('overview', overview);
+}
+function overview() {
+  if (!on || !now) return;
   put(jobs, now.jobs.map(j => ['job ' + j.id, work(j)]));
   jobs.parentNode.hidden = !now.jobs.length; idle.hidden = now.jobs.length > 0;
   put(rest, [['machine', machine()], ['now', jobs.parentNode], ['idle', idle], ['others', others()], ['foot', make('p', 'small mg-foot', `Atlas ${now.version}`)]]);
@@ -430,39 +324,23 @@ async function look() {
 }
 document.addEventListener('visibilitychange', () => look());
 
-function choose(to, keep = true) {
-  for (const b of tabs.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tab === to));
-  // Both pages scroll in the same place, so where the overview was is kept.
-  const place = page.parentNode; if (!page.hidden) scrolled = place.scrollTop;
-  page.hidden = to !== 'manage'; document.getElementById('room').hidden = to === 'manage';
-  document.body.dataset.page = to === 'manage' ? 'manage' : 'chat';
-  if (to === 'manage') place.scrollTop = scrolled;
-  line.hidden = true;
-  if (now) drawAsks();       // the questions stand on the page that is open
-  if (keep) { try { localStorage.setItem(PAGE, to); } catch { /* not allowed here: it opens with the overview next time */ } }
-}
-function last() { try { return localStorage.getItem(PAGE) === 'ask' ? 'ask' : 'manage'; } catch { return 'manage'; } }
 // The strip over the box to type in (member.js). An older member.js uses the first name.
 for (const name of ['atlas-show-overview', 'atlas-show-questions']) window.addEventListener(name, () => { if (on && now) showAsks(); });
 window.addEventListener('atlas-sent', () => look());
 
 function build() {
-  const css = make('link'); css.rel = 'stylesheet'; css.href = 'owner.css'; document.head.append(css);
-  const tab = (words, to) => { const b = button(undefined, '', () => choose(to)); b.dataset.tab = to; b.append(make('span', '', words)); return b; };
-  tabs = make('nav', 'mg-tabs'); tabs.setAttribute('aria-label', 'Pages');
-  tabs.append(tab('Overview', 'manage'), tab('Chat', 'ask'));
-  count = make('span', 'mg-count'); count.hidden = true; tabs.firstChild.append(count);
-  page = make('section', 'mg'); page.id = 'manage';
-  line = make('p', 'mg-said'); line.setAttribute('role', 'status'); line.hidden = true;
-  line.addEventListener('click', () => { line.hidden = true; });
+  for (const name of ['owner', 'pages']) { const css = make('link'); css.rel = 'stylesheet'; css.href = `${name}.css`; document.head.append(css); }
+  tabs = frame();
+  const over = addPage('now', 'Overview', 'overview', { build() { /* made below */ }, show() { if (now) draw(); } });
+  page = over.el; count = make('span', 'mg-count'); count.hidden = true; over.b.append(count);
+  addPage('chat', 'Chat', 'chat', { room: true, show() { if (now) drawAsks(); } });
+  // Each has a file of its own.
+  for (const [id, words, path, part] of [['workspace', 'Workspace', 'folder', workspace], ['home', 'Home', 'home', home], ['control', 'Control', 'control', control]]) addPage(id, words, path, { ...part, show() { if (now) drawAsks(); part.show?.(); if (now) part.look?.(now); } });
   asks = make('div', 'mg-asks'); asks.setAttribute('aria-live', 'polite'); rest = make('div', 'mg-rest');
   const work0 = section('Working now'); jobs = work0.lastChild; idle = make('p', 'small mg-none', 'Nothing is running right now.');
-  page.append(asks, rest); document.body.append(line);
-  rest.addEventListener('pointerdown', () => { finger = true; });
-  // A little later, because the click comes after the finger has gone.
-  for (const e of ['pointerup', 'pointercancel']) window.addEventListener(e, () => { if (finger) setTimeout(() => { finger = false; if (late && on && now) draw(); }, 350); });
+  page.append(asks, rest);
+  strips = button(undefined, 'mg-strip', () => { if (on && now) showAsks(); }); strips.append(make('span'), icon('more', 18)); strips.hidden = true; tabs.before(strips);
   brand = document.querySelector('.bar-name');
-  document.querySelector('.bar-mid').append(tabs); document.getElementById('room').before(page);
   allowedRow = button(undefined, 'sheet-row', () => setTimeout(showAllowed)); allowedRow.hidden = true;
   const text = make('span'); text.append('What Atlas may do without asking', make('span', 'small')); allowedRow.append(icon('key'), text);
   document.getElementById('menu-list')?.append(allowedRow); document.getElementById('menu-open')?.addEventListener('click', allowed);
@@ -471,12 +349,12 @@ function build() {
 export function start(ended) {
   gone = ended;
   if (!page) build();
-  if (!on) { on = true; window.atlasOwner = { ask }; allowed(); tabs.hidden = false; brand.hidden = true; choose(last(), false); }
-  else choose(page.hidden ? 'ask' : 'manage', false);
+  if (!on) { on = true; window.atlasOwner = { ask }; allowed(); tabs.hidden = false; brand.hidden = true; document.body.classList.add('owner'); choose(last(), false); }
+  else document.getElementById('room').hidden = !isOpen('chat');
   look();
 }
 export function stop() {
-  on = false; clearTimeout(timer); now = null; delete window.atlasOwner; tray?.end(false); for (const c of cards.values()) c.remove(); cards.clear(); done.clear(); forget(); shown.clear(); unlocked = { ticket: '', until: 0 };
-  if (page) { tell(0, 0); line.hidden = allowedRow.hidden = true; page.hidden = tabs.hidden = true; brand.hidden = false; for (const el of [asks, jobs, rest]) el.textContent = ''; delete document.body.dataset.page; }
+  on = false; clearTimeout(timer); now = null; delete window.atlasOwner; tray?.end(false); for (const c of cards.values()) c.remove(); cards.clear(); done.clear(); forget(); lock();
+  if (page) { tell(0, 0); clear(); strips.hidden = true; allowedRow.hidden = tabs.hidden = true; brand.hidden = false; for (const el of [asks, jobs, rest]) el.textContent = ''; document.body.classList.remove('owner'); delete document.body.dataset.page; }
 }
 export { ask, look };

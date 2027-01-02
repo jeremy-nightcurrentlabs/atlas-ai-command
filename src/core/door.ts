@@ -27,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import type { Core } from './core.ts';
 import type { Person } from './people.ts';
 import type { Phone, Phones } from './phones.ts';
+import { Plain } from './phone-desk/desk.ts';
 import { GAME_SPACE, STEP_SPACE, type Job } from './jobs.ts';
 import { specsFrom, turnsFrom } from './hands.ts';
 import { APP_NAME } from './app.ts';
@@ -409,7 +410,10 @@ export class Door extends EventEmitter {
       if (/^\/api\/owner(\/|$)/.test(p)) {
         if (!phone) throw new DoorError(404, 'No such address');      // for everybody else this is not here at all
         const ticket = req.headers['x-atlas-unlock'];
-        return json(200, await this.phones!.answer(method, p.slice('/api/owner'.length), () => this.body(req), phone, typeof ticket === 'string' ? ticket : undefined, url.searchParams));
+        const out = await this.phones!.answer(method, p.slice('/api/owner'.length), () => this.body(req), phone, typeof ticket === 'string' ? ticket : undefined, url.searchParams);
+        if (!(out instanceof Plain)) return json(200, out);
+        res.writeHead(200, { ...HEADERS, 'Content-Type': out.type, 'Content-Length': out.bytes.length, 'Cache-Control': 'no-store', 'Content-Security-Policy': "sandbox; default-src 'none'" });
+        return void res.end(out.bytes);
       }
       // Besides that, the owner's phone can do what an invited person can: ask, draw, watch and stop.
       if (phone && !/^\/api\/(me|queue|chat|picture|events|sign-out|(jobs|pictures)\/.+)$/.test(p)) throw new DoorError(404, 'No such address');

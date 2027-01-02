@@ -24,6 +24,7 @@ import { aiLog, log } from './log.ts';
 import { sealOf, tidyCode } from './sealed.ts';
 import { lineDiff } from './linediff.ts';
 import { visible } from './tools/registry.ts';
+import { desk } from './phone-desk/desk.ts';
 
 export class PhoneError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
 export type Phone = { id: string; name: string; addedAt: number; lastUsed: number };
@@ -222,6 +223,7 @@ export class Phones extends EventEmitter {
   async answer(method: string, path: string, body: () => Promise<any>, phone: Phone, ticket?: string, query = new URLSearchParams()): Promise<unknown> {
     const { core } = this;
     if (method === 'GET' && path === '') return this.status(ticket);
+    if (path.startsWith('/pc/')) return desk(core, this, method, path.slice(3), body, ticket, query);
     if (method === 'GET' && path === '/workspaces') return { workspaces: this.folders() };
     if (method === 'GET' && path === '/allowed') return { allowed: this.allowed() };
     if (method === 'GET' && path === '/news') {

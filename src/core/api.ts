@@ -601,6 +601,11 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     } catch (e) { log('core', `part ${part.name} could not start: ${(e as Error).message}`); }
   }
   const compiled = Object.entries(routes).map(([k, fn]) => { const [method, p] = k.split(' '); return { method, re: new RegExp('^' + p + '$'), fn }; });
+  // The same answers for the owner's phone, without a line. What it may ask for is in phone-desk/.
+  core.local = async (method, url, req, res) => {
+    for (const r of compiled) { const m = r.method === method ? url.pathname.match(r.re) : null; if (m) return { found: true, out: await r.fn(req, res, url, m) }; }
+    return { found: false };
+  };
 
   const server = http.createServer(async (req, res) => {
     try {

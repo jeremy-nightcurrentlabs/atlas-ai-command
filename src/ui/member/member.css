@@ -2,22 +2,23 @@
    Night or Day follows the device. Everything it needs is in this folder. */
 @font-face { font-family: "Inter"; src: url("InterVariable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 :root {
-  --bg: #080d1a; --surface: #0f172b; --surface-2: #16203a; --surface-3: #1f2b4a; --line: #1b2541; --line-2: #2c3a5c;
-  --text: #eaeef7; --text-2: #a9b6cf; --text-3: #8391ad;
-  --brass: #d8b46a; --brass-fill: #d8b46a; --primary-bg: #d8b46a; --primary-ink: #171104;
-  --go: #3dd598; --pause: #ffa25c; --pause-wash: rgba(255, 162, 92, .12); --stop: #ff6b8b; --stop-wash: rgba(255, 107, 139, .12); --go-wash: rgba(61, 213, 152, .12);
-  --field: #050914; --field-line: #62739c; --focus: #d8b46a;
+  --bg: #090c14; --bg-bar: #06080e; --surface: #10141f; --surface-2: #171c2a; --surface-3: #212839; --line: #1c2231; --line-2: #2d3549;
+  --text: #eceff6; --text-2: #a8b1c4; --text-3: #8590a6;
+  --brass: #d8b46a; --brass-wash: rgba(216, 180, 106, .13); --brass-fill: #d8b46a; --primary-bg: #d8b46a; --primary-ink: #171104;
+  --go: #3dd598; --go-wash: rgba(61, 213, 152, .12); --pause: #ff8f40; --pause-wash: rgba(255, 143, 64, .12); --finish: #9da5ff; --finish-wash: rgba(157, 165, 255, .13); --stop: #f4587c; --stop-wash: rgba(244, 88, 124, .13);
+  --field: #0c101a; --field-line: #5f6b85; --track: #1f2636; --focus: #ebcf92; --shade: rgba(0, 0, 0, .35);
+  --r-panel: 14px; --r-ctl: 9px;
   --font: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "Cascadia Mono", Consolas, Menlo, "Roboto Mono", monospace;
   --top: env(safe-area-inset-top, 0px); --bottom: env(safe-area-inset-bottom, 0px);
 }
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #f6f3ea; --surface: #fffdf8; --surface-2: #ece7da; --surface-3: #ded7c5; --line: #e4ddcc; --line-2: #c4baa2;
-    --text: #0e1a33; --text-2: #414c66; --text-3: #596276;
-    --brass: #7d580c; --brass-fill: #b08422; --primary-bg: #0e1a33; --primary-ink: #fbf8f0;
-    --go: #0a6e46; --pause: #944004; --pause-wash: rgba(160, 69, 6, .1); --stop: #a81846; --stop-wash: rgba(168, 24, 70, .08); --go-wash: rgba(10, 110, 70, .09);
-    --field: #fffdf8; --field-line: #877f6c; --focus: #7d580c;
+    --bg: #f6f7f9; --bg-bar: #eef0f4; --surface: #ffffff; --surface-2: #f0f2f6; --surface-3: #e3e7ee; --line: #e1e5ec; --line-2: #c6cdd9;
+    --text: #0e1a33; --text-2: #414c66; --text-3: #586379;
+    --brass: #7d580c; --brass-wash: rgba(125, 88, 12, .1); --brass-fill: #b08422; --primary-bg: #0e1a33; --primary-ink: #ffffff;
+    --go: #0a6e46; --go-wash: rgba(10, 110, 70, .09); --pause: #a04506; --pause-wash: rgba(160, 69, 6, .1); --finish: #4a40a8; --finish-wash: rgba(74, 64, 168, .1); --stop: #a81846; --stop-wash: rgba(168, 24, 70, .08);
+    --field: #ffffff; --field-line: #808a9e; --track: #dde2ea; --focus: #7d580c; --shade: rgba(14, 26, 51, .14);
   }
 }
 * { box-sizing: border-box; }
@@ -37,7 +38,7 @@ svg.dots { fill: currentColor; stroke: none; }
 /* ---- buttons and boxes to type in, for every page and sheet ---- */
 button, .small-btn { font: 600 .9375rem/1.3 var(--font); color: var(--text); background: var(--surface-2); border: 0; border-radius: 12px; min-height: 44px; padding: 10px 16px; cursor: pointer; text-decoration: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 .small-btn { display: inline-flex; align-items: center; justify-content: center; }
-button.primary { background: var(--brass-fill); color: #171104; }
+button.primary { background: var(--primary-bg); color: var(--primary-ink); }
 button.stop { color: var(--stop); background: var(--stop-wash); }
 button.quiet { background: transparent; color: var(--text-2); }
 button:disabled { opacity: .45; cursor: default; }
@@ -62,7 +63,7 @@ button:focus-visible, a:focus-visible, pre:focus-visible, input[type="checkbox"]
 .mark, .mark img { display: block; flex: none; }
 .rig { font-size: 1.0625rem; line-height: 1.3; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar .icon-btn { color: var(--text); }
-body[data-page="manage"] #new { display: none; }
+.owner:not([data-page="chat"]) #new { display: none; }
 main { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; }
 main > * { flex: none; width: 100%; max-width: 792px; margin: 0 auto; padding: 8px 16px calc(24px + var(--bottom)); }
 
@@ -164,7 +165,7 @@ html[dir="rtl"] .say.me { border-bottom-right-radius: 18px; border-bottom-left-r
 html[dir="rtl"] .shot .off { right: auto; left: -5px; }
 html[dir="rtl"] .shot .off::after { left: -6px; right: -16px; }
 @media (max-height: 480px) { .extras { flex-direction: row; align-items: center; padding: 6px 8px 4px; } .chip { flex: 0 1 auto; min-width: 72px; } .shot { width: 44px; height: 44px; } }
-.round { flex: none; position: relative; width: 40px; height: 40px; min-height: 40px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: var(--brass-fill); color: #171104; }
+.round { flex: none; position: relative; width: 40px; height: 40px; min-height: 40px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: var(--primary-bg); color: var(--primary-ink); }
 .round::after { content: ""; position: absolute; top: -4px; left: -4px; right: -4px; bottom: -4px; }
 .round svg { stroke-width: 2.2; }
 .round:disabled { opacity: 1; background: var(--surface-3); color: var(--text-3); }
