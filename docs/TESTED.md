@@ -1,6 +1,6 @@
 # What has been tried
 
-How far each part of Atlas AI Command has been tested, as of version 0.1.0-beta.12. A stand-in is a pretend model, graphics card or service
+How far each part of Atlas AI Command has been tested, as of version 0.1.0-beta.13. A stand-in is a pretend model, graphics card or service
 that behaves like the real one, so that a test can run anywhere. It finds many mistakes, and it cannot show that the real thing works.
 
 The website has [a shorter version](https://atlasaicommand.com/tested.html).
@@ -43,7 +43,7 @@ The website has [a shorter version](https://atlasaicommand.com/tested.html).
 | The coding agent: a list of what was asked for, project notes (AGENTS.md), adding something while it works, undo for a whole answer | New; an earlier version was tried with a real model, the newest repairs only with stand-ins |
 | The mesh: live queues, automatic choice of model and PC, rankings, node map | Built; tested with stand-in models on one PC, on Windows and Linux; not yet tried between real PCs or with real models |
 | Proof: an agreed list, a sealed exam, tries, a signed card | Built. Measured with real models on small jobs, and tried from a wish to a card with games and a small tool ([results](PROOF.md#what-we-measured)). On 20 new small jobs 16 got a card, and 1 of those 16 was wrong |
-| Linking two PCs with one button, and Shared Model Split | Built; tested between copies of Atlas on one computer, not yet between two real PCs or with two real graphics cards |
+| Linking two PCs with one button, and Shared Model Split | Built; tested between copies of Atlas on one computer, not yet between two real PCs or with two real graphics cards. The protection of a lent card (the check of every message, and the box) was tried with a real NVIDIA card on Windows, and on Linux with the real engine on the processor |
 | Signing in with a ChatGPT or Grok plan | Built; tested with stand-ins, not yet with a real account |
 | Public pools and a hosted meeting place | Planned, not built |
 | One-file installers for Windows and Linux on x64 and arm64, `atlas-server`, and updates inside Atlas | In beta; tried automatically on clean Windows and Ubuntu computers of each kind, without a graphics card |
@@ -56,8 +56,8 @@ The website has [a shorter version](https://atlasaicommand.com/tested.html).
 
 ## How it was tested
 
-- **Automatic tests** (no graphics card needed): at GitHub on 1 January 2027, with the code of 0.1.0-beta.12, 1,571 passed on a clean
-  Windows computer and 1,588 on Linux. One that depends on timing failed by chance on Windows and passed when it was repeated. It is repaired since. Some tests are left out on each system, mostly because they need a window or belong to the other system.
+- **Automatic tests** (no graphics card needed): at GitHub on 2 January 2027, with the code of 0.1.0-beta.13, 1,580 passed on a clean
+  Windows computer and 1,600 on Linux. One that depends on timing failed by chance on Windows and passed when it was repeated. Some tests are left out on each system, mostly because they need a window or belong to the other system.
   Run them with `npm test`. From the source code on Windows, encrypted chat needs
   the [Microsoft Visual C++ runtime](https://aka.ms/vc14/vc_redist.x64.exe); the installer brings it.
 - **The installers:** GitHub installs each one on a clean computer of its own kind (Windows, Ubuntu and macOS, each on x64 and arm64), opens

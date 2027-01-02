@@ -35,7 +35,7 @@
 
 <h2 id="split">How does one model run on several PCs? {{state:standin}}</h2>
 <p>Shared Model Split cuts a model between its layers, the steps a word passes through, and puts a part on the card of each PC. The PCs take turns on every word, and each turn crosses the network. So it makes room for a bigger model and does not make it faster.</p>
-<p>The engine's own line between computers has no lock on it. Atlas carries it inside its encrypted line, and only between two owners who both said yes. <a href="/safety.html#does-not">Lending a card</a> still needs a great deal of trust.</p>
+<p>The engine's own line between computers has no lock on it. Atlas carries it inside its encrypted line, and only between two owners who both said yes. {{since:0.1.0-beta.13}} Atlas also checks every message before the engine gets it. <a href="/safety.html#does-not">Lending a card</a> still needs a great deal of trust.</p>
 
 <h2 id="proof">How does Proof examine work?</h2>
 <p>Proof writes and seals an exam before the work begins, and only work that passes all of it gets a signed card. The steps:</p>

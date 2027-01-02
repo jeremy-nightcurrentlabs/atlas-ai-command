@@ -9,6 +9,12 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+## 0.1.0-beta.13 (2027-01-02)
+
+- **Lending a graphics card is safer:** Atlas now reads every message from the other PC before the lending program gets it. When something does not add up, it cuts the line, ends the loan and tells you why. The lending program also runs with reduced rights, so it can change very little on your PC. Update both PCs. Still lend only to your own PCs, or to someone you trust.
+- **Newest repairs for the window:** Electron 45.8.3, the part that draws Atlas's window, brings the newest security repairs of Chromium.
+- **Not tried for real yet:** a loan between two PCs with the new protection. The protection itself was tried with a real NVIDIA card on Windows, and on Linux with a stand-in for the card.
+
 ## 0.1.0-beta.12 (2027-01-01)
 
 - **Tips for features you might miss:** now and then, when it fits what you are doing, the Workspace shows a small card with one useful feature, such as a checker that repairs mistakes, a second opinion, a plan before the work begins, or talking instead of typing. One button turns it on or opens it. There is at most one tip a day, a "No thanks" is for good, and "Show tips?" in the Settings turns all of them off.
