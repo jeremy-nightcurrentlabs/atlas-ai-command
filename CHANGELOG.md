@@ -9,6 +9,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+## 0.1.0-beta.14 (2027-01-02)
+
 - **The phone app, made anew:** it looks like Atlas on the PC now, and a bar at the bottom leads to five pages: Overview, Chat, Workspace, Home and Control.
 - **Workspace on the phone:** open your projects, read and change files, see what changed, save versions, send them to GitHub and run the tests. Photos and files from the phone can go straight into a folder.
 - **Home on the phone:** lists, reminders, routines, devices, the daily summary and all of its settings, with the questions of the set-up. You can write or talk to it.
@@ -17,6 +19,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **Safer from afar:** unlocking a door, opening a garage or turning off an alarm from the phone needs a PIN that is set on the PC.
 - **Atlas is locked to the folders you give it:** the part of Atlas that does the work now runs under a lock of Node.js. It opens its own files and no folder of yours until you add one. Each folder you add gets a small helper that can open only that folder, without the right to change anything while it is "look only", and it is closed when you remove the folder. You are asked the same questions as before. Commands, git and the programs that run the models are not held by this lock.
 - **Undo brings back the original after quick changes:** when commands changed a file twice at nearly the same time and its size stayed the same, Atlas could miss the last change, and undo then left the file as it was. It now looks into such files instead of going by their date.
+- **Pages in your browser on a busy PC:** Atlas could say that no website was open although the page had just loaded. It now asks the page itself.
+- **Not tried for real yet:** the new phone app on a real phone. Tests on simulated Android phones and iPhones passed, but they did not open Workspace, Home or Control, and did not show a reminder's message. The new lock was tried on Linux and Windows, not on a Mac. A loan between two PCs with the protection of beta 13 is also still untried.
 
 ## 0.1.0-beta.13 (2027-01-02)
 
