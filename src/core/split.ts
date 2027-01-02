@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import type { Duplex } from 'node:stream';
+import { Transform, type Duplex } from 'node:stream';
 import { EventEmitter } from 'node:events';
 import type { Store } from './store.ts';
 import type { Governor, Grant } from './governor.ts';
@@ -27,6 +27,7 @@ import type { Pool } from './pool.ts';
 import type { Brain, BrainRow, EngineEnv } from './brains/types.ts';
 import type { EngineSpec } from './engines/supervisor.ts';
 import { LLAMA_BUILD, type Backend } from './engines/manifest.ts';
+import { Refused, SplitGuard } from './split-guard.ts';
 import { log } from './log.ts';
 
 class SplitError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
@@ -51,7 +52,7 @@ export type Wide = { step: number; at: string[]; take: number[]; device?: string
 /** Cards of other PCs, held for one model of this PC. */
 export type Borrowed = { wide: Omit<Wide, 'step'>; names: string[]; ids: string[]; why: string; alive: boolean; end(): void };
 /** The program that lends the card, and how it is started. Tests put a stand-in here. */
-export type LendProgram = { cmd: string; args: string[]; env?: Record<string, string> };
+export type LendProgram = { cmd: string; args: string[]; env?: Record<string, string>; box?: EngineSpec['box'] };
 
 export type SplitDeps = {
   store: Store; governor: Governor; people: People; pool: Pool; logDir: string; cacheDir: string;
@@ -65,7 +66,7 @@ export type SplitDeps = {
   timing?: Partial<SplitTiming>;
 };
 
-type Loan = { id: string; who: string; name: string; mb: number; since: number; grant: Grant; at: { host: string; port: number }; lines: Set<Duplex>; beat: number; moved: number; ended: boolean };
+type Loan = { id: string; who: string; name: string; mb: number; since: number; grant: Grant; at: { host: string; port: number }; lines: Set<Duplex>; kept: number; beat: number; moved: number; ended: boolean };
 
 /** What the engine is told, for a model shared out over PCs. First Atlas's own division; if that cannot be loaded, the engine measures and divides. */
 export function wideArgs(w: Wide): string[] {
@@ -91,13 +92,19 @@ export function shareOut(needMb: number, hereMb: number, offers: { id: string; f
 }
 
 const gb = (mb: number) => (mb / 1024).toFixed(1);
-/** Joins two lines: what comes in on one goes out on the other, and when one ends, so does the other. */
-function join(a: Duplex, b: Duplex, moved?: () => void) {
-  for (const [x, y] of [[a, b], [b, a]]) {
+/** Joins two lines: what comes in on one goes out on the other, and when one ends, so does the other. Nothing passes that the guard did not read. a: the side of the engine. refused: told once, when something did not add up. */
+function join(a: Duplex, b: Duplex, guard: SplitGuard, moved?: () => void, refused?: (why: string) => void) {
+  let cut = false;
+  for (const [x, y, read] of [[a, b, (c: Buffer) => guard.ask(c)], [b, a, (c: Buffer) => guard.answer(c)]] as const) {
     (x as net.Socket).setNoDelay?.(true); (x as net.Socket).setTimeout?.(0);
     x.on('error', () => { x.destroy(); y.destroy(); }); x.on('close', () => y.destroy());
     if (moved) x.on('data', moved);
-    x.pipe(y);
+    const gate = new Transform({ transform(c: Buffer, _e, next) {
+      if (cut) { next(); return; }
+      try { for (const part of read(c)) this.push(part); next(); }
+      catch (e) { cut = true; a.destroy(); b.destroy(); next(); refused?.(e instanceof Refused ? e.message : String((e as Error).name)); }
+    } });
+    x.pipe(gate).pipe(y);
   }
 }
 
@@ -120,7 +127,7 @@ export class Split extends EventEmitter {
       needMb: () => self.wants?.mb ?? Infinity,
       async engineSpec(_env: EngineEnv): Promise<EngineSpec> {
         const p = self.started; if (!p) throw new Error('nothing to lend');
-        return { label: 'Lending this card', cmd: p.cmd, args: p.args, env: p.env, healthPath: '', healthPort: true, logFile: path.join(d.logDir, 'engine-loan.log'), readyTimeoutMs: 60_000 };
+        return { label: 'Lending this card', cmd: p.cmd, args: p.args, env: p.env, box: p.box, healthPath: '', healthPort: true, logFile: path.join(d.logDir, 'engine-loan.log'), readyTimeoutMs: 60_000 };
       },
     };
   }
@@ -256,7 +263,7 @@ export class Split extends EventEmitter {
       const grant = await this.d.governor.acquire({ id, brainId: LOAN, userId: who, priority: p.priority });
       const u = new URL(grant.engineUrl!);
       const now = Date.now();
-      this.loan = { id, who, name: p.name, mb: b.mb, since: now, grant, at: { host: u.hostname, port: Number(u.port) }, lines: new Set(), beat: now, moved: now, ended: false };
+      this.loan = { id, who, name: p.name, mb: b.mb, since: now, grant, at: { host: u.hostname, port: Number(u.port) }, lines: new Set(), kept: 0, beat: now, moved: now, ended: false };
       // The choice may have changed while the card was being made free.
       if (!this.lends(who) || !this.d.switchOpen()) { await this.endLoan('the owner stopped lending'); throw new SplitError(409, 'busy'); }
       this.tell(`This graphics card is lent to ${p.name} for part of a big model (${gb(b.mb)} GB).`);
@@ -276,8 +283,20 @@ export class Split extends EventEmitter {
     l.lines.add(sock); sock.once('close', () => l.lines.delete(sock));
     sock.write('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: atlas-split\r\n\r\n');
     if (head.length) sock.unshift(head);
-    join(sock, to, () => { l.moved = Date.now(); });
+    join(sock, to, new SplitGuard({ mayKeep: bytes => this.mayKeep(l, bytes) }), () => { l.moved = Date.now(); }, why => {
+      log('split', `a line to this graphics card was cut, because of a message that does not add up: ${why}`);
+      void this.endLoan('it sent something that does not add up, so Atlas cut the line');
+    });
     return true;
+  }
+
+  /** May the lending program keep these bytes of a model? Not without end: whoever borrows could fill the disk with them. */
+  private mayKeep(l: Loan, bytes: number): boolean {
+    try {
+      const mb = bytes / 1048576, disk = fs.statfsSync(this.d.cacheDir);
+      if (l.kept + mb > CACHE_MB || Number(disk.bavail) * Number(disk.bsize) / 1048576 - mb < DISK_SPARE_MB) return false;
+      l.kept += mb; return true;
+    } catch { return false; }
   }
 
   private ending: Promise<void> = Promise.resolve();
@@ -396,7 +415,7 @@ export class Split extends EventEmitter {
           socks.add(s); s.once('close', () => socks.delete(s)); s.on('error', () => s.destroy());
           if (socks.size > MOST_LINES * 2) return void s.destroy();
           s.pause();
-          pool.splitLine(f.id, r.id, cut.signal).then(far => { if (s.destroyed || !done.alive) { far.destroy(); return; } socks.add(far); far.once('close', () => { socks.delete(far); if (!s.destroyed && done.alive) done.why ||= `${name} took its graphics card back, or left`; }); join(s, far); }, () => s.destroy());
+          pool.splitLine(f.id, r.id, cut.signal).then(far => { if (s.destroyed || !done.alive) { far.destroy(); return; } socks.add(far); far.once('close', () => { socks.delete(far); if (!s.destroyed && done.alive) done.why ||= `${name} took its graphics card back, or left`; }); join(s, far, new SplitGuard({ onlyAnswers: true }), undefined, why => { log('split', `the line to another PC was cut, because of an answer that does not add up: ${why}`); if (done.alive) done.why ||= `${name} sent something that does not add up, so Atlas cut the line`; }); }, () => s.destroy());
         });
         const part = { id: f.id, name, loan: r.id as string, server, port: 0, socks };
         parts.push(part);

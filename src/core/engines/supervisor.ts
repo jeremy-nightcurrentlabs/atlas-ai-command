@@ -7,12 +7,16 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { log } from '../log.ts';
 
+/** A program as it is really started. */
+export type Started = { cmd: string; args: string[]; env: Record<string, string> };
 export type EngineSpec = {
   label: string;
   cmd: string;
   args: string[];                 // "{port}" is replaced by the chosen port
   cwd?: string;
   env?: Record<string, string>;
+  /** Puts the program in a box with reduced rights: gives back what to start instead. When it throws, nothing is started. */
+  box?: (p: Started) => Promise<Started>;
   healthPath: string;             // answers 200 when the model is loaded and ready
   healthHeaders?: Record<string, string>;
   healthPort?: boolean;           // it speaks no http: ready means that its port takes a connection
@@ -178,15 +182,15 @@ export class ProcessSupervisor implements Supervisor {
   async start(spec: EngineSpec, signal?: AbortSignal): Promise<EngineProc> {
     const port = await freePort();
     if (signal?.aborted) throw new Error('start cancelled');
-    const args = spec.args.map(a => a.replaceAll('{port}', String(port)));
+    const plain = { cmd: spec.cmd, args: spec.args.map(a => a.replaceAll('{port}', String(port))), env: engineEnv(spec.cmd, spec.env) };
+    const { cmd, args, env } = spec.box ? await spec.box(plain) : plain;
     const out = spec.logFile ? fs.openSync(spec.logFile, 'w') : 'ignore';   // each start begins a fresh log, so logs do not grow for ever
-    const env = engineEnv(spec.cmd, spec.env);
     const dir = path.dirname(spec.cmd);
-    const child = spawn(spec.cmd, args, { cwd: spec.cwd ?? (path.isAbsolute(spec.cmd) ? dir : undefined), env, windowsHide: true, stdio: ['ignore', out, out] });
+    const child = spawn(cmd, args, { cwd: spec.cwd ?? (path.isAbsolute(spec.cmd) ? dir : undefined), env, windowsHide: true, stdio: ['ignore', out, out] });
     if (typeof out === 'number') fs.closeSync(out);
     const proc = new Proc(spec.label, `http://127.0.0.1:${port}`, child);
     this.procs.add(proc);
-    if (proc.pid > 0) { this.names.set(proc.pid, path.basename(spec.cmd)); this.writePids(); }
+    if (proc.pid > 0) { this.names.set(proc.pid, path.basename(cmd)); this.writePids(); }
     proc.onExit(() => { this.procs.delete(proc); this.names.delete(proc.pid); this.writePids(); });
     log('engine', `${spec.label} starting`, { pid: proc.pid, port });
 

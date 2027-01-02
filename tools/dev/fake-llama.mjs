@@ -36,8 +36,8 @@ function toolPlan(j) {
 
 // A model shared out over PCs (split.ts): like the real one it needs every line to the others, and ends when one breaks.
 for (const at of arg('rpc', '').split(',').filter(Boolean)) {
-  const s = net.connect(Number(at.split(':')[1]), '127.0.0.1', () => s.write('hello'));
-  s.on('data', d => { if (d.toString() !== 'HELLO') process.exit(9); linked++; }); s.on('error', () => process.exit(9)); s.on('close', () => process.exit(9));
+  const s = net.connect(Number(at.split(':')[1]), '127.0.0.1', () => s.write(Buffer.concat([Buffer.from([14, 24]), Buffer.alloc(31)])));
+  let got = 0; s.on('data', d => { got += d.length; if (got > 36) process.exit(9); if (got === 36) linked++; }); s.on('error', () => process.exit(9)); s.on('close', () => process.exit(9));
 }
 if (failLoad) setTimeout(() => process.exit(7), 100);
 http.createServer(async (req, res) => {

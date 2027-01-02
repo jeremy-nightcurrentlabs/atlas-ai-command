@@ -38,6 +38,10 @@ async function pair(words: string[] = []) {
   return { a, b, l, big: giant(a, words), close: async () => { await a.close(); await b.close(); } };
 }
 
+/** Greets the lending program over a line, the way the real engine does (see split-guard.ts). */
+const HELLO = Buffer.concat([Buffer.from([14, 24]), Buffer.alloc(7), Buffer.alloc(24, 9)]);
+async function greet(s: NodeJS.ReadWriteStream) { s.write(HELLO); let got = Buffer.alloc(0); while (got.length < 36) got = Buffer.concat([got, await new Promise<Buffer>(ok => s.once('data', ok))]); assert.equal(got[8], 12); assert.ok(got.subarray(12).every(x => x === 0), 'nothing that leads past the guard'); }
+
 test('who holds how much: this PC first, as few others as possible, and room kept on every card', () => {
   const two = shareOut(18_000, 15_000, [{ id: 'small', freeMb: 3000 }, { id: 'big', freeMb: 7500 }])!;
   assert.equal(two.here, 13_800); assert.deepEqual(two.from.map(f => f.id), ['big']);
@@ -133,8 +137,13 @@ test('a PC that goes silent, is removed, or loses the yes gets no more of the ca
     await assert.rejects(open('0'.repeat(24)), /refused/);
     // A line works, and only for the loan it belongs to.
     let r = await borrow(); assert.equal(r.status, 200);
-    const s = await open(r.body.id); s.write('abc'); assert.equal(String(await new Promise(ok => s.once('data', ok))), 'ABC');
+    await greet(await open(r.body.id).then(x => x.on('error', () => {})));
     await assert.rejects(open('0'.repeat(24)), /refused/);
+    // A message that does not add up cuts the line, ends the loan, and the owner reads why. After that the card can be lent again.
+    const bad = await open(r.body.id); bad.on('error', () => {}); await greet(bad);
+    const cut = new Promise(ok => bad.once('close', ok)); bad.write(Buffer.concat([Buffer.from([20, 80]), Buffer.alloc(87)])); await cut;
+    await until(() => /does not add up/.test(JSON.stringify(b.core.split.view())), 3000, 'the owner to read why'); assert.equal(b.core.split.lent(), false);
+    r = await borrow(); assert.equal(r.status, 200); const s = await open(r.body.id); await greet(s);
     // Silence ends it, on the line too.
     await new Promise(ok => { s.once('close', ok); s.on('error', () => {}); }); assert.equal(b.core.split.lent(), false); assert.deepEqual((await post('beat', { id: r.body.id })).body, { ok: false });
     r = await borrow(); assert.equal(r.status, 200); await b.core.split.setLend({ id: who, on: false });
@@ -155,7 +164,7 @@ test('the card is lent only over a sealed line, and the lending program answers 
     const s = net.connect(Number(u.port), u.hostname); s.write(`GET / HTTP/1.1\r\nHost: ${u.host}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`);
     assert.match(String(await new Promise(ok => s.once('data', ok))), /^HTTP\/1.1 403/); s.destroy();
     assert.equal((await fetch(l.url)).status, 200);
-    const p = lendProgram.toString(); assert.match(p, /'-H', '127\.0\.0\.1'/); assert.ok(b);
+    const p = lendProgram.toString(); assert.match(p, /'-H', '127\.0\.0\.1'/); assert.equal(typeof b.core.parts.terminal.careful.lowProgram, 'function', 'what core.ts makes the box with');
   } finally { await close(); }
 });
 
@@ -166,7 +175,7 @@ test('a line for the card works on an address for linked PCs only, never on one 
     const { id } = await r.json() as any, open = () => sealedLine(l.url + 'api/split/line', { kind: 'atlas-split', seal: sealFromKey(l.key), headers: { ...head, 'X-Atlas-Loan': id } });
     const at = [...(b.core.door as any).openings.values()][0];
     at.level = 'ear'; await assert.rejects(open());
-    at.level = 'pcs'; const s = await open(); s.on('error', () => {}); s.write('abc'); assert.equal(String(await new Promise(ok => s.once('data', ok))), 'ABC');
+    at.level = 'pcs'; const s = await open(); s.on('error', () => {}); await greet(s);
     const beat = setInterval(() => b.core.split.beat(guest(b), id), 100);   // so that only the closed address can end it
     try { const gone = new Promise(ok => s.once('close', () => ok('closed'))); await (b.core.door as any).close(at); assert.equal(await Promise.race([gone, sleep(1000)]), 'closed'); assert.equal(b.core.split.lent(), true); } finally { clearInterval(beat); }
   } finally { await close(); }

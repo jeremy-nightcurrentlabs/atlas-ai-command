@@ -144,7 +144,7 @@ export class Terminal extends EventEmitter {
   private d: { store: Store; workspaces: Workspaces; dataDir?: string };
   private runs = new Map<string, Live>();
   private programs = new Map<() => void, string>();        // and the workspace each runs in
-  private careful: Careful | null;
+  careful: Careful | null;
   private undoing = new Set<string>();
   constructor(d: { store: Store; workspaces: Workspaces; dataDir?: string; guards?: Guards }) {
     super(); this.d = d;

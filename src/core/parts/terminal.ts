@@ -124,6 +124,7 @@ export const part: Part = {
     core.tools.on('job ended', (id: string) => { void past.ended(id); });
 
     core.parts.terminal = {
+      careful: term.careful,
       allowed: (workspaceId: string) => term.allowed(workspaceId),
       /** Is there a workspace this request may run commands in? */
       usable: (ctx: ToolCtx) => term.where().some(w => w.allowed),

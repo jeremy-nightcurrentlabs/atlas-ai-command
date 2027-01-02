@@ -507,6 +507,17 @@ export class Careful {
     return Array.from({ length: MAX_FENCES }, (_, i) => i + 1).filter(n => !mine.has(n)).map(n => `${f.base}-${n}`).join(',');
   }
 
+  /** Windows: Atlas's data is closed to programs at low integrity, but this one program may read the folders `look` and change the folder `change` in it. Gives the launcher. */
+  async lowProgram(look: string[], change: string): Promise<string> {
+    const exe = await this.launcher();
+    if (!this.dataP) { this.dataP = run(exe, ['--protect', this.d.dataDir], 30 * 60_000).then(() => undefined); this.dataP.catch(() => { this.dataP = null; }); }
+    await this.dataP;
+    // A folder outside Atlas's data can be read as it is.
+    for (const d of look) if (insideFolder(d, this.d.dataDir)) await run(exe, ['--look', d], 10 * 60_000);
+    await run(exe, ['--open', change], 10 * 60_000);
+    return exe;
+  }
+
   /** Why careful commands cannot be limited to this folder, or null. */
   folderWhy(folder: string): string | null { return refuseFolder(folder, { dataDir: this.d.dataDir }); }
 

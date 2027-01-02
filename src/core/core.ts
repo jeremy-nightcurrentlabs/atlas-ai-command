@@ -15,7 +15,7 @@ import { logTail, ProcessSupervisor, stopWords, type Supervisor } from './engine
 import { cardEnv } from './engines/devices.ts';
 import { CardWatch } from './engines/watch.ts';
 import { backendOrder, findBuild, LLAMA_BUILD, SD_BUILD, type Backend, type EngineName } from './engines/manifest.ts';
-import { installBuild, installedExe } from './engines/fetch.ts';
+import { bundledEnginesDir, installBuild, installedExe } from './engines/fetch.ts';
 import { BrainRegistry } from './brains/registry.ts';
 import { Governor, type GovernorOpts } from './governor.ts';
 import { Jobs } from './jobs.ts';
@@ -43,6 +43,7 @@ import { Pool } from './pool.ts';
 import { Linking } from './link.ts';
 import { Mesh } from './mesh/mesh.ts';
 import type { Timing } from './mesh/pulse.ts';
+import { lendBox } from './split-box.ts';
 import { deviceName, LOAN, lendProgram, Split, type LendProgram, type SplitTiming } from './split.ts';
 import { Asks, type AskTiming } from './asks.ts';
 import type { Part } from './parts.ts';
@@ -251,7 +252,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   const pool = new Pool({ store, paths, safety, brains, jobs, governor, people });
   mesh = new Mesh({ store, jobs, governor, brains, people, safety, pool, rigName, switchState: () => ownerSwitch.state, mayRun: b => catalog.allowBrain(b), timing: o.meshTiming });
   split = new Split({ store, governor, people, pool, brains: () => brains.list(), logDir: paths.logs, cacheDir: path.join(paths.root, 'split-cache'), switchOpen: () => ownerSwitch.state === 'open', mayShare: () => store.getSetting<string>('models.runMode', 'gpu') === 'mixed',
-    program: async () => { if (o.lendProgram || o.supervisor) return o.lendProgram ?? null; await resolveExe('llama'); const have = await installedEngine('llama'); return lendProgram(have, path.join(paths.root, 'split-cache'), have ? await cardEnv(await gpu.measure(), have.exe) : undefined); },
+    program: async () => { if (o.lendProgram || o.supervisor) return o.lendProgram ?? null; await resolveExe('llama'); const have = await installedEngine('llama'); const cache = path.join(paths.root, 'split-cache'), p = lendProgram(have, cache, have ? await cardEnv(await gpu.measure(), have.exe) : undefined); return p && { ...p, box: lendBox(core.parts.terminal.careful, [bundledEnginesDir(), paths.engines], cache) }; },
     device: async () => { const have = o.supervisor ? null : await installedEngine('llama'); return have ? deviceName(have.backend) : undefined; }, timing: o.splitTiming });
   people.far = b => !!split!.bigger(b);
   mesh.lent = () => split!.lent();

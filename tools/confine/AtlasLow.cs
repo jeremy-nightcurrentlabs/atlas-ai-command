@@ -19,6 +19,8 @@
 //   atlas-low.exe --open DIR      Marks DIR (and what it holds, now and later) so that programs at low
 //                                 integrity can change it.
 //   atlas-low.exe --open DIR SID  The same, but not programs that are outsiders to it (they carry the number SID).
+//   atlas-low.exe --look DIR      Marks DIR (and what it holds, now and later) so that programs at low
+//                                 integrity can read it, also inside a protected folder, but never change it.
 //   atlas-low.exe --close DIR     Removes the mark again, so DIR is back to the ordinary level.
 //   atlas-low.exe --close DIR SID The same, and takes SID out of the folder's list again.
 //   atlas-low.exe --again DIR SID TIME [DIR SID TIME ...]  Looks again at what changed in DIR since TIME (a Windows
@@ -42,6 +44,7 @@ static class AtlasLow
         {
             if (args.Length == 2 && args[0] == "--protect") { Mark(args[1], "S:(ML;OICI;NRNW;;;ME)"); return 0; }
             if (args.Length == 2 && args[0] == "--open") { Mark(args[1], "S:(ML;OICI;NW;;;LW)"); return 0; }
+            if (args.Length == 2 && args[0] == "--look") { Mark(args[1], "S:(ML;OICI;NW;;;ME)"); return 0; }
             if (args.Length == 2 && args[0] == "--close") { Mark(args[1], null); return 0; }
             // Outsiders are kept out before the folder is opened, and until after it is closed.
             if (args.Length == 3 && args[0] == "--open") { Fence(args[1], args[2], true); Mark(args[1], "S:(ML;OICI;NW;;;LW)"); return 0; }
