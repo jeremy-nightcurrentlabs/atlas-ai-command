@@ -1,6 +1,6 @@
 // Saved versions of a workspace on the phone: what changed, saving a version, sending and getting, the history, and branches.
 import { make, box, button, icon, facts, pc, sure, say, section, row, empty, press, open, back } from './kit.js';
-import { S, at, q, views, changed, plural, when, nameOf, dirOf, named, sign, barButton, swap, item, askName, fill, diffLines, countOf, linesWords, shownDiff, foldedFiles, tag } from './workspace-kit.js';
+import { S, at, q, views, changed, plural, when, nameOf, dirOf, named, barButton, swap, item, askName, fill, diffLines, countOf, linesWords, shownDiff, foldedFiles, tag } from './workspace-kit.js';
 import { openFile, remove } from './workspace-files.js';
 
 export const fileState = f => (f.unstaged === '?' || f.staged === 'A' ? 'New' : f.staged === 'D' || f.unstaged === 'D' ? 'Deleted' : f.staged === 'R' ? 'Renamed' : f.staged === 'U' ? 'Changed in two places' : 'Changed');
@@ -35,9 +35,9 @@ export function drawChanges(place) {
   }), count = make('p', 'small wk-count');
   const tell = () => { const n = chosen().length; count.textContent = n === files.length ? '' : `${plural(n, 'file')} of ${files.length} will be in this version.`; count.hidden = !count.textContent; save.disabled = !n; };
   const rows = files.map(f => {
-    const text = make('span', 'mg-link-text'), b = button(undefined, 'mg-link-row wk-item', () => openChange(f.path)), dir = dirOf(f.path); text.append(named(nameOf(f.path), 'mg-link-title')); if (dir) text.append(named(dir, 'small')); if (f.private) text.append(make('span', 'small', 'Files like this usually hold passwords or keys.')); b.append(text, tag(fileState(f)), sign('go', 18, 'mg-arrow'));
+    const text = make('span', 'mg-link-text'), b = button(undefined, 'mg-link-row wk-item', () => openChange(f.path)), dir = dirOf(f.path); text.append(named(nameOf(f.path), 'mg-link-title')); if (dir) text.append(named(dir, 'small')); if (f.private) text.append(make('span', 'small', 'Files like this usually hold passwords or keys.')); b.append(text, tag(fileState(f)), icon('more', 18, 'mg-arrow'));
     if (!write) return b;
-    const check = button(undefined, 'wk-check', () => { const on = S.off.has(f.path); if (on) S.off.delete(f.path); else S.off.add(f.path); check.setAttribute('aria-checked', String(on)); tell(); }); check.setAttribute('role', 'checkbox'); check.setAttribute('aria-checked', String(!S.off.has(f.path))); check.setAttribute('aria-label', `${f.path} goes into the next version`); check.append(sign('check', 16));
+    const check = button(undefined, 'wk-check', () => { const on = S.off.has(f.path); if (on) S.off.delete(f.path); else S.off.add(f.path); check.setAttribute('aria-checked', String(on)); tell(); }); check.setAttribute('role', 'checkbox'); check.setAttribute('aria-checked', String(!S.off.has(f.path))); check.setAttribute('aria-label', `${f.path} goes into the next version`); check.append(icon('done', 16));
     return box('wk-row', check, b);
   });
   const parts = [files.length ? box('mg-card mg-list', ...rows) : empty('done', 'Nothing has changed since the last saved version.', '')];
@@ -73,7 +73,7 @@ export function openChange(path) {
   p.el.append(body); views.add(load); load();
   function draw({ f, diff, cut }) {
     const lines = diffLines(diff), state = fileState(f), files = S.git.files, next = files[files.indexOf(files.find(x => x.path === path)) + 1], dir = dirOf(path), head = facts(dir ? named(dir) : '', state === 'Changed' ? '' : state, lines.length ? linesWords(countOf(lines)) : ''); head.classList.add('wk-about');
-    const isNew = state === 'New', undo = S.ws.write && state !== 'Changed in two places' && state !== 'Renamed' ? button(isNew ? 'Delete this file' : 'Undo my changes to this file', 'mg-btn wk-undo', async () => {
+    const isNew = state === 'New', undo = S.ws.write && state !== 'Changed in two places' && state !== 'Renamed' ? button(isNew ? 'Delete this file' : 'Undo my changes to this file', isNew ? 'mg-btn wk-undo danger' : 'mg-btn wk-undo', async () => {
       if (isNew) { remove(path, false); return; }
       if (await sure(`Undo your changes to "${nameOf(path)}"?`, 'The file goes back to the last saved version. A copy of how it is now is kept, so you can put it back from "Older copies of files".', 'Undo my changes')) git(undo, { action: 'undo-file', files: [path] }, `"${nameOf(path)}" is back to the last saved version.`);
     }) : null;

@@ -1,6 +1,6 @@
 // Lists: what to buy, what to do, and any other by name.
-import { make, box, button, choice, dialog, own, open, press, put, link } from './kit.js';
-import { got, bad, load, fresh, watch, change, said, undoable, attempt, sign, small, part, plus, failed, askWords, input } from './home-parts.js';
+import { make, box, button, choice, dialog, own, open, press, put, link, icon } from './kit.js';
+import { got, bad, load, fresh, watch, change, said, undoable, attempt, small, part, plus, failed, askWords, input } from './home-parts.js';
 
 const LONGEST = 300;
 /** A list that came with Atlas has a name that is translated. One that the person named stays as it is. */
@@ -23,7 +23,7 @@ export function listsSection() {
 
 export function openList(id) {
   const the = () => got.lists?.lists.find(l => l.id === id); if (!the()) return;
-  const text = input('', LONGEST, { enterKeyHint: 'done', placeholder: 'Add something' }), f = make('form', 'hm-add'), go = make('button', 'hm-send'), list = box('hm-rooms'); text.dir = 'auto'; text.setAttribute('aria-label', 'Add something'); go.type = 'submit'; go.setAttribute('aria-label', 'Add'); go.append(sign('add'));
+  const text = input('', LONGEST, { enterKeyHint: 'done', placeholder: 'Add something' }), f = make('form', 'hm-add'), go = make('button', 'hm-send'), list = box('hm-rooms'); text.dir = 'auto'; text.setAttribute('aria-label', 'Add something'); go.type = 'submit'; go.setAttribute('aria-label', 'Add'); go.append(icon('add'));
   f.append(text, go);
   f.addEventListener('submit', async e => {
     e.preventDefault(); const words = text.value.trim(); if (!words) { text.focus(); return; }
@@ -42,7 +42,7 @@ export function openList(id) {
     else if (what === 'top') attempt(() => send(`/home-list-items/${x.id}`, { before: first.id }, { as: 'patch' })); else if (what === 'off') off(x);
   };
   const row = x => {
-    const b = button(undefined, `hm-tick-row${x.done ? ' done' : ''}`, () => tick(x)); b.setAttribute('role', 'checkbox'); b.setAttribute('aria-checked', String(x.done)); b.append(sign(x.done ? 'ringed' : 'ring', 24), own(make('span', '', x.text))); b.dataset.k = `tick ${x.id}`; b.disabled = !!x.fresh;
+    const b = button(undefined, `hm-tick-row${x.done ? ' done' : ''}`, () => tick(x)); b.setAttribute('role', 'checkbox'); b.setAttribute('aria-checked', String(x.done)); b.append(icon(x.done ? 'ringed' : 'ring', 24), own(make('span', '', x.text))); b.dataset.k = `tick ${x.id}`; b.disabled = !!x.fresh;
     const m = small('More', 'dots', () => more(x), 'quiet'); m.dataset.k = `more ${x.id}`; m.disabled = !!x.fresh; return box('hm-item', b, m);
   };
   const card = [box('mg-card mg-list hm-items'), box('mg-card mg-list hm-items')], ticked = make('section');

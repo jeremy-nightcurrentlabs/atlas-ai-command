@@ -1,6 +1,6 @@
 // The PC itself: how warm it is, what else uses the graphics card, and what was done on it.
 import { make, box, button, facts, pc, dialog, section, segments, empty, press, named, bar } from './kit.js';
-import { day, mem, took, note, name, ownText, reading, lamp, tool } from './control-kit.js';
+import { day, mem, took, note, name, ownText, reading, lamp } from './control-kit.js';
 
 // ---------- temperatures
 
@@ -11,7 +11,7 @@ function missing(w, s, v) {
   if (s.resting) return 'The graphics card is asleep, because it has nothing to do.';
   if (s.lost) return 'It cannot be read just now.';
   if (w === 'gpu') return v.noCard ? 'No graphics card was found, so models run on the processor.' : 'This graphics card does not tell Atlas its temperature.';
-  return v.system === 'win32' ? 'Windows does not tell Atlas how warm the processor is. Under Temperatures on your PC it says what helps.' : 'This computer does not tell Atlas how warm the processor is.';
+  return v.system === 'win32' ? 'Windows does not tell Atlas how warm the processor is. Under Temperatures on your PC it says what helps.' : 'Your PC does not tell Atlas how warm the processor is.';
 }
 export function openHeat() {
   const page = reading('Temperatures', { read: () => pc('/heat'), every: 1, draw: v => [
@@ -47,13 +47,12 @@ async function limits(page) {
 // ---------- other programs on the card
 
 export function openPrograms() {
-  const page = reading('Programs on the graphics card', { read: () => pc('/gpu/programs'), draw(r) {
-    if (!r.known) return [['none', empty('card', 'This PC does not tell Atlas which programs use the graphics card.')]];
+  reading('Programs on the graphics card', { read: () => pc('/gpu/programs'), every: 3, draw(r) {
+    if (!r.known) return [['none', empty('card', 'Your PC does not tell Atlas which programs use the graphics card.')]];
     if (!r.programs.length) return [['none', empty('done', 'No other program was found on the graphics card.')]];
     return [['all', section('Right now', ...r.programs.map(p => box('ct-file', ownText('span', '', p.count > 1 ? `${p.name || '?'} (${p.count})` : p.name || '?'), make('span', 'mg-value', p.mb === null ? '' : mem(p.mb)))))],
       ['why', note('The numbers are approximate. A program has to be closed on the PC itself. Atlas does not close programs that are not its own.')], ['own', r.own ? note('Only programs of your own user account can be seen.') : null]];
   } });
-  page.acts(tool('refresh', 'Look again', b => press(b, () => page.load())));
 }
 
 // ---------- what was done
@@ -92,7 +91,7 @@ const requests = n => (n === 1 ? '1 request' : `${n} requests`);
 export function openUsage() {
   let days = 7, by = 'brain', picked = -1;
   const again = () => { picked = -1; void page.load(); };
-  const page = reading('Use', { top: segments('Time range', [[7, '7 days'], [30, '30 days']], days, v => { days = v; again(); }), read: () => pc(`/usage?days=${days}&by=${by}`), draw(data) {
+  const page = reading('Usage', { top: segments('Time range', [[7, '7 days'], [30, '30 days']], days, v => { days = v; again(); }), read: () => pc(`/usage?days=${days}&by=${by}`), draw(data) {
     const all = daysOf(data.rows, data.days), sum = data.totals.reduce((n, t) => n + t.jobs, 0), most = Math.max(1, ...data.totals.map(t => t.jobs)), choice = segments('Group usage', [['brain', 'By model'], ['user', 'By person']], by, v => { by = v; again(); }); choice.dataset.days = data.days;
     if (!sum) return [['none', empty('overview', 'Nothing was done in this time.')]];
     return [['chart', chart(all, sum)], ['by', choice], ['who', section(by === 'brain' ? 'Models' : 'People', ...data.totals.slice(0, 20).map(t => box('mg-group', box('mg-row', ownText('span', '', t.key), make('span', 'mg-value', requests(t.jobs))), bar(t.jobs, most, t.key), facts(`Worked ${took(t.runMs)}`, t.pictures ? `Pictures: ${t.pictures}` : '', t.failed ? `Failed: ${t.failed}` : ''))))]];

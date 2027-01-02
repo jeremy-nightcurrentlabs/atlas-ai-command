@@ -14,29 +14,29 @@ export function openTalks() {
   const page = reading('Conversations', { top: input, closed: () => clearTimeout(wait), read: () => pc(`/talks${find ? `?find=${encodeURIComponent(find)}` : ''}`), draw(data) {
     if (!data.list.length) return [['none', find ? empty('search', 'No conversation with these words.') : empty('chat', 'No conversations yet', data.keep ? 'What you say on the PC is kept there, and you can read it here.' : 'Your PC does not keep conversations now. You can change that there, in Settings.')]];
     const days = new Map(); for (const t of data.list.slice(0, most)) { const d = day(t.at); days.set(d, [...days.get(d) ?? [], t]); }
-    const out = [...days].map(([d, all]) => [d, section(d, ...all.map(t => named(link('', t.name ? ownText('span', 'ct-two', t.name) : 'No name', t.hit ? ownText('span', 'small ct-two', t.hit) : facts(place(t), t.questions === 1 ? '1 question' : `${t.questions} questions`), () => read(t)), `talk ${t.id}`)))]);
+    const out = [...days].map(([d, all]) => [d, section(d, ...all.map(t => named(link('', t.name ? ownText('span', 'ct-two', t.name) : 'No name', t.hit ? ownText('span', 'small ct-two', t.hit) : facts(place(t), t.questions === 1 ? '1 question' : `${t.questions} questions`), () => read(t, page)), `talk ${t.id}`)))]);
     if (data.list.length > most) out.push(['older', button('Show older', '', () => { most += 40; page.paint(); })]);
     else if (data.more) out.push(['more', note('Older ones are found with the search.')]);
     return out;
   } });
 }
 const STATE = { stopped: 'Stopped', failed: 'This answer did not work.', cut: 'This answer was cut off.', running: 'Atlas is still writing this answer.' };
-function read(t) {
-  const page = reading(t.name ? name(t.name) : 'Conversation', { read: () => pc(`/talks/${t.id}`), draw(data) {
-    if (window.atlasChat) page.acts(goOn(data));
+/** list: the page below, which is closed too when the conversation goes on in the chat. */
+function read(t, list) {
+  reading(t.name ? name(t.name) : 'Conversation', { read: () => pc(`/talks/${t.id}`), draw(data) {
     return [['about', box('ct-about', facts(place(data), exactly(data.at)))], ['before', data.before ? note(`${data.before} older questions are on the PC.`) : null],
       ...data.turns.map((x, i) => [`turn ${i}`, box('ct-turn', x.q ? ownText('p', 'say me', x.q) : null, x.files ? facts(...x.files.map(f => name(f))) : null, x.a ? prose(x.a) : null,
         x.error ? make('p', 'small', x.error) : STATE[x.state] ? make('p', 'small', STATE[x.state]) : null, facts(x.brain ? name(x.brain) : '', x.changed ? `Changed files: ${x.changed}` : '', ...(x.made ?? []).map(f => name(f))))]),
-      ['end', window.atlasChat ? note('Press "Go on here" to ask the next question from this phone. The conversation on the PC stays as it is.') : null]];
+      ['end', window.atlasChat ? box('mg-foot-acts mg-dock', named(goOn(data, list), 'go on')) : null]];
   } });
 }
 /** The chat of this phone goes on with these words (member.js). outside: words of strangers came into it, so what goes out is asked about. */
-function goOn(t) {
-  return button('Go on here', 'mg-pill', async () => {
+function goOn(t, page) {
+  return button('Go on in the chat', 'primary', async () => {
     const turns = t.turns.filter(x => x.q && x.a).map(x => ({ q: x.q, a: x.a, ...(x.job ? { job: x.job } : {}) }));
     if (!turns.length) { say('There is no answer in it to go on from.', true); return; }
     if (await window.atlasChat({ turns, title: t.name, workspace: t.workspaceId ? { id: t.workspaceId, name: t.folder } : null, outside: t.outside }) === false) return;
-    choose('chat');
+    page.close(); choose('chat');
   });
 }
 
@@ -52,7 +52,7 @@ function picture(p, cls) {
 export function openPictures() {
   let most = 12; const seen = window.IntersectionObserver ? new IntersectionObserver(all => { for (const e of all) if (e.isIntersecting) { seen.unobserve(e.target); e.target.load?.(); } }, { rootMargin: '200px' }) : null;
   const page = reading('Pictures', { read: () => pc('/pictures'), every: 3, closed() { seen?.disconnect(); shown.clear(); }, draw(data) {
-    if (!data.pictures.length) return [['none', empty('bulb', 'No pictures yet', 'Pictures you had made are here until Atlas deletes them, after the time set on your PC.')]];
+    if (!data.pictures.length) return [['none', empty('picture', 'No pictures yet', 'Pictures you had made are here until Atlas deletes them, after the time set on your PC.')]];
     const grid = box('ct-grid', ...data.pictures.slice(0, most).map(p => {
       const b = named(button(undefined, 'ct-thumb', () => one(p)), `pic ${p.id}`), [img, go] = picture(p, ''); b.setAttribute('aria-label', `A picture, ${when(p.at)}`); b.append(img);
       if (seen) { b.load = go; seen.observe(b); } else void go(); return b;

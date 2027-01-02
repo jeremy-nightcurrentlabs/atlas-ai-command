@@ -52,14 +52,14 @@ main > .mg.hm-talk { flex: 1 0 auto; gap: 0; padding-bottom: 0; }
 .hm-work { display: flex; align-items: center; gap: 16px; }
 .hm-hello { margin: auto 0; padding: 24px 16px; text-align: center; }
 .mg .hm-hello h2 { margin-bottom: 6px; font-size: 1.25rem; }
-.hm-dock { position: sticky; bottom: 0; z-index: 2; display: grid; gap: 10px; margin: 0 -4px; padding: 6px 0 10px; background: var(--bg); }
+.hm-dock.mg-dock { display: grid; gap: 10px; margin: 0 -4px; padding: 6px 0 10px; border-top: 0; }
 .hm-above:empty { display: none; }
 .hm-dock .hm-ask { background: var(--surface-2); border-color: var(--line); }
 .hm-dock .hm-send:disabled { background: transparent; }
-.typing .hm-dock { padding-bottom: calc(8px + var(--bottom)); }
+.typing .hm-dock.mg-dock { padding-bottom: calc(8px + var(--bottom)); }
 
 /* ---- today ---- */
-.hm-event { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-height: 56px; padding: 6px 0; }
+.hm-event { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; min-height: 52px; padding: 4px 0; }
 .hm-event .hm-small { margin-inline-end: -12px; }
 .hm-event div.hm-small { color: var(--text-3); }
 .hm-time { flex: none; min-width: 4.25rem; color: var(--text-2); font-size: .8125rem; font-weight: 550; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -155,17 +155,8 @@ html[dir="rtl"] .hm-range { --way: to left; }
 .hm-missing { display: grid; gap: 6px; padding: 0 16px; }
 .hm-steps-text { padding: 14px 0; font-size: .875rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* ---- the line with a way back ---- */
-.hm-undo { position: fixed; z-index: 5; bottom: calc(72px + var(--bottom)); left: 16px; right: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 440px; margin: 0 auto; padding: 4px 6px; padding-inline-start: 16px; border-radius: 14px; background: var(--surface-3); color: var(--text); font-size: .875rem; font-weight: 500; line-height: 1.4; box-shadow: 0 6px 24px var(--shade); }
-.hm-undo > span { min-width: 0; overflow-wrap: anywhere; }
-/* Not over the line to type in. */
-.hm-undo.high { bottom: calc(144px + var(--bottom)); }
-.typing .hm-undo { bottom: calc(12px + var(--bottom)); }
-.hm-undo-go { flex: none; background: transparent; color: var(--brass); }
-
 @media (prefers-reduced-motion: no-preference) {
   .hm-dots i { animation: mg-pulse 1.2s ease-in-out infinite; }
   .hm-dots i:nth-child(2) { animation-delay: .2s; }
   .hm-dots i:nth-child(3) { animation-delay: .4s; }
-  .hm-undo { animation: mg-up .18s ease-out; }
 }

@@ -8,9 +8,10 @@ import path from 'node:path';
 import type { Core } from '../core.ts';
 import type { Brain } from '../brains/types.ts';
 import type { Job } from '../jobs.ts';
+import { SCREENS } from '../guards.ts';
 import { plainChange } from '../safety.ts';
 import type { KeptTalk, KeptTurn } from '../talks.ts';
-import { DeskError, Plain, type Allowed, type Asked } from './desk.ts';
+import { asksHere, DeskError, NOT_FREE, Plain, type Allowed, type Asked } from './desk.ts';
 
 const MB = 1024 * 1024, MOST_PICTURES = 60, MOST_TALKS = 200, MOST_TURNS = 200, MOST_LETTERS = 400_000, MOST_FOUND = 30;
 const ID = /^[\w-]{1,64}$/;
@@ -64,6 +65,11 @@ function held(a: Asked): Set<string> {
   return own;
 }
 const mine = (a: Asked) => { if (!held(a).has(a.ids[0])) throw new DeskError(404, 'That work is not waiting any more'); };
+/** Work the phone itself asked for goes on as a phone's. Anything else goes on as asked for at the PC. */
+function mayResume(a: Asked) {
+  mine(a); const j = a.core.jobs.held.get(a.ids[0]), f = a.core.parts.flows?.held().find((x: any) => x.id === a.ids[0]);
+  if (!(j && !j.flowId && !SCREENS.has(j.space)) && !asksHere(a.core, j?.workspaceId ?? f?.workspaceId)) throw new DeskError(403, NOT_FREE);
+}
 const file = (f: any) => only(f, 'path', 'change', 'was', 'state', 'why', 'lost', 'by', 'now', 'mine');
 const task = (a: Asked) => (t: any) => ({ ...only(t, 'id', 'kind', 'goal', 'planText', 'startedAt', 'closedAt', 'sinceMore', 'model', 'trouble', 'choose', 'note', 'resuming'), folder: nameOf(a, t.workspaceId), write: a.phones.folder(t.workspaceId)?.write === true,
   plan: (t.plan ?? []).map((l: any) => only(l, 'what', 'done', 'skip')), files: t.files.map(file), since: t.since.map(file), ...(t.cut ? { cut: only(t.cut, 'title', 'what') } : {}) });
@@ -158,7 +164,8 @@ async function myFlows(a: Asked): Promise<any[]> {
   return ((out as any)?.flows ?? []).filter((f: any) => sees(a, f.workspaceId));
 }
 async function myFlow(a: Asked) {
-  if (!(await myFlows(a)).some(f => f.id === a.ids[0])) throw new DeskError(404, 'That is not there any more. Start it again.');
+  const f = (await myFlows(a)).find(x => x.id === a.ids[0]); if (!f) throw new DeskError(404, 'That is not there any more. Start it again.');
+  return f;
 }
 const used = (rows: any[]) => rows.map(r => only(r, 'bucket', 'key', 'jobs', 'pictures', 'runMs', 'failed', 'stopped'));
 
@@ -190,12 +197,12 @@ export const controlDesk: Allowed[] = [
   { ask: 'POST /queue/clear' },
   { ask: 'GET /tasks', seen: (o, a) => { const own = held(a); return { tasks: o.tasks.filter((t: any) => own.has(t.id)).map(task(a)) }; } },
   { ask: 'GET /tasks/<id>/preview', check: mine, seen: o => ({ ...only(o, 'commands', 'write'), files: o.files.map(file) }) },
-  { ask: 'POST /tasks/<id>/resume', check: mine, seen: o => only(o, 'model', 'asking') },
+  { ask: 'POST /tasks/<id>/resume', check: mayResume, seen: o => only(o, 'model', 'asking') },
   { ask: 'POST /tasks/<id>/restore', check: mine, seen: o => ({ undone: o.undone?.length ?? 0, left: (o.left ?? []).map(file), ...only(o, 'note') }) },
   { ask: 'POST /tasks/<id>/leave', check: mine },
   // Plans that wait for a go. What the work then does is asked about as always.
   { ask: 'GET /flows', seen: (o, a) => ({ flows: o.flows.filter((f: any) => sees(a, f.workspaceId)).map(flow(a)) }) },
-  ...['go', 'again', 'stop'].map((does): Allowed => ({ ask: `POST /flows/<id>/${does}`, check: myFlow, seen: (o, a) => flow(a)(o) })),
+  ...['go', 'again', 'stop'].map((does): Allowed => ({ ask: `POST /flows/<id>/${does}`, async check(a) { const f = await myFlow(a); if (does !== 'stop' && !asksHere(a.core, f.workspaceId)) throw new DeskError(403, NOT_FREE); delete a.body?.live; }, seen: (o, a) => flow(a)(o) })),
 
   { ask: 'GET /talks', own: talks },
   { ask: 'GET /talks/<id>', own: talk },
@@ -210,7 +217,8 @@ export const controlDesk: Allowed[] = [
   { ask: 'POST /pictures/<id>/keep', check: a => { needPicture(a); }, seen: o => only(o, 'already') },
 
   // Why something failed can hold words of whoever asked, so it is told for the owner's own work only.
-  { ask: 'GET /activity', seen(o, { core }) {
+  // Looking for a word would tell whether it is in there, so a phone cannot.
+  { ask: 'GET /activity', check: a => { a.query.delete('find'); }, seen(o, { core }) {
     const rows: any[] = Array.isArray(o) ? o : o.rows, ids = rows.map(r => String(r.jobId)), own = new Set(ids.length ? core.store.all<{ id: string }>(`SELECT job_id AS id FROM usage WHERE user_id = 'owner' AND job_id IN (${ids.map(() => '?').join(',')})`, ...ids).map(r => r.id) : []);
     return { rows: rows.map(r => ({ ...only(r, 'jobId', 'at', 'kind', 'brain', 'runMs', 'result'), who: own.has(r.jobId) ? '' : r.who, detail: own.has(r.jobId) ? r.detail : '' })), total: Array.isArray(o) ? rows.length : o.total };
   } },

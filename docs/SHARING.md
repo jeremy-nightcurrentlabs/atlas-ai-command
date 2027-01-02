@@ -60,20 +60,28 @@ You can look after Atlas from your own phone. This is not an invitation: people 
 
 | On the phone you can | Only on the PC |
 | --- | --- |
-| See what is running, who asked, and which helpers are at work | Change settings, brains and people |
+| See what is running, who asked, and which helpers are at work | Change people, keys, connectors and how others reach the PC |
 | See downloads and reminders | Add a workspace, or allow changes in one |
-| Read what waits for your permission, and say no, yes, yes for this session, or always | Lift a safeguard |
+| Read what waits for your permission, and say no, yes, yes for this session, or always | Lift a safeguard, or turn off the automatic stop for heat |
 | See what is allowed without asking, and take it back | Let another phone in |
 | Stop work, and pause Atlas | Set or change the PIN |
-| Ask questions, also with pictures, and make pictures | |
-| Have Atlas work in one of your workspaces, see what changed there, and undo it | |
+| Ask questions, also with pictures, and make pictures | Open a terminal |
+| Have Atlas work in one of your workspaces, see what changed there, and undo it | Choose who saves versions, and where they are sent |
+| Read, change, rename, delete and restore files there, save and send versions, and run tests | Start plans, tests or work that was cut off where Atlas may work freely or a safeguard is lifted |
+| Choose, load and download models, and see how hot the PC is | Add a model of your own or an online one |
+| Resume work that was cut off, answer plans, and send emails Atlas wrote | |
+| Read your conversations, pictures and records, and update Atlas | |
+| Use Home: talk, lists, reminders, devices, routines and what Atlas remembers | Connect your home, and choose what others may do there |
 
 - **Set a PIN on the Safety screen.** Then a yes on the phone and undoing need the PIN too. Without one, anyone who
-  holds your unlocked phone can have work done on your PC in your name, commands included.
+  holds your unlocked phone can have work done on your PC in your name, commands included. They can also read and delete files in
+  your workspaces, and open locks and garage doors that Atlas may use.
+- **Some things need a PIN to be set first:** sending an email from the Control page, and switching the internet on for Atlas.
+  Opening a file that usually holds passwords asks for the PIN where there is one.
 - **Yes, for this session** covers one kind of thing in one workspace, until Atlas closes or for at most 12 hours. The question says
   exactly what. It counts on the PC and on your phones. After Atlas has read a web page or a GitHub issue, it asks about each
   command again for the rest of that answer.
-- In a folder where Atlas may work freely, it still asks about what you ask from the phone.
+- In a folder where Atlas may work freely, it still asks about what you ask in the chat on the phone.
 - Atlas waits about five minutes for an answer, then takes it as No. The phone shows a question while the page is open. In the
   Android app you can also switch on **Notifications** in the menu, see [the app](../mobile/README.md#notifications-on-android).
 - **Lost the phone?** Under **Your own phone** on the PC, press **Take off**. It is out at once. Then look at the Tools screen for

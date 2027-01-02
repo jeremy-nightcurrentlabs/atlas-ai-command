@@ -16,20 +16,22 @@ html[dir="rtl"] .mg-back svg, html[dir="rtl"] .mg-arrow { transform: scaleX(-1);
 
 /* ---- the pages at the bottom ---- */
 .mg-nav { flex: none; position: relative; z-index: 3; display: flex; justify-content: center; padding: 0 0 var(--bottom); border-top: 1px solid var(--line); background: var(--bg-bar); }
-.mg-nav button { position: relative; flex: 1 1 0; min-width: 0; max-width: 132px; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px; padding: 8px 1px 6px; border-radius: 0; background: transparent; color: var(--text-3); font: 550 .6875rem/1.25 var(--font); font-size: min(.6875rem, 3.7vw, 15px); }
+.mg-nav button { position: relative; flex: 1 1 0; min-width: 0; max-width: 132px; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px; padding: 8px 1px 6px; border-radius: 0; background: transparent; color: var(--text-3); font: 550 .6875rem/1.25 var(--font); font-size: min(.6875rem, 3.2vw, 15px); }
 .mg-nav button[aria-current="page"] { color: var(--brass); }
 .mg-nav button:focus-visible { outline-offset: -3px; }
 /* A long name takes a second line, never a third. */
 .mg-tab-name { display: -webkit-box; max-width: 100%; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-align: center; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; }
-.mg-count { position: absolute; top: 4px; inset-inline-start: calc(50% + 6px); min-width: 1.5em; padding: 0 5px; border-radius: 1em; background: var(--pause); color: var(--bg); font-size: .6875rem; font-weight: 700; line-height: 1.5; text-align: center; }
-.typing .mg-nav, .typing .mg-strip { display: none; }
+.mg-count { position: absolute; top: 4px; inset-inline-start: calc(50% + 6px); min-width: 1.5em; padding: 0 5px; border-radius: 1em; background: var(--pause); color: var(--bg); font-size: min(.6875rem, 13px); font-weight: 700; line-height: 1.5; text-align: center; }
+.typing .mg-nav, .typing .mg-strip, .typing .mg-lost { display: none; }
 .owner .dock { padding-bottom: 8px; }
 .owner.typing .dock { padding-bottom: calc(8px + var(--bottom)); }
 .mg-strip { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 8px 16px; border-radius: 0; background: var(--pause-wash); color: var(--text); font-size: .875rem; text-align: start; }
 .mg-strip svg { color: var(--pause); }
+.mg-lost { flex: none; padding: 10px 16px; border-top: 1px solid var(--line); background: var(--bg-bar); color: var(--text-2); font-size: .875rem; line-height: 1.4; }
+body[data-page="chat"] .mg-lost { display: none; }
 
 /* ---- rows that lead somewhere, and switches ---- */
-.mg-link-row, .mg-switch { display: flex; align-items: center; gap: 12px; width: calc(100% + 32px); min-height: 56px; margin: 0 -16px; padding: 10px 16px; border-radius: 0; background: transparent; font: 500 .9375rem/1.35 var(--font); text-align: start; }
+.mg-link-row, .mg-switch { display: flex; align-items: center; gap: 12px; width: calc(100% + 32px); min-height: 52px; margin: 0 -16px; padding: 8px 16px; border-radius: 0; background: transparent; font: 500 .9375rem/1.35 var(--font); text-align: start; }
 .mg-list > .mg-link-row:first-child, .mg-list > .mg-switch:first-child { border-start-start-radius: 13px; border-start-end-radius: 13px; }
 .mg-list > .mg-link-row:last-child, .mg-list > .mg-switch:last-child { border-end-start-radius: 13px; border-end-end-radius: 13px; }
 .mg-link-row:active { background: var(--surface-2); }
@@ -45,8 +47,26 @@ html[dir="rtl"] .mg-back svg, html[dir="rtl"] .mg-arrow { transform: scaleX(-1);
 
 /* ---- one of a few ---- */
 .mg-seg { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); }
-.mg-seg button { flex: 1 1 0; min-width: 0; min-height: 38px; padding: 4px 8px; border-radius: 8px; background: transparent; color: var(--text-2); font: 600 .8125rem/1.25 var(--font); overflow-wrap: anywhere; }
+.mg-seg button { position: relative; flex: 1 1 0; min-width: 0; min-height: 38px; padding: 4px 8px; border-radius: 8px; background: transparent; color: var(--text-2); font: 600 .8125rem/1.25 var(--font); overflow-wrap: anywhere; }
+.mg-seg button::after { content: ""; position: absolute; top: -4px; right: 0; bottom: -4px; left: 0; }
 .mg-seg button[aria-pressed="true"] { background: var(--surface-3); color: var(--text); }
+
+/* With very large letters the value stands under the name, so neither is broken in the middle of a word. */
+.large .mg-link-row { flex-wrap: wrap; }
+.large .mg-link-row > .mg-link-text { flex: 1 1 50%; }
+.large .mg-link-row > .mg-arrow { order: 1; }
+.large .mg-link-row > .mg-value, .large .mg-link-row > .wk-end-of, .large .mg-link-row > .ct-lamp { order: 2; flex: 1 0 100%; max-width: none; text-align: start; justify-content: flex-start; }
+.large .mg-link-row > svg:first-child ~ .mg-value, .large .mg-link-row > svg:first-child ~ .wk-end-of { padding-inline-start: 32px; }
+.mg-link-row > .mg-value:empty { display: none; }
+.large .mg-row { flex-wrap: wrap; gap: 0 16px; }
+.large .mg-row > .mg-value { max-width: none; text-align: start; }
+
+/* ---- the page itself, and buttons that stay at its lower edge ---- */
+/* There is room below the last button, so the line that says what happened does not lie on it. */
+main > .mg { --end: 72px; flex: 1 0 auto; padding-bottom: var(--end); }
+.mg-dock { position: sticky; z-index: 2; bottom: 0; display: flex; margin: auto -16px calc(-1 * var(--end)); padding: 10px 16px; border-top: 1px solid var(--line); background: var(--bg); }
+.mg button.primary, .mg-over > button, .mg .ct-body > button, .mg .ct-stack > button, .mg button.hs-wide, .mg-dock > button { min-height: 48px; border-radius: 24px; }
+.mg svg.mg-dots, .mg-dots { stroke-width: 3; }
 
 /* ---- nothing here yet ---- */
 .mg-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 32px 16px; text-align: center; }
@@ -64,8 +84,8 @@ html[dir="rtl"] .mg-back svg, html[dir="rtl"] .mg-arrow { transform: scaleX(-1);
   .owner { --rail: 84px; padding-inline-start: calc(var(--rail) + var(--start)); }
   .owner .mg-nav, .owner.typing .mg-nav { position: fixed; top: 0; bottom: 0; left: 0; display: flex; flex-direction: column; justify-content: center; width: calc(var(--rail) + var(--start)); padding: var(--top) 0 var(--bottom); padding-inline-start: var(--start); border-top: 0; border-inline-end: 1px solid var(--line); overflow-y: auto; scrollbar-width: none; }
   html[dir="rtl"] .owner .mg-nav { left: auto; right: 0; }
-  .owner p.mg-said { left: calc(var(--rail) + 16px); bottom: 20px; }
-  html[dir="rtl"] .owner p.mg-said { left: 16px; right: calc(var(--rail) + 16px); }
+  .owner[data-page="chat"] p.mg-said { left: calc(var(--rail) + 16px); }
+  html[dir="rtl"] .owner[data-page="chat"] p.mg-said { left: 16px; right: calc(var(--rail) + 16px); }
   .mg-nav button { flex: 0 1 64px; width: 100%; max-width: none; min-height: 44px; }
   .owner .dock { padding-bottom: calc(10px + var(--bottom)); }
   .mg-strip { padding-bottom: calc(8px + var(--bottom)); }

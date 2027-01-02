@@ -7,7 +7,7 @@ import { settings } from './home-setup-settings.js';
 
 const URL = '/home-setup', AGAIN = 20_000;
 /** What the set-up is called, here and on the Home page. */
-const NAME = 'Set up Home';
+const NAME = 'Set up Home', LATER = 'atlas.home.later';      // LATER: somebody said "Not now" on this phone
 
 export function openSettings() { settings({ setup: () => wizard(false) }); }
 export function openSetup() { wizard(false); }
@@ -16,8 +16,13 @@ export function setupCard(view) {
   if (!view || view.doneAt) return null;
   look();
   const { done, all } = view.counts, begun = Object.keys(view.answers).length > 0;
-  if (!begun) return box('mg-card hs-card', box('hs-card-head', icon('home', 24), make('h3', '', 'Let Atlas get to know your day')),
-    make('p', '', 'Atlas asks about 20 short questions and builds your home assistant from the answers. It takes about five minutes, and you can stop whenever you like.'), button('Start', 'primary hs-wide', () => wizard(true)));
+  if (!begun) {
+    try { if (localStorage.getItem(LATER)) return null; } catch { /* it is offered again */ }
+    const card = box('mg-card hs-card', box('hs-card-head', icon('home', 24), make('h3', '', 'Let Atlas get to know your day')),
+      make('p', '', 'About 20 short questions make your home assistant. You can stop whenever you like.'),
+      box('mg-buttons', button('Not now', '', () => { try { localStorage.setItem(LATER, '1'); } catch { /* it is offered again next time */ } card.remove(); say('You find it in the settings of Home, behind the gear.'); }), button('Start', 'primary', () => wizard(true))));
+    return card;
+  }
   const bar = make('progress', 'mg-bar'); bar.max = all; bar.value = done; bar.setAttribute('aria-label', NAME);
   return box('mg-card hs-card', box('hs-card-head', icon('home', 24), box('', make('h3', '', NAME), make('p', 'small', done === all ? 'All answered' : `${done} of ${all} done`)),
     button(done === all ? 'Show me the plan' : 'Go on', 'mg-pill', () => wizard(true))), bar);
@@ -72,7 +77,7 @@ function wizard(on) {
   /** To one question, and after it back to where the person came from. */
   async function change(id) { known = new Set(view.asks); await move(id); if (view.at === id) { back = 'plan'; draw(); } }
   async function answer(q, value, then = '') {
-    led = null;
+    led = null; say('');
     const v = await send('/answer', { id: q.id, value }); if (!v) return;
     touched.delete(q.id); delete drafts[q.id]; take(v); await goOn(then); draw();
   }
@@ -194,14 +199,14 @@ function wizard(on) {
   // ---------- the pages
 
   const head = (words, more = '') => { const h = make('h2', 'hs-title', words); h.tabIndex = -1; return box('hs-head', h, more ? make('p', '', more) : null); };
-  const foot = (...all) => box('hs-foot', ...all);
+  const foot = (...all) => box('hs-foot mg-dock', ...all);
   const big = (words, run, cls = 'primary') => button(words, `${cls} hs-wide`, run);
 
   function opening() {
     const some = left(), begun = Object.keys(view.answers).length > 0;
     return [['head', box('hs-hello', icon('home', 40), head('Let Atlas get to know your day', begun ? 'Your answers are still here. Go on where you stopped, or see what they make.' : 'Atlas asks about 20 short questions and builds your home assistant from the answers. It takes about five minutes, and you can stop whenever you like.'))],
       ['gives', box('hs-gives', note('clock', 'A day that runs with you, from your morning summary to the evening'), note('bell', 'Reminders for your home, the family, bills and birthdays'), note('sun', 'An eye on the weather, parcels and what you like'))],
-      ['quiet', make('p', 'small hs-center', 'Your answers stay on this PC. You can read and delete them at any time.')],
+      ['quiet', make('p', 'small hs-center', 'Your answers stay on your PC. You can read and delete them at any time.')],
       ['foot', foot(box('hs-stack', begun && some.length ? big('Go on', () => move(some[0].id)) : begun ? big('Show me the plan', () => move('plan')) : big('Start', () => move(asks()[0].id)),
         begun && some.length ? big('Show me the plan', () => move('plan'), '') : null, begun ? big('Start over', startOver, 'quiet') : null))]];
   }
@@ -223,7 +228,7 @@ function wizard(on) {
   function questionPage(q) {
     const first = !back && view.asks.indexOf(q.id) === 0;
     return [['top', chapters(q)], ['led', ledLine()], ['head', head(q.title, q.why)], ...fieldsOf(q),
-      ['sent', q.fields[0].kind === 'town' && town?.found.state === 'ask' ? null : make('p', 'small', q.sent ?? 'Stays on this PC.')],
+      ['sent', q.fields[0].kind === 'town' && town?.found.state === 'ask' ? null : make('p', 'small', q.sent ?? 'Stays on your PC.')],
       ['foot', foot(back || !first ? button('Back', 'quiet', backStep) : null, make('span', 'hs-gap'), back ? null : button('Skip', '', () => answer(q, null)), button(back ? 'Done' : 'Next', 'primary', next))]];
   }
 
@@ -340,12 +345,12 @@ function wizard(on) {
   }
   function answersPage() {
     const all = view.questions.filter(q => q.id in view.answers || view.asks.includes(q.id));
-    return [['head', head('Your answers', 'This is everything Atlas has stored from these questions. It is on this PC only.')],
+    return [['head', head('Your answers', 'This is everything Atlas has stored from these questions. It is on your PC only.')],
       ...[...new Set(all.map(q => q.chapter))].map(name => [name, section(name, ...all.filter(q => q.chapter === name).map(q => link(null, q.title, answerWords(q), () => change(q.id))))]),
       ['forget', Object.keys(view.answers).length ? button('Delete my answers', 'stop', forget) : null]];
   }
   async function wipe() { const v = await send('', {}, 'delete'); if (!v) return null; take(v); side = ''; back = ''; result = null; led = null; touched.clear(); other.clear(); for (const k of Object.keys(drafts)) delete drafts[k]; return v; }
-  async function forget() { if (await sure('Delete your answers?', 'They are deleted from this PC for good. What Atlas set up with them keeps working.', 'Yes, delete them') && await wipe()) say('Your answers are deleted.'); draw(); }
+  async function forget() { if (await sure('Delete your answers?', 'They are deleted from your PC for good. What Atlas set up with them keeps working.', 'Yes, delete them') && await wipe()) say('Your answers are deleted.'); draw(); }
   async function startOver() { if (await sure('Start over?', 'Your answers are deleted and Atlas asks again from the first question. What is set up keeps working until you turn on the new plan.', 'Yes, start over') && await wipe()) await move(asks()[0].id); }
   async function undo() {
     if (!await sure('Take away what the set-up made?', 'The summary, the reminders and everything else from the plan are taken away. Your answers stay, and so does everything you made yourself.', 'Yes, take it away')) return;

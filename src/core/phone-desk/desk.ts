@@ -7,9 +7,13 @@
 //   - POST /api/owner/pc/<address>             the PC's POST. With ?as=patch, ?as=put or ?as=delete: that one instead
 //   - The PIN is asked for wherever the PC asks for it, and also where the list says "pin".
 //   - <ws> stands for a workspace the phone may see (phones.ts). One it may not see is the same as none.
-//   - Where a folder lies on this PC is not told: its place is taken out of every answer. Only a file's own text stays as it is ("exact").
+//   - Where a folder lies on this PC is not told: its place is taken out of every answer, and any place at all out of what went wrong.
+//     Only a file's own text stays as it is ("exact").
+//   - Work that is started here as if it was asked for at the PC would not ask where "Work freely" is on or a safeguard is lifted.
+//     Neither counts for a phone, so there such work is refused (asksHere). In the chat the phone can ask for it, and is asked.
 // Never on a list: adding a workspace or changing what it may do, safeguards, people, phones, the door, the PIN, keys, connectors,
 // and a terminal for any command.
+import os from 'node:os';
 import { Readable, Writable } from 'node:stream';
 import type http from 'node:http';
 import type { Core } from '../core.ts';
@@ -50,28 +54,46 @@ const list = [...workspaceDesk, ...homeDesk, ...controlDesk].map(a => {
 /** What is on the lists, for the tests and for SECURITY.md. */
 export const deskList = (): string[] => list.map(a => a.ask);
 
-/** Takes the places of folders on this PC out of an answer. */
-function without(core: Core, text: string): string {
-  const places = [...core.workspaces.list().map(w => [w.path, w.name] as const), [core.paths.root, 'Atlas'] as const].filter(([p]) => p.length > 3).sort((a, b) => b[0].length - a[0].length);
-  for (const [place, name] of places) for (const p of new Set([place, place.replaceAll('\\', '/')])) text = text.replaceAll(JSON.stringify(p).slice(1, -1), JSON.stringify(name).slice(1, -1));
-  return text;
+/** Safeguards that matter for what the owner's own models do in a workspace. The others are about other people, whole drives, and how long a model works. */
+const OTHER = new Set(['content', 'folders', 'rounds']);
+/** Would work that counts as asked for at the PC be asked about in this workspace, as it must be for a phone? */
+export const asksHere = (core: Core, ws: unknown): boolean => !core.workspaces.list().find(w => w.id === ws)?.free && core.guards.now().every(g => OTHER.has(g.id));
+export const NOT_FREE = 'Atlas may work freely here, or a safeguard is lifted. That does not count for a phone, so do this on the PC, or ask for it in the chat.';
+
+/** Takes the places of folders on this PC out of an answer: however the slashes and capitals are written, and the owner's own folder too, which has their name in it. */
+function without(core: Core): (text: string) => string {
+  const places = [...core.workspaces.list().map(w => [w.path, w.name] as const), [core.paths.root, 'Atlas'] as const, [os.homedir(), '~'] as const].filter(([p]) => p.length > 3).sort((a, b) => b[0].length - a[0].length)
+    .map(([p, name]) => [new RegExp(p.split(/[\\/]+/).map(x => x.replaceAll(/[$()*+.?[\]^{|}]/g, String.raw`\$&`)).join(String.raw`[\\/]+`) + String.raw`(?![\p{L}\p{N}_-])`, 'giu'), name] as const);
+  return text => { if (/[\\/]/.test(text)) for (const [place, name] of places) text = text.replace(place, () => name); return text; };
 }
+/** The same for everything in an answer. */
+function told(x: any, tidy: (text: string) => string): any {
+  if (typeof x === 'string') return tidy(x);
+  if (Array.isArray(x)) return x.map(y => told(y, tidy));
+  return x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [tidy(k), told(v, tidy)])) : x;
+}
+/** What went wrong may name any place on this PC (the system and git do), so there every whole path goes. An address on the internet stays. */
+const ANY = /(["'`])(?:[a-z]:[\\/]|\\\\|\/(?!\/))[^"'`\n]*\1|file:\/\/\S+|(?<![\p{L}\p{N}:/.~_-])(?:[a-z]:[\\/]|\\\\|\/[\p{L}\p{N}_.-]+\/)[^\s"'`<>|)]*/giu;
+const problem = (core: Core, text: unknown): string => without(core)(String(text)).replace(ANY, '...');
 
 /** One request of the PC's own screens, made here without a line. */
 async function local(core: Core, method: string, path: string, a: Asked): Promise<unknown> {
   const url = new URL('http://127.0.0.1/api' + path); url.search = a.query.toString();
   const sent = method === 'GET' || a.body === undefined ? [] : [Buffer.from(JSON.stringify(a.body))];
   const req = Object.assign(Readable.from(sent), { method, url: url.pathname + url.search, socket: { remoteAddress: '127.0.0.1' }, headers: { host: '127.0.0.1', 'content-type': 'application/json', ...(a.ticket ? { 'x-atlas-unlock': a.ticket } : {}) } });
-  const chunks: Buffer[] = []; let size = 0, status = 200, type = '', over = false;
+  const chunks: Buffer[] = []; let size = 0, status = 200, type = '', over = false, broke = false;
   const res = new Writable({ write(chunk, _e, done) { size += chunk.length; if (size > MOST) { over = true; done(new Error('That is too large for a phone')); } else { chunks.push(Buffer.from(chunk)); done(); } } });
-  const ended = new Promise<void>(done => { res.once('finish', done); res.once('error', () => done()); res.once('close', done); });
+  const ended = new Promise<void>(done => { res.once('finish', done); res.on('error', () => { broke = true; done(); }); res.once('close', done); });
+  // A file that is sent and cannot be read any more: a real line would just end. Here it must end too, and a file is not left open.
+  res.on('pipe', (from: Readable) => { from.on('error', e => res.destroy(e)); res.once('close', () => from.destroy()); });
   const head = (name: string, value: unknown) => { if (name.toLowerCase() === 'content-type') type = String(value); };
   Object.assign(res, { headersSent: false, statusCode: 200, setHeader: head, writeHead(s: number, h: Record<string, unknown> = {}) { status = s; for (const [k, v] of Object.entries(h)) head(k, v); (res as any).headersSent = true; return res; } });
   const got = await core.local!(method, url, req as unknown as http.IncomingMessage, res as unknown as http.ServerResponse);
   if (!got.found) throw new DeskError(404, 'No such address');
-  if (got.out !== undefined && !(res as any).headersSent) return got.out;
+  if (!(res as any).headersSent && !res.writableEnded) return got.out;
   await ended;
   if (over) throw new DeskError(413, 'That is too large for a phone');
+  if (broke) throw new DeskError(500, 'That did not work. Try again.');
   const bytes = Buffer.concat(chunks);
   if (type.startsWith('application/json')) {
     const out = JSON.parse(bytes.toString('utf8') || 'null');
@@ -97,8 +119,8 @@ export async function desk(core: Core, phones: Phones, methodIn: string, path: s
       let out = a.own ? await a.own(asked) : await local(core, method, path, asked);
       if (out instanceof Plain) return out;
       if (a.seen) out = await a.seen(out, asked);
-      return a.exact ? out : JSON.parse(without(core, JSON.stringify(out ?? { ok: true })));
-    } catch (e) { (e as Error).message = without(core, (e as Error).message); throw e; }
+      return a.exact ? out : told(JSON.parse(JSON.stringify(out ?? { ok: true })), without(core));
+    } catch (e) { (e as Error).message = problem(core, (e as Error).message); throw e; }
   }
   throw new DeskError(404, 'No such address');
 }

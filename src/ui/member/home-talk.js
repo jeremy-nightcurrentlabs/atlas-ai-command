@@ -1,6 +1,6 @@
 // The talk with Home: the line to type in, the newest lines on the Home page, and the whole talk as a page of its own.
 import { make, box, button, iconButton, icon, own, open, ask, pc, put, press } from './kit.js';
-import { got, bad, load, fresh, watch, tell, said, undoable, today, dayNo, when, clock, sign, failed, onForget } from './home-parts.js';
+import { got, bad, load, fresh, watch, tell, said, undoable, today, dayNo, when, clock, failed, onForget } from './home-parts.js';
 import { render } from './md.js';
 
 const SPACE = 'home:pc', TRY = ['Put milk on the shopping list', 'Remind me in 1 hour to call Sam', 'What is on my lists?'], LIGHTS = 'Turn off all the lights';
@@ -21,7 +21,7 @@ export async function tellHome(text) { await pc('/home/say', { text }); soon(); 
 
 /** The line to type in. Each place has its own, and it stays the same element while the page around it is drawn anew. */
 export function askForm(key) {
-  const f = make('form', 'hm-ask'), i = make('input'), go = make('button', 'hm-send'); go.type = 'submit'; go.setAttribute('aria-label', 'Send'); go.append(sign('send'));
+  const f = make('form', 'hm-ask'), i = make('input'), go = make('button', 'hm-send'); go.type = 'submit'; go.setAttribute('aria-label', 'Send'); go.append(icon('send'));
   i.type = 'text'; i.maxLength = 12_000; i.autocomplete = 'off'; i.enterKeyHint = 'send'; i.dir = 'auto'; i.placeholder = 'Ask or tell Atlas something'; i.setAttribute('aria-label', 'Ask or tell Atlas something'); i.dataset.k = key;
   const ready = () => { go.disabled = !i.value.trim(); }; i.addEventListener('input', ready); ready(); f.append(i, go);
   f.addEventListener('submit', async e => {
@@ -67,7 +67,7 @@ function bubble(l) {
 export function openTalk() {
   const f = askForm('talk-say'), lines = box('hm-lines'), above = box('hm-above'), made = new Map(); let first = true;
   const o = open('Ask Home', { closed: () => { stop(); }, look(now) { heard(now); fresh(10, 'home'); } }), place = o.el.parentNode;
-  o.el.classList.add('hm-talk'); lines.setAttribute('aria-live', 'polite'); o.el.append(lines, box('hm-dock', above, f));
+  o.el.classList.add('hm-talk'); lines.setAttribute('aria-live', 'polite'); o.el.append(lines, box('hm-dock mg-dock', above, f));
   const anew = iconButton('New conversation', 'edit', 'hm-bar', b => press(b, async () => { await pc('/home/clear', {}); made.clear(); jobs = []; await load('home'); undoable('A new conversation.', async () => { await pc('/home/clear/undo', {}); await load('home'); }); }));
   const end = () => { place.scrollTop = place.scrollHeight; }, atEnd = () => place.scrollHeight - place.scrollTop - place.clientHeight < 80;
   lines.addEventListener('grown', () => { if (place.scrollHeight - place.scrollTop - place.clientHeight < 500) end(); });

@@ -1,7 +1,7 @@
 // The PC itself, from far away: how it is, what waits, its models, what was kept and done there, and Atlas itself. What runs right now and
 // pausing stand on the overview. Each row opens a page of its own; those are in the control-*.js files beside this one.
-import { make, box, bar, pc, section, link, press, put, calmly, named } from './kit.js';
-import { mem, size, when, failed, lamp, name, tool } from './control-kit.js';
+import { make, box, bar, gb, pc, section, link, put, calmly, named } from './kit.js';
+import { size, when, failed, lamp, name } from './control-kit.js';
 import { openModels, openShop } from './control-models.js';
 import { openLine, openCut, openPlans, openDrafts } from './control-work.js';
 import { openTalks, openPictures } from './control-kept.js';
@@ -14,11 +14,11 @@ const fact = (label, value, tone = '') => box('ct-stat', make('span', 'small', l
 const number = n => (n ? String(n) : '');
 function status() {
   const c = data.card, heat = [['Card', data.heat.gpu], ['Processor', data.heat.cpu]].filter(([, s]) => s.c !== null), card = box('mg-card ct-status');
-  if (c) card.append(box('mg-row', name(c.name.replace(/^NVIDIA (?:GeForce )?/, '')), make('span', 'mg-value', `${mem(c.usedMb)} of ${mem(c.totalMb)}`)), bar(c.usedMb, c.totalMb, 'Memory of the graphics card in use'));
+  if (c) card.append(box('mg-row', name(c.name.replace(/^NVIDIA (?:GeForce )?/, '')), make('span', 'mg-value', `${gb(c.usedMb)} of ${gb(c.totalMb)} GB`)), bar(c.usedMb, c.totalMb, 'Memory of the graphics card in use'));
   else card.append(make('p', '', 'No graphics card was found, so models run on the processor.'));
   const stats = heat.map(([label, s]) => { const w = warmth(s); return fact(label, `${s.c} °C`, w?.[1] === 'go' ? '' : w?.[1]); });
   if (data.diskFreeMb !== null) stats.push(fact('Free on the disk', size(data.diskFreeMb * 1048576)));
-  if (c && data.card.otherMb > 512) stats.push(fact('Other programs', mem(data.card.otherMb)));
+  if (c && data.card.otherMb > 512) stats.push(fact('Other programs', `${gb(data.card.otherMb)} GB`));
   card.append(box('ct-stats', ...stats)); return card;
 }
 function draw() {
@@ -29,10 +29,10 @@ function draw() {
     found ? row('search', 'Atlas found something when it checked itself', openCheck, number(found)) : null, up?.found ? row('down', `Atlas ${up.found} is out`, openAtlas, up.ready ? 'Downloaded' : '') : null].filter(Boolean);
   const got = loads.length ? `${Math.floor(loads.reduce((n, d) => n + d.doneBytes, 0) / loads.reduce((n, d) => n + d.totalBytes, 0) * 100)}%` : '', on = now?.loaded.length ?? 0;
   put(place, [['status', status()], ['todo', todo.length ? section('Waiting for you', ...todo) : null],
-    ['models', section('Models', row('brain', 'Models', openModels, on ? `${on} loaded` : ''), row('down', 'Get models', openShop, got), row('list', 'The line', () => openLine(now), line ? `${line} waiting` : ''))],
-    ['kept', section('On your PC', row('chat', 'Conversations', openTalks), row('bulb', 'Pictures', openPictures))],
-    ['records', section('Records', row('clock', 'What Atlas did', openActivity), row('overview', 'Use', openUsage), row('gear', 'Changes of settings', openChanges))],
-    ['pc', section('This PC', row('sun', 'Temperatures', openHeat), row('card', 'Programs on the graphics card', openPrograms), row('search', 'Self-check', openCheck, data.check ? lamp(when(data.check.at), found ? 'wait' : 'go') : ''), row('control', 'Atlas', openAtlas, up?.version ?? ''))]]);
+    ['models', section('Models', row('brain', 'Models', openModels, on ? `${on} loaded` : ''), row('down', 'Get models', openShop, got), line ? row('list', 'Waiting in line', () => openLine(now), String(line)) : '')],
+    ['kept', section('On your PC', row('chat', 'Conversations', openTalks), row('picture', 'Pictures', openPictures))],
+    ['records', section('Records', row('clock', 'What Atlas did', openActivity), row('overview', 'Usage', openUsage), row('gear', 'Changes of settings', openChanges))],
+    ['pc', section('Your PC', row('heat', 'Temperatures', openHeat), row('card', 'Programs on the graphics card', openPrograms), row('search', 'Self-check', openCheck, data.check ? lamp(when(data.check.at), found ? 'wait' : 'go') : ''), row('refresh', 'New versions of Atlas', openAtlas, up?.version ?? ''))]]);
 }
 const paint = () => calmly('control', draw);
 async function load() {
@@ -44,8 +44,8 @@ async function load() {
 export const control = {
   build(el) { if (!document.querySelector('link[href="control.css"]')) { const css = make('link'); css.rel = 'stylesheet'; css.href = 'control.css'; document.head.append(css); } place = el; draw(); },
   show() { void load(); },
+  again() { void load(); },
   // What the PC says anyway every five seconds is used as it is. The rest is asked for every ten.
   look(said) { now = said; if (++looks % 2 === 0) void load(); else if (data) paint(); },
   clear() { place = data = now = error = null; },
-  buttons: () => [tool('refresh', 'Look again', b => press(b, load))],
 };

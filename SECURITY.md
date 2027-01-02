@@ -603,11 +603,18 @@ Limits to know about:
   - Its key is made by the PC, kept there only as a fingerprint and apart from the keys of people, and on the phone in a cookie that pages cannot read. It does not open the PC's own screens.
   - It sees what is running, with the first words of your own requests. What guests ask is never shown.
   - It can do much of what you can do at the PC: ask for work in the workspaces on your list, also with pictures, say yes or no, also for this session or always, see what an answer changed and undo it, stop work, and pause Atlas. It can take back what you allowed.
-  - A yes to anything that changes something, every yes that lasts, and undoing an answer need the PIN where one is set. Saying no, stopping work, pausing or resuming Atlas and taking a yes back do not.
+  - A yes to anything that changes something, every yes that lasts, undoing an answer, and everything that needs the PIN on the PC need it on the phone too, where one is set. Saying no, stopping work, pausing or resuming Atlas and taking a yes back do not.
   - Lifted safeguards and "Atlas may work freely in this folder" do not count for what the phone asks. Atlas asks, and a yes to a program or the internet needs two touches.
-  - It sees the names of your workspaces and the files an answer changed, not where the folders lie. What changed in files that usually hold passwords is left out.
-  - It cannot add or change workspaces, lift safeguards, change the PIN, let anybody in, or change other settings.
-  - Without a PIN, the lock of the phone is all that stands between somebody who holds it and all of this: they can have commands run on your PC in your name. Set a PIN if you use a phone.
+  - It also uses parts of the PC's own screens. Each address it may ask for is on a list (`src/core/phone-desk`), and one that is not on the list does not exist for it:
+    - **Workspace:** read, change, rename, delete and restore files, save versions, send them to the address the PC remembered and get the latest, and run the project's tests.
+    - **Control:** choose the usual model and which ones stay loaded, download and unload models, set how hot the PC may get, resume, restore or end work that was cut off, answer plans, read your own conversations and pictures, send emails Atlas wrote, read the records, update Atlas, and choose whether it starts by itself.
+    - **Home:** talk with Home, and use its lists, reminders, devices, routines, daily summary and what Atlas remembers for you.
+  - Plans, work that was cut off and tests count as asked for at the PC. Where Atlas may work freely, or a safeguard for your own models is lifted, the phone therefore cannot start them. Only work the phone itself asked for can still be resumed there.
+  - It sees the names of your workspaces, not where the folders lie. Places on the PC are also taken out of error messages. Two things are shown as they are: the text of a file, and what changed in it.
+  - What an answer changed in files that usually hold passwords is left out. Opening such a file, an older copy of it or its changes needs the PIN where one is set. The `.git` folder stays closed.
+  - It cannot add a workspace or change what Atlas may do there, lift safeguards, turn off the automatic stop for heat, change the PIN, keys, connectors or the door, let anybody in, change what other people may do, or open a terminal. Who saves versions and where they are sent is set on the PC.
+  - Sending an email Atlas wrote from the Control page, and switching the internet on for Atlas, cannot be done from the phone until a PIN is set.
+  - Without a PIN, the lock of the phone is all that stands between somebody who holds it and all of this: they can have commands run on your PC in your name, read and delete files in your workspaces, and open locks and garage doors that Atlas may use. Set a PIN if you use a phone.
   - Every phone is on a list on the PC. Taking one off ends it and its open lines at once, and what was allowed for the session with it. What it allowed "always" stays: look at the Tools screen after you lose a phone.
 - Another PC in a pool never speaks to the door in plain. See "The sealed line" below.
 - The name of your PC is told only to people who were let in, not to anyone who merely reaches the door.

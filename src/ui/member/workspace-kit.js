@@ -27,18 +27,6 @@ export function named(text, cls = '') { const el = own(make('span', cls, text));
 
 // ---------- small things
 
-const SIGNS = {
-  folder: 'M3.500 6h6l2 2.500h9V19h-17z', file: 'M6.500 3.500h7l4 4v13h-11zM13.500 3.500v4h4', code: 'M8.500 8L4 12l4.500 4M15.500 8l4.500 4-4.500 4', text: 'M6.500 3.500h7l4 4v13h-11zM13.500 3.500v4h4M9.500 12.500h5M9.500 16h5',
-  picture: 'M4 5h16v14H4zM4 16l4.500-4.500 4 4 2.500-2.500 5 5M15.500 8.500h.01', table: 'M4 5h16v14H4zM4 10h16M4 14.500h16M10 5v14', lock: 'M6.500 11h11v9h-11zM9 11V8a3 3 0 0 1 6 0v3',
-  dots: 'M6 12h.01M12 12h.01M18 12h.01', wrap: 'M4 6h16M4 12h13a3 3 0 0 1 0 6h-4M15.500 15.500L13 18l2.500 2.500M4 18h5', check: 'M5 12.500l4.500 4.500L19 7.500', cross: 'M6.500 6.500l11 11M17.500 6.500l-11 11', copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
-  spark: 'M12 4l1.800 5.200L19 11l-5.200 1.800L12 18l-1.800-5.200L5 11l5.200-1.800z', open: 'M7 10l5 5 5-5', go: 'M9 6l6 6-6 6', tests: 'M5 6.500l1.500 1.500L9 5M5 13l1.500 1.500L9 11.500M12.500 7H20M12.500 13.500H20M5 19h15',
-};
-export function sign(name, size = 20, cls = '') {
-  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
-  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: size, height: size, 'aria-hidden': 'true' })) svg.setAttribute(k, v);
-  if (cls || name === 'dots') svg.setAttribute('class', `${cls}${name === 'dots' ? ' wk-dots' : ''}`.trim());
-  p.setAttribute('d', SIGNS[name]); svg.append(p); return svg;
-}
 /** What a file is, by its name. */
 export function kindOf(name) {
   const end = /\.([a-z\d]+)$/i.exec(name)?.[1].toLowerCase() ?? '';
@@ -48,18 +36,18 @@ export function kindOf(name) {
 /** What else can be done with a file or folder. It stands on the page itself, because the bar has the menu of the whole app. */
 export function moreButton(run) { const b = barButton('What you can do with it', 'dots', run); b.classList.add('wk-tool'); return b; }
 /** A button of the bar at the top. */
-export function barButton(label, pic, run) { const b = button(undefined, 'icon-btn', run); b.setAttribute('aria-label', label); b.append(pic instanceof Node ? pic : sign(pic, 22)); return b; }
+export function barButton(label, pic, run) { const b = button(undefined, 'icon-btn', run); b.setAttribute('aria-label', label); b.append(pic instanceof Node ? pic : icon(pic, 22)); return b; }
 export function swap(place, ...parts) { place.textContent = ''; place.append(...parts.flat().filter(Boolean)); }
 /** A row: a picture, a name, what there is to say about it, and something at its end. */
 export function item(pic, title, words, run, end = null, arrow = true) {
   const b = button(undefined, 'mg-link-row wk-item', run), text = make('span', 'mg-link-text'), name = title instanceof Node ? title : make('span', '', title);
   name.classList.add('mg-link-title'); text.append(name); if (words) text.append(words instanceof Node ? words : make('span', 'small', words));
-  if (pic) b.append(pic instanceof Node ? pic : sign(pic)); b.append(text);
-  if (end) b.append(end instanceof Node ? end : make('span', 'mg-value', end)); if (arrow) b.append(sign('go', 18, 'mg-arrow')); return b;
+  if (pic) b.append(pic instanceof Node ? pic : icon(pic)); b.append(text);
+  if (end) b.append(end instanceof Node ? end : make('span', 'mg-value', end)); if (arrow) b.append(icon('more', 18, 'mg-arrow')); return b;
 }
 /** One sheet with a few things to choose from. rows: [picture, name, what it means, answer, danger]. Gives the answer, or false. */
 export const picks = (title, words, rows) => dialog(end => [title instanceof Node ? title : make('h2', '', title), words ? make('p', '', words) : '', ...rows.filter(Boolean).map(([pic, name, what, answer, danger]) => {
-  const b = button(undefined, 'sheet-row mg-choice' + (danger ? ' danger' : ''), () => end(answer)), text = make('span', 'mg-choice-text'); text.append(make('span', 'mg-choice-title', name)); if (what) text.append(make('span', 'small', what)); b.append(pic in SIGNS ? sign(pic) : icon(pic), text); return b;
+  const b = button(undefined, 'sheet-row mg-choice' + (danger ? ' danger' : ''), () => end(answer)), text = make('span', 'mg-choice-text'); text.append(make('span', 'mg-choice-title', name)); if (what) text.append(make('span', 'small', what)); b.append(icon(pic), text); return b;
 }), box('mg-buttons', button('Cancel', '', () => end(false)))]);
 export function heading(name) { const h = make('h2'); h.append(named(name)); return h; }
 /** Asks for a name. work(name) does it; when that does not work, the reason stands in the sheet and the name stays. Gives what work gave, or false. */
@@ -90,18 +78,11 @@ export async function fill(place, load, draw) {
   clearTimeout(slow); if (turns.get(place) !== mine) return;
   full.add(place); draw(out);
 }
-/** A line at the bottom that says what was done, with a way to take it back. */
-let line = null;
-export function undoable(words, back) {
-  say(''); line?.remove(); const mine = line = make('p', 'mg-said wk-said'), b = button('Undo', '', async () => { b.disabled = true; try { await back(); mine.remove(); } catch (error) { mine.remove(); say(error.message, true); } });
-  mine.setAttribute('role', 'status'); mine.append(make('span', '', words), b); document.body.append(mine); setTimeout(() => mine.remove(), 8000);
-}
-export function forgetLine() { line?.remove(); }
 /** A head that folds something open under it. fillIt(body) is called the first time. */
 export function fold(head, fillIt, open = false) {
   const el = make('div', 'wk-fold'), b = button(undefined, 'mg-link-row wk-item', () => set(body.hidden)), body = make('div', 'wk-fold-body'); let made = false;
   const set = on => { body.hidden = !on; b.setAttribute('aria-expanded', String(on)); if (on && !made) { made = true; fillIt(body); } };
-  b.append(...head, sign('open', 18, 'wk-open')); el.append(b, body); set(open); return el;
+  b.append(...head, icon('unfold', 18, 'wk-open')); el.append(b, body); set(open); return el;
 }
 export async function copy(text) {
   let ok = false;
@@ -117,7 +98,7 @@ export async function copy(text) {
 /** Goes to the chat with this workspace chosen and the words begun (member.js). */
 export function toChat(text = '') { window.atlasChat?.({ workspace: { id: S.ws.id, name: S.ws.name }, text }); choose('chat'); }
 export async function askAbout(path) {
-  const how = await picks('Ask Atlas', '', [['text', 'Explain this file', '', 'explain'], ['check', 'Find mistakes', '', 'mistakes'], S.ws.write && ['spark', 'Change this...', '', 'change'], ['code', 'Ask something else', '', 'other']]);
+  const how = await picks('Ask Atlas', '', [['text', 'Explain this file', '', 'explain'], ['search', 'Find mistakes', '', 'mistakes'], S.ws.write && ['spark', 'Change this...', '', 'change'], ['code', 'Ask something else', '', 'other']]);
   if (how) toChat({ explain: `Explain the file ${path} in plain words.`, mistakes: `Look for mistakes in the file ${path}. Say what is wrong and how to put it right.`, change: `In the file ${path}, change this: `, other: `About the file ${path}: ` }[how]);
 }
 
@@ -128,7 +109,7 @@ const wrapped = prose => { try { const v = localStorage.getItem(WRAP); return v 
 /** The switch for long lines, for the text in box. */
 export function wrapSwitch(el, prose) {
   const b = button(undefined, 'icon-btn wk-tool', () => { const on = el.classList.toggle('wrap'); b.setAttribute('aria-pressed', String(on)); try { localStorage.setItem(WRAP, on ? '1' : '0'); } catch { /* it lasts as long as the page */ } });
-  b.append(sign('wrap')); b.setAttribute('aria-label', 'Wrap long lines'); b.setAttribute('aria-pressed', String(el.classList.contains('wrap'))); return b;
+  b.append(icon('wrap')); b.setAttribute('aria-label', 'Wrap long lines'); b.setAttribute('aria-pressed', String(el.classList.contains('wrap'))); return b;
 }
 /** A text with the numbers of its lines. line: the one to go to. A long text is drawn piece by piece as it is read. */
 export function codeView(text, { line = 0, prose = false } = {}) {

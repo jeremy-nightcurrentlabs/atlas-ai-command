@@ -1,6 +1,6 @@
 // The tests of a workspace, and what Atlas did in it lately.
-import { make, box, button, own, pc, sure, say, empty, press, open } from './kit.js';
-import { S, at, views, changed, plural, when, sign, swap, item, fill, fold, foldedFiles, toChat, named } from './workspace-kit.js';
+import { make, box, button, icon, own, pc, sure, say, empty, press, open } from './kit.js';
+import { S, at, views, changed, plural, when, swap, item, fill, fold, foldedFiles, toChat, named } from './workspace-kit.js';
 import { openFile } from './workspace-files.js';
 
 // ---------- the tests. The run is the PC's: it asks the same question first as when a model wants to run them.
@@ -27,7 +27,7 @@ export function openTests() {
   const code = f => box('wk-code wk-fail-code', box('wk-lines', ...f.code.map(l => { const d = make('div', `wk-l${l.here ? ' here' : ''}`, l.text || ' '); d.dataset.n = l.n; return d; })));
   function failure(f) {
     const text = make('span', 'mg-link-text'); text.append(own(make('span', 'mg-link-title', f.name || 'A problem'))); if (f.file) text.append(named(f.line ? `${f.file}:${f.line}` : f.file, 'small'));
-    return fold([sign('cross', 20, 'wk-bad'), text], el => {
+    return fold([icon('no', 20, 'wk-bad'), text], el => {
       const says = own(make('p', 'wk-says', f.message || 'It gave no reason.')); el.append(says); if (f.code?.length) el.append(code(f));
       el.append(box('mg-acts', f.file ? button('Open the file', 'mg-btn', () => openFile(f.file, { line: f.line })) : null, S.ws.write ? button('Fix this', 'mg-btn', () => toChat(fixWords(f))) : null));
     }, true);
@@ -42,8 +42,8 @@ export function openTests() {
     const title = make('h2', `wk-result ${tone}`, words); title.setAttribute('role', 'status');
     swap(body, box('mg-card wk-top-card', title, sums ? make('p', 'small', sums) : null, r.state === 'asking' ? make('p', '', 'Tests are programs, so Atlas shows you the command first. Answer the question to start them.') : null, r.say ? make('p', '', r.say) : null, buttons.length ? box('mg-acts start', ...buttons) : null),
       !t.can && !busy ? make('p', 'small wk-under', t.why) : null, r.failures.length ? box('mg-card mg-list', ...r.failures.map(failure)) : null,
-      !busy && (r.good.length || r.output) ? box('mg-card mg-list', r.good.length ? fold([sign('check', 20, 'wk-good'), make('span', 'mg-link-text', `What passed (${r.good.length})`)], el => el.append(box('wk-passed', ...r.good.map(n => own(make('p', 'small', n)))))) : null,
-        r.output ? fold([sign('text'), make('span', 'mg-link-text', 'What the test program printed')], el => { const pre = make('pre', 'wk-out', r.output); pre.tabIndex = 0; pre.setAttribute('translate', 'no'); el.append(pre); }, r.state === 'broken') : null) : null);
+      !busy && (r.good.length || r.output) ? box('mg-card mg-list', r.good.length ? fold([icon('done', 20, 'wk-good'), make('span', 'mg-link-text', `What passed (${r.good.length})`)], el => el.append(box('wk-passed', ...r.good.map(n => own(make('p', 'small', n)))))) : null,
+        r.output ? fold([icon('text'), make('span', 'mg-link-text', 'What the test program printed')], el => { const pre = make('pre', 'wk-out', r.output); pre.tabIndex = 0; pre.setAttribute('translate', 'no'); el.append(pre); }, r.state === 'broken') : null) : null);
   }
 }
 
@@ -61,7 +61,7 @@ function openAnswer(t) {
     const head = make('h2', 'wk-subject'); head.append(title(a.about ? a : t));
     const undo = a.canUndo ? button('Undo these changes', 'mg-btn wk-undo', async () => {
       if (!await sure('Undo everything this answer changed?', 'Files it changed or deleted go back to how they were before, and files it made are taken away. Atlas keeps a copy of how they are now. Files you changed after the answer are left alone.', 'Undo these changes')) return;
-      const out = await press(undo, () => pc(at('/undo-answer'), { answer: t.id })); if (out) { left = out.left ?? []; say(left.length ? 'Some files were left as they are.' : 'The changes of this answer were undone.'); changed(); }
+      const out = await press(undo, () => pc(at('/undo-answer'), { answer: t.id })); if (out) { left = out.left ?? []; if (left.length) say('Some files were left as they are.'); changed(); }
     }) : null;
     swap(body, box('wk-stack tight', head, make('p', 'small', when(t.at))), left.length ? box('mg-card wk-draft', make('p', '', 'These were left as they are:'), ...left.map(l => { const one = make('p', 'small'); one.append(named(l.path), ' ', make('span', '', l.why)); return one; })) : null,
       a.files.length ? foldedFiles(a.files) : a.undone ? empty('undo', 'The changes of this answer were undone.', '') : empty('file', 'There is nothing to show of this file.', ''), a.more ? make('p', 'small wk-under', `And ${plural(a.more, 'more file')}.`) : null, undo ? box('mg-acts', undo) : null);

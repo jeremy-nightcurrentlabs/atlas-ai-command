@@ -1,7 +1,7 @@
 // The owner's project folders on the PC: their files, what changed in them, their saved versions, their tests, and what Atlas did there.
 // workspace-files.js, workspace-git.js and workspace-work.js draw the parts. What a phone may ask for stands in src/core/phone-desk/workspace.ts.
 import { make, box, button, icon, ask, pc, dialog, section, segments, empty, put, calmly, isOpen } from './kit.js';
-import { S, at, views, when, plural, named, barButton, swap, item, fill, toChat, forgetLine } from './workspace-kit.js';
+import { S, at, views, when, plural, named, barButton, swap, item, fill, toChat } from './workspace-kit.js';
 import { folder, add, openSearch, openKept, dropDrafts } from './workspace-files.js';
 import { drawChanges, drawHistory } from './workspace-git.js';
 import { hasTests, readTests, resultWords, openTests, readWork, openWork, working } from './workspace-work.js';
@@ -28,7 +28,7 @@ function rows(pick) {
 }
 const switchIt = () => dialog(end => [make('h2', '', 'Your workspaces'), box('wk-sheet-list', ...rows(w => { end(true); enter(w); })), box('mg-buttons', button('Cancel', '', () => end(false)))]);
 function enter(w) {
-  forgetLine(); Object.assign(S, { ws: w, git: null, log: null, tests: null, work: null, note: '', failed: '' }); S.off.clear(); S.met.clear(); remember(w.id); tab = 'files'; drawnTab = ''; readAt = 0; views.clear(); views.add(refresh); main.remove(); main = make('div', 'wk-stack'); more.before(main); root.scrollTop = 0; frame(); refresh();
+  Object.assign(S, { ws: w, git: null, log: null, tests: null, work: null, note: '', failed: '' }); S.off.clear(); S.met.clear(); remember(w.id); tab = 'files'; drawnTab = ''; readAt = 0; views.clear(); views.add(refresh); main.remove(); main = make('div', 'wk-stack'); more.before(main); root.scrollTop = 0; frame(); refresh();
 }
 
 // ---------- the page
@@ -100,5 +100,5 @@ export const workspace = {
     acts.search ??= barButton('Search in the files', icon('search', 22), openSearch); acts.add ??= barButton('Add', icon('add', 22), () => add('')); acts.ask ??= barButton('Ask Atlas', 'spark', () => toChat());
     for (const b of [acts.search, acts.ask]) b.hidden = !S.ws; acts.add.hidden = !S.ws?.write; return [acts.search, acts.add, acts.ask];
   },
-  clear() { forgetLine(); dropDrafts(); try { localStorage.removeItem(LAST); } catch { /* nothing is kept here */ } views.clear(); hints.clear(); Object.assign(S, { all: null, ws: null, git: null, log: null, tests: null, work: null, jobs: [], note: '', failed: '' }); S.off.clear(); S.met.clear(); tab = 'files'; drawnTab = ''; atWork = ''; },
+  clear() { dropDrafts(); try { localStorage.removeItem(LAST); } catch { /* nothing is kept here */ } views.clear(); hints.clear(); Object.assign(S, { all: null, ws: null, git: null, log: null, tests: null, work: null, jobs: [], note: '', failed: '' }); S.off.clear(); S.met.clear(); tab = 'files'; drawnTab = ''; atWork = ''; },
 };

@@ -1,7 +1,7 @@
 // The home assistant: the page for every day. What is not set up, or has nothing to say, is not there.
 // Its parts are in files of their own: home-talk.js, home-reminders.js, home-devices.js, home-lists.js and home-routines.js.
 import { make, box, button, icon, put } from './kit.js';
-import { got, bad, load, fresh, watch, forget, quiet, failed } from './home-parts.js';
+import { got, bad, load, fresh, watch, forget, failed } from './home-parts.js';
 import { askForm, heard, newestLines } from './home-talk.js';
 import { chooseQuick, devicesSection } from './home-devices.js';
 import { todaySection, withSettings } from './home-reminders.js';
@@ -11,7 +11,7 @@ import { openSettings, setupCard } from './home-setup.js';
 
 // Without these the page is not drawn yet. The others may take a while: a calendar on the internet, or a house that does not answer.
 const FIRST = ['setup', 'home', 'reminders', 'lists'], LATER = ['devices', 'calendar', 'checkins', 'routines'];
-let form, place, stop = null, slow = 0, looked = 0;
+let form, place, stop = null, slow = 0;
 
 function draw() {
   if (!place) return;
@@ -32,13 +32,12 @@ export const home = {
     slow = setTimeout(() => { if (!el.firstChild) put(el, [['wait', make('p', 'small mg-none', 'Loading')]]); }, 300);
     stop = watch(draw);
   },
-  show() { looked = Date.now(); chooseQuick(); draw(); fresh(3, ...FIRST, ...LATER); },
-  hide() { quiet(); },
+  show() { chooseQuick(); draw(); fresh(3, ...FIRST, ...LATER); },
+  /** A page over this one was closed: the set-up, the settings or a list may be different now. */
+  again() { draw(); fresh(1, ...FIRST, ...LATER); },
   /** now: what the PC said about itself, about every five seconds. The home is read half as often, and what changes seldom once a minute. */
   look(now) {
     heard(now);
-    // Not asked for a while: another page lay on top, such as the settings, and may have changed anything.
-    if (Date.now() - looked > 8000) fresh(3, 'setup', 'calendar', 'checkins', 'routines'); looked = Date.now();
     fresh(10, 'home', 'reminders', 'devices', 'lists'); fresh(60, 'setup', 'calendar', 'checkins', 'routines');
   },
   clear() { stop?.(); forget(); place = null; },

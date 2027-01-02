@@ -199,10 +199,10 @@ async function show() {
   chosen(); allChanges();
   shown = true; line.open(); follow.wrote();
 }
-/** The person is not signed in any more: nothing of the conversation stays on this device. */
+/** The person is not signed in any more: nothing stays on this device. Also what the pages of owner.js kept, because after a phone was taken off those are not loaded. */
 function leave() {
   line.close(); me = null; place = ''; if (current) clearTimeout(current.timer);
-  try { for (const k of Object.keys(localStorage)) if (k.startsWith(TALK)) localStorage.removeItem(k); } catch { /* nothing can be kept here */ }
+  try { for (const k of Object.keys(localStorage)) if (/^atlas[.-]/.test(k)) localStorage.removeItem(k); } catch { /* nothing can be kept here */ }
   chat = { id: '', ws: null, title: '' }; spaces = null; shots = []; clear(); base = ''; $('text').value = ''; for (const d of [$('chats'), $('options'), menu]) closeSheet(d); $('chat-list').textContent = ''; extras(); grow(); $('waiting').hidden = true; shown = false; say();
 }
 function clear() { log = []; views = []; current = null; doing = held = ''; plain.clear(); $('turns').textContent = ''; $('ask-problem').textContent = ''; busy(false); }

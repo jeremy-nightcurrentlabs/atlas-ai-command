@@ -1,6 +1,6 @@
 // Lights, plugs, heating and the rest: a few quick tiles on the Home page, and all of them as a page of its own.
-import { make, box, button, own, open, put, press, sure } from './kit.js';
-import { got, bad, load, fresh, watch, tell, change, said, undoable, sign, failed, input, onForget } from './home-parts.js';
+import { make, box, button, own, open, put, press, sure, icon } from './kit.js';
+import { got, bad, load, fresh, watch, tell, change, said, undoable, failed, input, onForget } from './home-parts.js';
 
 const SIGN = { light: 'bulb', switch: 'plug', climate: 'heat', scene: 'scene', blind: 'blind', gate: 'gate', lock: 'lock', alarm: 'key', media: 'tv', fan: 'fan', sensor: 'sensor', contact: 'sensor', other: 'sensor' };
 const RANK = ['light', 'climate', 'switch', 'scene', 'blind', 'media', 'fan', 'gate', 'lock', 'alarm', 'contact', 'sensor', 'other'], QUICK = 6, USED = 'atlas.home.used';
@@ -54,14 +54,14 @@ function steps(d) {
     const now = devices().find(x => x.id === d.id) ?? d, target = Number((now.target + way * step).toFixed(2)); clearTimeout(turning.get(d.id));
     wish.set(d.id, { now: { target }, until: Date.now() + 8000 }); tell(); turning.set(d.id, setTimeout(() => set(d, 'heat', { value: target, now: { target } }), 700));
   };
-  const b = (way, words, name) => { const x = button(undefined, 'hm-step', go(way)); x.append(sign(name, 18)); x.setAttribute('aria-label', `${words}: ${d.name}`); x.dataset.k = `${words} ${d.id}`; return x; };
+  const b = (way, words, name) => { const x = button(undefined, 'hm-step', go(way)); x.append(icon(name, 18)); x.setAttribute('aria-label', `${words}: ${d.name}`); x.dataset.k = `${words} ${d.id}`; return x; };
   return box('hm-steps', b(-1, 'Cooler', 'less'), make('span', 'hm-target', degrees(`${d.target} ${unit}`)), b(1, 'Warmer', 'add'));
 }
 function tile(d) {
   const may = d.use === 'use' && d.reachable, t = may ? touch(d) : null, heat = d.kind === 'climate', on = isOn(d), still = !t || heat;
   // The heating is not switched off by a touch in passing: it has a switch of its own.
   const b = still ? make('div', 'hm-tile-main') : button(undefined, 'hm-tile-main', () => { const now = devices().find(x => x.id === d.id); if (now) press1(now); });
-  const top = box('hm-tile-top', sign(SIGN[d.kind], 22)), name = own(make('span', 'hm-name', d.name)), state = d.kind === 'scene' && may ? t[1] : heat && d.target !== null ? degrees(d.state.split(', ')[0]) : d.state;
+  const top = box('hm-tile-top', icon(SIGN[d.kind], 22)), name = own(make('span', 'hm-name', d.name)), state = d.kind === 'scene' && may ? t[1] : heat && d.target !== null ? degrees(d.state.split(', ')[0]) : d.state;
   if (d.guarded && t) top.append(make('span', 'hm-does', t[1]));
   b.append(top, name, make('span', 'hm-state', state)); if (!still) { b.dataset.k = `tile ${d.id}`; if (!d.guarded && d.kind !== 'scene' && d.kind !== 'blind') b.setAttribute('aria-pressed', String(on)); else b.setAttribute('aria-label', `${t[1]}: ${d.name}`); }
   const el = box(`hm-tile${on ? ' on' : ''}${may ? '' : ' asleep'}`, b);

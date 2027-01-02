@@ -1,7 +1,7 @@
 // The files of a workspace on the phone: folders, one file, changing it, its older copies, and the search.
-import { make, box, button, icon, own, facts, pc, pcPicture, sure, say, section, segments, empty, press, open } from './kit.js';
+import { make, box, button, icon, own, facts, pc, pcPicture, sure, say, undoable, section, segments, empty, press, open } from './kit.js';
 import { render } from './md.js';
-import { S, at, q, views, changed, plural, bytes, when, nameOf, dirOf, join, named, sign, kindOf, barButton, moreButton, swap, item, picks, heading, askName, fill, undoable, copy, askAbout, codeView, wrapSwitch, diffLines, diffView, tag, read } from './workspace-kit.js';
+import { S, at, q, views, changed, plural, bytes, when, nameOf, dirOf, join, named, kindOf, barButton, moreButton, swap, item, picks, heading, askName, fill, copy, askAbout, codeView, wrapSwitch, diffLines, diffView, tag, read } from './workspace-kit.js';
 import { fileState, openChange } from './workspace-git.js';
 
 const MANY = 200;      // rows of one folder that are drawn at once
@@ -41,7 +41,7 @@ export function openFolder(path) {
   if (S.ws.write) p.acts(barButton('Add', icon('add', 22), () => add(path)));
 }
 /** Where a folder or a file lies, in small letters. */
-function crumbs(dir) { const c = make('p', 'small wk-crumbs'); c.append(sign('folder', 15), named(dir.replaceAll('/', ' / '))); return c; }
+function crumbs(dir) { const c = make('p', 'small wk-crumbs'); c.append(icon('folder', 15), named(dir.replaceAll('/', ' / '))); return c; }
 
 export async function add(dir) {
   const where = dir ? `It will be made inside "${nameOf(dir)}".` : 'It will be made in the top folder of this workspace.';
@@ -153,7 +153,7 @@ function editor(path, f, draft, saved) {
     catch (error) {
       keep(); if (error.status !== 409) throw error;
       const how = await picks('This file changed on disk', `Another program changed "${name}" after you opened it. Nothing was saved, so nothing is lost.`, [
-        ['copy', 'Keep mine as a copy', 'What you typed is saved in a new file beside it.', 'copy'], ['check', 'Save mine all the same', 'The other version is kept under "Older copies of files".', 'over'], ['go', 'Show the newer version', 'What you typed is dropped.', 'reload', true]]);
+        ['copy', 'Keep mine as a copy', 'What you typed is saved in a new file beside it.', 'copy'], ['done', 'Save mine all the same', 'The other version is kept under "Older copies of files".', 'over'], ['refresh', 'Show the newer version', 'What you typed is dropped.', 'reload', true]]);
       if (how === 'copy') { const dot = name.lastIndexOf('.'), stamp = new Date().toTimeString().slice(0, 8).replaceAll(':', ''), to = join(dirOf(path), dot > 0 ? `${name.slice(0, dot)} (my copy ${stamp})${name.slice(dot)}` : `${name} (my copy ${stamp})`); await write({ path: to, text: out(), create: true }); done(`Your version is saved as "${nameOf(to)}".`); }
       if (how === 'over') { await write({ path, text: out() }); done(`Saved ${name}. The earlier version is kept.`); }
       if (how === 'reload') done('Showing the newer version from disk.');
@@ -175,7 +175,7 @@ export function openKept(path = '') {
     swap(body, box('mg-card mg-list', ...[...files].map(([file, some]) => {
       const text = make('span', 'mg-link-text'); text.append(named(file, 'mg-link-title'), make('span', 'small', `${plural(some.length, 'copy', 'copies')}, the newest ${when(some[0].at)}`));
       const el = make('div', 'wk-fold'), b = button(undefined, 'mg-link-row wk-item', () => { const on = list2.hidden; list2.hidden = !on; b.setAttribute('aria-expanded', String(on)); }), list2 = box('wk-copies', ...copies(some)); list2.hidden = true; b.setAttribute('aria-expanded', 'false');
-      b.append(sign(some[0].dir ? 'folder' : kindOf(file)), text, sign('open', 18, 'wk-open')); el.append(b, list2); return el;
+      b.append(icon(some[0].dir ? 'folder' : kindOf(file)), text, icon('unfold', 18, 'wk-open')); el.append(b, list2); return el;
     })), make('p', 'small wk-under', 'Each time a file is changed or deleted from Atlas, the earlier version is kept here.'));
   }
   async function back(k, close) {

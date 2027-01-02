@@ -1,6 +1,6 @@
 // What comes next: reminders, the calendar and what Atlas does at set times, on one line of time. And the reminders as a page of their own.
 import { make, box, button, dialog, facts, own, link, open, put, segments, sure, icon } from './kit.js';
-import { got, bad, load, fresh, watch, change, said, undoable, attempt, sign, part, plus, failed, field, select, today, dayNo, dayWord, dayAhead, when, clock, clockOf, isoDay, isoTime, otherZone } from './home-parts.js';
+import { got, bad, load, fresh, watch, change, said, undoable, attempt, part, plus, failed, field, select, today, dayNo, dayWord, dayAhead, when, clock, clockOf, isoDay, isoTime, otherZone } from './home-parts.js';
 import { brief, openBrief } from './home-talk.js';
 import { render } from './md.js';
 
@@ -25,7 +25,7 @@ async function finish(r, all = false) {
 function row(r, time) {
   const text = button(undefined, 'hm-what', () => editReminder(r)), t = make('span', 'hm-time', time); text.append(own(make('span', 'hm-what-text', plain(r.text))));
   const f = facts(kindWord(r), repeatWord(r.repeat), r.paused && 'Paused'); if (f.firstChild) text.append(f); text.dataset.k = `reminder ${r.id}`;
-  const tick = r.paused ? null : button(undefined, 'hm-small quiet', () => finish(r)); if (tick) { tick.append(sign('ring', 24)); tick.setAttribute('aria-label', `Done: ${plain(r.text)}`); tick.dataset.k = `done ${r.id}`; }
+  const tick = r.paused ? null : button(undefined, 'hm-small quiet', () => finish(r)); if (tick) { tick.append(icon('ring', 24)); tick.setAttribute('aria-label', `Done: ${plain(r.text)}`); tick.dataset.k = `done ${r.id}`; }
   return box('hm-event', t, text, tick);
 }
 function entry(e) {
@@ -121,7 +121,7 @@ export function editReminder(r) {
   if (r) {
     o.el.append(box('mg-card mg-list', r.repeat === 'none' && !r.paused ? null : act(r.paused ? 'play' : 'pause', r.paused ? 'Go on' : 'Pause', () => done(() => change('reminders', `/reminders/${r.id}`, { paused: !r.paused }, { as: 'patch' }))),
       r.repeat === 'none' ? null : act('done', 'End it. It does not come back any more', async () => { saved = true; o.close(); await finish(r, true); }),
-      act('trash', 'Delete', async () => { if (await sure('Delete this reminder?', 'Its words are wiped from this PC.', 'Delete it') && await done(() => change('reminders', `/reminders/${r.id}`, {}, { as: 'delete' }))) said('The reminder is deleted.'); })));
+      act('trash', 'Delete', async () => { if (await sure('Delete this reminder?', 'Its words are wiped from your PC.', 'Delete it') && await done(() => change('reminders', `/reminders/${r.id}`, {}, { as: 'delete' }))) said('The reminder is deleted.'); })));
   } else setTimeout(() => text.focus({ preventScroll: true }));
   for (const el of [...o.el.childNodes]) if (el.nodeType === 3) el.remove();
 }

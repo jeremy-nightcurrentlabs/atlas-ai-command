@@ -86,7 +86,7 @@ export function settings({ setup }) {
     const names = l => own(make('span', 'small', l.join(', ')));
     const net = ready.internet ? line('overview', 'Internet', true, 'Used for the weather and for searches.') : link('overview', 'Internet', 'Atlas may not use the internet yet', async e => { const got = await askInternet(e, 'Only the name of the town, and where it lies on the map, go to the weather service Open-Meteo.com, and in the United States to weather.gov.'); if (got) { now.setup = got; say('Atlas may use the internet now.'); draw(); } }, 'Allow');
     const part = section('Connected', net, line('calendar', 'Your calendar', m.calendars.length, m.calendars.length ? names(m.calendars) : 'Your appointments then join the summary.'), line('mail', 'Email', m.mailboxes.length, m.mailboxes.length ? names(m.mailboxes) : 'For parcels, unread email and bills.'),
-      line('bulb', 'Smart home', ready.devices, ready.devices ? 'Your Home Assistant is connected.' : 'Needs your Home Assistant'), line('search', 'Searches', ready.search, ready.search ? 'Atlas can look for things on the web.' : 'Needs a key for web search'), line('card', 'A text model', ready.model, ready.model ? 'It runs on this PC.' : 'Needs a text model on this PC'));
+      line('bulb', 'Smart home', ready.devices, ready.devices ? 'Your Home Assistant is connected.' : 'Needs your Home Assistant'), line('search', 'Searches', ready.search, ready.search ? 'Atlas can look for things on the web.' : 'Needs a key for web search'), line('card', 'A text model', ready.model, ready.model ? 'It runs on your PC.' : 'Needs a text model on your PC'));
     part.append(make('p', 'small hs-under', 'These are connected on the PC, because passwords and keys are typed there only.')); return part;
   }
 
@@ -134,7 +134,7 @@ export function settings({ setup }) {
         looking = false; draw();
       }); look1.disabled = looking || e.busy || !e.list.length;
       const often = field('How often', select(e.choices.map(x => [String(x), OFTEN[x]]), String(e.every), v => set({ every: Number(v) }))), a = field('From', select(hours(0, 23), String(e.from), v => set({ from: Number(v) }))), z = field('Until', select(hours(1, 24), String(e.to), v => set({ to: Number(v) })));
-      const brain = field('Which model', select([['', 'A model on this PC'], ...(lost ? [[e.brainId, 'The one you chose is gone']] : []), ...(far ? [[far.id, far.name, true]] : []), ...here.map(x => [x.id, x.name, true])], e.brainId, v => set({ brainId: v })), far ? `What Atlas sees is sent ${far.online ? 'over the internet' : 'over your network'} to ${far.name} each time it looks.` : 'It compares your list with what Atlas knows. It cannot do anything else.');
+      const brain = field('Which model', select([['', 'A model on your PC'], ...(lost ? [[e.brainId, 'The one you chose is gone']] : []), ...(far ? [[far.id, far.name, true]] : []), ...here.map(x => [x.id, x.name, true])], e.brainId, v => set({ brainId: v })), far ? `What Atlas sees is sent ${far.online ? 'over the internet' : 'over your network'} to ${far.name} each time it looks.` : 'It compares your list with what Atlas knows. It cannot do anything else.');
       for (const x of [often, a, z]) x.classList.add('hs-line');
       return [['on', section('What it does', flick('Look by itself', 'Now and then a model compares your list with the weather, your calendar, reminders, parcels and email, and speaks up only when something fits.', e.on, on => save('checkins', '/home-checkins/eye', { on }, on ? 'Atlas looks by itself from now on.' : 'Atlas does not look by itself any more.')))],
         ['list', section('Your list', ...list, list.length ? null : make('p', 'hs-none', 'Nothing is on the list yet.'), gone ? box('hs-item', make('span', 'small', 'Taken off the list.'), button('Undo', 'hs-text', () => { const t = gone; gone = null; keep('checkins', '/home-checkins/list', { text: t }, ''); })) : null)],
@@ -188,7 +188,7 @@ export function settings({ setup }) {
       const { mine } = now.memory, q = flat(find.value).split(/\s+/).filter(Boolean), some = q.length ? mine.filter(m => q.every(w => flat(m.text).includes(w))) : mine;
       return [['add', form], ['ideas', mine.length ? null : box('hs-pills', ...FACTS.map(t => button(t, 'hs-pill', () => { text.value = t; text.focus(); })))], ['find', mine.length >= FEW || find.value ? find : null],
         ['list', mine.length ? some.length ? section(things(some.length), ...some.map(m => link(null, own(make('span', '', m.text)), m.all ? 'For everyone in the household' : '', () => fact(m)))) : make('p', 'small hs-center', 'None of them has these words.') : empty('brain', 'Nothing yet', 'Tell your assistant a fact once, and later answers fit you.')],
-        ['kept', make('p', 'small hs-pad', 'All of it is kept on this PC until you delete it. Do not put passwords here.')]];
+        ['kept', make('p', 'small hs-pad', 'All of it is kept on your PC until you delete it. Do not put passwords here.')]];
     });
   }
   function fact(m) {

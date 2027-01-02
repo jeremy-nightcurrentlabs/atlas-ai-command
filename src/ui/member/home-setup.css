@@ -1,6 +1,5 @@
 /* The set-up and the settings of the home assistant (home-setup.js, home-setup-settings.js). The rest of the look is in pages.css. */
 
-.mg.hs { flex: 1 0 auto; }
 .hs.busy { opacity: .75; transition: opacity .2s .25s; }
 .hs-page { flex: 1 0 auto; display: flex; flex-direction: column; gap: 20px; }
 .hs-page > * { flex: none; min-width: 0; }
@@ -16,6 +15,7 @@
 
 /* ---- on the Home page ---- */
 .hs-card { display: flex; flex-direction: column; gap: 10px; }
+.hs-card .mg-buttons button { flex: 1; min-height: 44px; border-radius: 22px; }
 .hs-card-head { display: flex; align-items: center; gap: 12px; }
 .hs-card-head > svg { color: var(--brass); }
 .hs-card-head > div, .hs-card-head > h3 { flex: 1; min-width: 0; }
@@ -43,7 +43,7 @@
 .hs-note.good > svg { color: var(--go); }
 .hs-note.bad > svg { color: var(--pause); }
 
-.hs-choice { display: flex; align-items: center; gap: 12px; width: calc(100% + 32px); min-height: 54px; margin: 0 -16px; padding: 10px 16px; border-radius: 0; background: transparent; font: 500 1rem/1.35 var(--font); text-align: start; }
+.hs-choice { display: flex; align-items: center; gap: 12px; width: calc(100% + 32px); min-height: 52px; margin: 0 -16px; padding: 10px 16px; border-radius: 0; background: transparent; font: 500 1rem/1.35 var(--font); text-align: start; }
 .hs-choices > :first-child { border-start-start-radius: 13px; border-start-end-radius: 13px; }
 .hs-choices > :last-child { border-end-start-radius: 13px; border-end-end-radius: 13px; }
 .hs-choice[aria-checked="true"] { background: var(--brass-wash); }
@@ -76,9 +76,7 @@
 .hs-two { display: flex; gap: 8px; }
 .hs-two > button { flex: 1; }
 
-/* Stays at the lower edge while the page above it moves. */
-.hs-foot { position: sticky; z-index: 2; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: auto -16px -24px; padding: 12px 16px 16px; border-top: 1px solid var(--line); background: var(--bg); }
-.hs-foot > button { min-height: 48px; }
+.hs-foot { flex-wrap: wrap; align-items: center; gap: 8px; }
 .hs-foot > .primary { min-width: 112px; }
 .hs-gap { flex: 1 0 0; }
 .hs-stack { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; }
@@ -93,7 +91,7 @@
 .hs-round.bad { background: var(--pause-wash); color: var(--pause); }
 .mg p.hs-summary { padding: 14px 0; color: var(--text); font-size: .9375rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .mg-list > .hs-pad { margin: 0 -16px; padding: 10px 16px; }
-.hs-fact { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 0; font-weight: 500; }
+.hs-fact { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 0; font-weight: 500; }
 .hs-fact > svg { color: var(--text-2); }
 .hs-fact.good > svg { color: var(--go); }
 .hs-fact.bad > svg { color: var(--pause); }

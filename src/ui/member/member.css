@@ -75,7 +75,7 @@ main > * { flex: none; width: 100%; max-width: 792px; margin: 0 auto; padding: 8
 .join form { margin-top: 28px; text-align: start; }
 #code { margin-top: 6px; min-height: 52px; padding: 10px 8px; text-align: center; direction: ltr; text-transform: uppercase; font-size: clamp(.9375rem, 4.5vw, 1.1875rem); letter-spacing: .03em; font-variant-numeric: tabular-nums; }
 .join .hint { margin-top: 8px; text-align: center; }
-.join .primary { width: 100%; min-height: 48px; margin-top: 20px; font-size: 1rem; }
+.join .primary { width: 100%; min-height: 48px; border-radius: 24px; margin-top: 20px; font-size: 1rem; }
 #join-problem { margin-top: 14px; text-align: center; }
 
 /* ---- the conversation: the words lie on the page itself, only what the person wrote has a bubble ---- */

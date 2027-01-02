@@ -26,7 +26,6 @@ html[dir="rtl"] .mg-title > [dir="ltr"] { text-align: right; }
 .wk-hint { max-width: 45%; overflow-wrap: anywhere; }
 
 /* ---- rows ---- */
-.wk-item { min-height: 50px; }
 .wk-item > svg:first-child { color: var(--text-3); }
 .wk-item.wk-dir > svg:first-child { color: var(--brass); }
 .wk-item.wk-quiet { color: var(--text-2); }
@@ -44,7 +43,6 @@ html[dir="rtl"] .mg-title > [dir="ltr"] { text-align: right; }
 .mg p.wk-under { padding: 0 16px; overflow-wrap: anywhere; }
 .mg p.wk-wait { padding: 24px 16px; text-align: center; }
 .mg p.wk-note { padding: 10px 0; }
-.wk-fold > .mg-link-row { min-height: 52px; }
 .wk-fold:first-child > .mg-link-row { border-start-start-radius: 13px; border-start-end-radius: 13px; }
 .wk-open { color: var(--text-3); margin-inline-end: -4px; }
 [aria-expanded="true"] > .wk-open { transform: rotate(180deg); }
@@ -53,8 +51,6 @@ html[dir="rtl"] .mg-title > [dir="ltr"] { text-align: right; }
 .wk-copies { padding-bottom: 6px; }
 .wk-copies .mg-link-row { padding-inline-start: 48px; }
 .wk-copies .mg-link-row > svg:first-child { display: none; }
-svg.wk-dots { stroke-width: 3; }
-.mg svg.wk-dots { stroke-width: 3; }
 
 /* ---- one file ---- */
 .mg .wk-crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
@@ -117,7 +113,7 @@ main > .wk-edit { flex: 1; min-height: 0; display: flex; flex-direction: column;
 .wk-row { display: flex; align-items: center; margin: 0 -16px; }
 .mg-list > .wk-row + .wk-row { border-top: 1px solid var(--line); }
 .wk-row .mg-link-row { flex: 1; min-width: 0; width: auto; margin: 0; padding-inline-start: 4px; }
-.wk-check { flex: none; display: grid; place-items: center; width: 52px; min-height: 50px; padding: 0; border-radius: 12px; background: transparent; }
+.wk-check { flex: none; display: grid; place-items: center; width: 52px; min-height: 52px; padding: 0; border-radius: 12px; background: transparent; }
 .mg .wk-check svg { box-sizing: content-box; padding: 2px; border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--field-line); color: transparent; stroke-width: 3; }
 .mg .wk-check[aria-checked="true"] svg { background: var(--brass-fill); box-shadow: none; color: var(--primary-ink); }
 .wk-form { display: flex; flex-direction: column; gap: 8px; }
@@ -127,9 +123,10 @@ main > .wk-edit { flex: 1; min-height: 0; display: flex; flex-direction: column;
 .mg .mg-group .mg-buttons { flex-wrap: wrap; margin-top: 6px; }
 .mg-group .mg-btn { min-height: 44px; border-radius: 22px; }
 .wk-to { overflow-wrap: anywhere; }
-.wk-undo { min-height: 44px; border-radius: 22px; color: var(--stop); }
+.wk-undo { min-height: 44px; border-radius: 22px; }
+.wk-undo.danger { color: var(--stop); }
 .mg .wk-subject { font-size: 1.0625rem; overflow-wrap: anywhere; }
-.wk-branch { display: flex; align-items: center; gap: 12px; min-height: 50px; }
+.wk-branch { display: flex; align-items: center; gap: 12px; min-height: 52px; }
 .wk-branch .mg-link-title { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
 
 /* ---- the search ---- */
@@ -155,8 +152,3 @@ main > .wk-edit { flex: 1; min-height: 0; display: flex; flex-direction: column;
 .wk-fold-body .wk-l::before { background: var(--bg); }
 .wk-passed { display: grid; gap: 6px; }
 .wk-out { max-height: 50vh; margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--bg); overflow: auto; direction: ltr; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; font: .75rem/1.5 var(--mono); }
-
-/* ---- a line that can be taken back ---- */
-p.wk-said { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 6px 4px 16px; padding-inline: 16px 6px; }
-.wk-said span { min-width: 0; overflow-wrap: anywhere; }
-.wk-said button { flex: none; min-height: 44px; background: transparent; color: var(--brass); }

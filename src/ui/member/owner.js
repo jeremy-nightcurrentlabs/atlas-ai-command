@@ -1,12 +1,15 @@
 // The owner's own page: what Atlas is doing, what waits for a yes, and stop and pause. The door offers it to a phone that
 // the owner let in on the PC, and to nobody else. For everybody else this file does nothing: every request it makes is refused.
-import { make, box, button, iconButton, icon, named, own, facts, time, gb, lasting, bar, ask, dialog, choice, sure, say, section, row, link, empty, put, calmly, frame, head, page as addPage, open, choose, last, told as tellPage, clear, isOpen, lock } from './kit.js';
+import { make, box, button, iconButton, icon, named, own, facts, time, gb, lasting, bar, ask, dialog, choice, sure, say, section, row, link, empty, put, calmly, frame, head, page as addPage, open, choose, goTo, last, told as tellPage, clear, isOpen, lock } from './kit.js';
 import { workspace } from './workspace.js';
 import { home } from './home.js';
 import { control } from './control.js';
+import { openDrafts } from './control-work.js';
+import { openShop } from './control-models.js';
+import { openReminders } from './home-reminders.js';
 
 const EVERY = 5000, ARM_MS = 700, SURE_MS = 4000;
-let page, tabs, strips, count, asks, rest, brand, allowedRow, version, gone = () => {};
+let page, tabs, strips, lost, count, asks, rest, brand, allowedRow, version, gone = () => {};
 let now = null, timer = 0, asking = false, again = false, on = false, waiting = null;
 const cards = new Map();       // the questions on the page. A card stays the same thing while it waits, so nothing moves under a finger
 
@@ -282,7 +285,7 @@ function work(j) {
  */
 function details(id, title = '') {
   let seen = null, closed = false, busy = false, over = false, drawn = '', known = now.jobs.find(j => j.id === id), request = known?.about || title;
-  const head1 = make('div', 'mg-part'), said = make('div', 'mg-answer'), foot = make('div', 'mg-foot-acts');
+  const head1 = make('div', 'mg-part'), said = make('div', 'mg-answer'), foot = make('div', 'mg-foot-acts mg-dock');
   const ended = async () => {
     try { seen = await window.atlasTalk.job(id); } catch (e) { if (e.status !== 404) return false; }
     over = !seen || !!seen.result; return over;
@@ -315,10 +318,11 @@ const pausing = () => dialog(end => [make('h2', '', 'Pause Atlas?'),
   choice('pause', 'Pause now', 'Work on this PC stops for now and the graphics card is freed. Waiting work stays in line.', () => end('pause')),
   choice('hold', 'Finish this, then stop', 'What is running is finished first. Then the graphics card is freed, and new work waits until you resume.', () => end('drain')),
   box('mg-buttons', button('Cancel', '', () => end(false)))]);
-const SAID = { pause: 'Atlas is paused.', drain: 'Atlas finishes what is running, and starts nothing new.' };
+const SAID = { pause: 'Atlas is paused, and the graphics card is free.', drain: 'Atlas finishes what is running, and starts nothing new.' };
 function machine() {
   const s = now.switch, words = { open: 'Atlas is running', paused: 'Atlas is paused', held: 'Atlas is stopped', draining: 'Atlas finishes its work, then stops' }[s], c = now.card;
-  const act = s === 'open' ? iconButton('Pause Atlas', 'pause', '', async b => { const action = await pausing(); if (action) run(b, '/switch', { action }, SAID[action]); })
+  // With nothing at work there is nothing to choose: one touch frees the card, and Resume stands in its place.
+  const act = s === 'open' ? iconButton('Pause Atlas', 'pause', '', async b => { const action = now.jobs.length ? await pausing() : 'pause'; if (action) run(b, '/switch', { action }, SAID[action]); })
     : button('Resume', 'mg-pill', b => run(b, '/switch', { action: 'resume' }, 'Atlas is running again.'));
   const parts = [box('mg-head', make('h2', 'mg-lamp ' + s, words), named(act, 'switch'))];
   if (c) parts.push(facts(c.name.replace(/^NVIDIA (?:GeForce )?/, ''), `${gb(c.usedMb)} of ${gb(c.totalMb)} GB`, c.tempC === null ? '' : `${Math.round(c.tempC)} °C`), bar(c.usedMb, c.totalMb, 'Memory of the graphics card in use'));
@@ -333,15 +337,15 @@ function asking1() {
 
 /** What else goes on. A row leads to the page that deals with it, when there is one. */
 function others() {
-  const m = now.more, rows = [], to = (page1, path, title, words, value) => rows.push(named(link(path, title, words, () => choose(page1), value), 'also ' + title));
+  const m = now.more, rows = [], to = (run, path, title, words, value) => rows.push(named(link(path, title, words, run, value), 'also ' + title));
   for (const d of now.downloads) rows.push(box('mg-group', box('mg-row', make('span', '', `Downloading ${d.name}`), make('span', 'mg-value', d.totalBytes ? `${Math.floor(d.doneBytes / d.totalBytes * 100)}%` : 'Waiting')), d.totalBytes ? bar(d.doneBytes, d.totalBytes, d.name) : null,
-    named(button(undefined, 'mg-cover', () => choose('control')), 'load ' + d.name)));
+    named(button(undefined, 'mg-cover', () => goTo('control', openShop)), 'load ' + d.name)));
   for (const el of rows) el.lastChild.setAttribute('aria-label', 'Downloads');
-  if (m.reminders) to('home', 'bell', 'Reminders', m.nextReminder ? `The next one: ${new Date(m.nextReminder).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : '', String(m.reminders));
-  if (m.searches) to('home', 'search', 'Searches at home', '', `Running: ${m.searches}`);
-  if (m.commands) to('workspace', 'folder', 'Commands in the terminal', '', `Running: ${m.commands}`);
+  if (m.reminders) to(() => goTo('home', openReminders), 'bell', 'Reminders', m.nextReminder ? `The next one: ${new Date(m.nextReminder).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : '', String(m.reminders));
+  if (m.searches) to(() => choose('home'), 'search', 'Searches at home', '', `Running: ${m.searches}`);
+  if (m.commands) to(() => choose('workspace'), 'folder', 'Commands in the terminal', '', `Running: ${m.commands}`);
   if (m.proof || m.proofWaiting) rows.push(row('Atlas Proof', `At work: ${m.proof}`, m.proofWaiting ? `Waiting: ${m.proofWaiting}` : ''));
-  if (m.drafts) rows.push(row('Emails written for you', String(m.drafts), 'Waiting to be read on your PC'));
+  if (m.drafts) to(() => goTo('control', openDrafts), 'mail', 'Emails written for you', 'Read them, then send them.', String(m.drafts));
   return rows.length ? section('Also', ...rows) : null;
 }
 
@@ -388,13 +392,14 @@ async function look() {
   if (!on || document.hidden) return;
   if (asking) { again = true; return; }
   asking = true; clearTimeout(timer);
-  try { now = await ask(''); page.classList.remove('stale'); if (on) { draw(); } }
-  catch (e) { if (e.status === 401 || e.status === 404) { stop(); gone(); } else { page.classList.add('stale'); if (now) say('Your PC is not answering. Atlas tries again by itself.', true); else put(rest, [['away', empty('refresh', 'Your PC is not answering. Atlas tries again by itself.', '', button('Try again', 'mg-btn', () => look()))]]); } }
+  try { now = await ask(''); page.classList.remove('stale'); lost.hidden = true; if (on) { draw(); } }
+  catch (e) { if (e.status === 401 || e.status === 404) { stop(); gone(); } else { page.classList.add('stale'); if (now) lost.hidden = false; else put(rest, [['away', empty('refresh', 'Your PC is not answering. Atlas tries again by itself.', '', button('Try again', 'mg-btn', () => look()))]]); } }
   asking = false;
   if (!on) return;
   if (again) { again = false; timer = setTimeout(look, 300); } else timer = setTimeout(look, EVERY);
 }
 document.addEventListener('visibilitychange', () => look());
+window.addEventListener('online', () => look());
 
 // The strip over the box to type in (member.js). An older member.js uses the first name.
 for (const name of ['atlas-show-overview', 'atlas-show-questions']) window.addEventListener(name, () => { if (on && now) showAsks(); });
@@ -415,7 +420,7 @@ function build() {
   for (const [id, words, path, part] of [['workspace', 'Workspace', 'folder', workspace], ['home', 'Home', 'home', home], ['control', 'Control', 'control', control]]) addPage(id, words, path, { ...part, show() { if (now) drawAsks(); part.show?.(); if (now) part.look?.(now); } });
   asks = make('div', 'mg-asks'); asks.setAttribute('aria-live', 'polite'); rest = make('div', 'mg-rest');
   page.append(asks, rest);
-  strips = button(undefined, 'mg-strip', () => { if (on && now) showAsks(); }); strips.append(make('span'), icon('more', 18)); strips.hidden = true; tabs.before(strips);
+  strips = button(undefined, 'mg-strip', () => { if (on && now) showAsks(); }); strips.append(make('span'), icon('more', 18)); strips.hidden = true; lost = make('p', 'mg-lost', 'Your PC is not answering. Atlas tries again by itself.'); lost.setAttribute('role', 'status'); lost.hidden = true; tabs.before(lost, strips);
   brand = document.querySelector('.bar-name');
   allowedRow = button(undefined, 'sheet-row', () => setTimeout(showAllowed)); allowedRow.hidden = true;
   const text = make('span'); text.append('What Atlas may do without asking', make('span', 'small')); allowedRow.append(icon('key'), text);
@@ -431,7 +436,7 @@ export function start(ended) {
 }
 export function stop() {
   on = false; clearTimeout(timer); now = null; delete window.atlasOwner; tray?.end(false); for (const c of cards.values()) c.remove(); cards.clear(); done.clear(); forget(); lock();
-  if (page) { tell(0, 0); clear(); strips.hidden = true; allowedRow.hidden = tabs.hidden = true; brand.hidden = false; news = []; newsAt = 0; had = ''; all1 = false; version.textContent = ''; for (const el of [asks, rest]) el.textContent = ''; document.body.classList.remove('owner'); delete document.body.dataset.page; }
+  if (page) { tell(0, 0); clear(); strips.hidden = lost.hidden = true; allowedRow.hidden = tabs.hidden = true; brand.hidden = false; news = []; newsAt = 0; had = ''; all1 = false; version.textContent = ''; for (const el of [asks, rest]) el.textContent = ''; document.body.classList.remove('owner'); delete document.body.dataset.page; }
 }
 /** Signing out cannot be taken back from here: a new code from the PC is needed. */
 export const leaving = () => sure('Sign out?', 'The chats on this phone are deleted. To come back you need a new code from your PC.', 'Sign out');

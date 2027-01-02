@@ -7,7 +7,7 @@ const KIND = { text: 'An answer', image: 'A picture', video: 'A video' };
 // ---------- the line: what waits for its turn. The PC tells it with the overview, so nothing more is asked for.
 
 export function openLine(now) {
-  const page = open('The line', { look: draw }), busy = new Set(); let list = [];
+  const page = open('Waiting in line', { look: draw }), busy = new Set(); let list = [];
   const waits = () => list.filter(j => j.state === 'queued');
   async function clear(b) {
     const all = waits(), others = all.filter(j => j.by).length;
@@ -29,7 +29,7 @@ export function openLine(now) {
   }
   function paint() {
     const all = list.filter(j => !busy.has(j.id)), some = waits().some(j => !busy.has(j.id));
-    put(page.el, all.length ? [['list', section('Waiting in line', ...all.map(row))], ['clear', some ? named(button('Empty the line', 'ct-bad', clear), 'clear line') : null]]
+    put(page.el, all.length ? [['list', box('mg-card mg-list', ...all.map(row))], ['clear', some ? named(button('Empty the line', 'ct-bad', clear), 'clear line') : null]]
       : [['none', empty('done', 'Nobody waits', 'What is asked now begins at once.')]]);
   }
   function draw(now) { if (!now) return; list = now.jobs.filter(j => j.place).sort((a, b) => a.place - b.place); paint(); }

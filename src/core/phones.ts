@@ -11,10 +11,16 @@
 //     where the PC's own screens could say the same, and it can take such a yes back.
 //   - It can ask for work in the workspaces that are on the list, with pictures, see what an answer changed there, and undo it.
 //     Where a folder lies is not told. "Work freely" and lifted safeguards do not count for what the phone asks: it is asked.
-//   - It can stop work and pause Atlas. It cannot add or change workspaces, lift safeguards,
-//     let anybody in, or change any other setting.
-//   - A yes to anything that changes something, every yes that lasts, and undoing need the PIN where one is set,
-//     the same as on this PC.
+//     Plans, work that was cut off and tests go on as asked for at the PC, so where one of the two counts, a phone cannot start them.
+//   - It can stop work and pause Atlas.
+//   - It can use the parts of this PC's own screens that are on the lists in phone-desk/, and nothing else: the files and versions of
+//     those workspaces; models, heat, downloads, records, the owner's conversations, pictures and drafts; the talk, lists, reminders,
+//     devices, routines and what Atlas remembers at home; new versions of Atlas, and whether it starts by itself.
+//   - It cannot add a workspace or change its rights, lift safeguards, let anybody in, change the door, the PIN, keys or connectors,
+//     give other people rights, see what other people asked, or open a terminal.
+//   - A yes to anything that changes something, every yes that lasts, undoing, and whatever needs the PIN on this PC need it here
+//     too, where one is set. So do reading a file that usually holds passwords, and choosing the usual model.
+//     Sending an email Atlas wrote from the Control page, and switching the internet on, cannot be done from a phone before a PIN is set.
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { Core } from './core.ts';

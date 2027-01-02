@@ -2,27 +2,8 @@
 import { make, box, button, iconButton, icon, pc, say, dialog, section, calmly } from './kit.js';
 import { locale } from './words.js';
 
-// ---------- small drawings that kit.js does not have
-
-const MORE = {
-  send: 'M12 19V5M6 11l6-6 6 6',
-  dots: 'M12 5.500h.01M12 12h.01M12 18.500h.01',
-  plug: 'M9 3.500v5M15 3.500v5M6.500 8.500h11v3a5.500 5.500 0 0 1-11 0zM12 17v3.500',
-  heat: 'M10 13.500V6a2 2 0 1 1 4 0v7.500a4 4 0 1 1-4 0zM12 10v6.500',
-  blind: 'M4 4.500h16M6 4.500v12h12v-12M6 8.500h12M6 12.500h12M12 16.500V20',
-  lock: 'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3M12 14.500v2',
-  gate: 'M4 20V9l8-5 8 5v11M7.500 20v-8h9v8M7.500 16h9',
-  tv: 'M4 5.500h16v11H4zM9 20h6',
-  fan: 'M12 10.500a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3zM12 10.500c-2-3-1-7 2-7s2.500 5-.5 7.500M13.500 12c3-2 7-1 7 2s-5 2.500-7.500-.5M12 13.500c2 3 1 7-2 7s-2.500-5 .5-7.500M10.500 12c-3 2-7 1-7-2s5-2.500 7.500.5',
-  scene: 'M12 3.500l1.900 5.600 5.600 1.900-5.600 1.900L12 18.500l-1.900-5.600L4.500 11l5.600-1.900zM19 16.500v4M17 18.500h4',
-  sensor: 'M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM8.500 15.500a5 5 0 0 1 0-7M15.500 8.500a5 5 0 0 1 0 7M5.700 18.300a9 9 0 0 1 0-12.600M18.300 5.700a9 9 0 0 1 0 12.600',
-  less: 'M5 12h14',
-  ring: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z',
-  ringed: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM8.500 12.300l2.400 2.400 4.600-5',
-};
-export function sign(name, size = 20) { if (!MORE[name]) return icon(name, size); const s = icon('home', size); s.firstChild.setAttribute('d', MORE[name]); return s; }
 /** A round button with one of these drawings, 44 wide to the finger. */
-export function small(label, name, run, cls = '') { const b = button(undefined, `hm-small ${cls}`, run); b.setAttribute('aria-label', label); b.append(sign(name)); return b; }
+export function small(label, name, run, cls = '') { const b = button(undefined, `hm-small ${cls}`, run); b.setAttribute('aria-label', label); b.append(icon(name)); return b; }
 
 // ---------- what the PC said
 
@@ -66,21 +47,13 @@ const gone = [];
 /** f forgets what a part keeps for itself. */
 export const onForget = f => { gone.push(f); };
 /** This phone is no longer let in: nothing of the home stays in the page. */
-export function forget() { for (const o of [got, bad, read]) for (const k of Object.keys(o)) delete o[k]; for (const k of Object.keys(round)) round[k]++; watchers.clear(); quiet(); for (const f of gone) f(); }
+export function forget() { for (const o of [got, bad, read]) for (const k of Object.keys(o)) delete o[k]; for (const k of Object.keys(round)) round[k]++; watchers.clear(); for (const f of gone) f(); }
 
-// ---------- the line at the bottom with a way back
+// ---------- saying what was done
 
-let strip = null, timer = 0;
-export function quiet() { clearTimeout(timer); strip?.remove(); strip = null; }
-/** Says what was done. */
-export function said(words, wrong = false) { quiet(); say(words, wrong); }
-/** Says what was done, with a button that takes it back. */
-export function undoable(words, back) {
-  said(''); const mine = strip = box(document.querySelector('.mg-over:not([hidden]) .hm-dock') ? 'hm-undo high' : 'hm-undo', make('span', '', words), button('Undo', 'hm-undo-go', async b => { b.disabled = true; try { await back(); if (strip === mine) quiet(); } catch (e) { said(e.message, true); } }));
-  strip.setAttribute('role', 'status'); document.body.append(strip); timer = setTimeout(quiet, 7000);
-}
+export { say as said, undoable } from './kit.js';
 /** Does something and says what did not work. Gives the answer, or null. */
-export async function attempt(work, words = '') { try { const out = await work(); if (words) said(words); return out ?? true; } catch (e) { said(e.message, true); return null; } }
+export async function attempt(work, words = '') { try { const out = await work(); if (words) say(words); return out ?? true; } catch (e) { say(e.message, true); return null; } }
 
 // ---------- the clock of the PC. A phone may be in another place than the home
 

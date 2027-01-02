@@ -73,14 +73,14 @@ export function openModels() {
     if (!data.models.length) return [['none', empty('brain', 'No model yet', 'Get one that suits your PC.', button('Get models', 'mg-pill', openShop))]];
     const here = data.models.filter(m => !m.pc && !m.online && m.place === 'this-pc'), on = here.filter(m => m.state), off = here.filter(m => !m.state), other = data.models.filter(m => !here.includes(m));
     return [['paused', data.open ? null : note('Atlas is paused, so no model is loaded until you resume.')],
-      group('on', 'Loaded now', on, data), group('off', on.length ? 'Loaded when needed' : 'On this PC', off, data), group('other', 'Somewhere else', other, data), ['more', section('More', link('down', 'Get models', '', openShop))]];
+      group('on', 'Loaded now', on, data), group('off', on.length ? 'Loaded when needed' : 'On your PC', off, data), group('other', 'Somewhere else', other, data)];
   }
   return page;
 }
 
 // ---------- getting new ones
 
-const FIT = { great: ['Runs well', 'go'], inside: ['Runs, but not fast', ''], ok: ['Fits, only just', ''], split: ['Runs with your other PCs', ''], mixed: ['Slower, uses memory too', 'wait'], shared: ['Shares card and memory', ''], slow: ['Slow, no graphics card', 'wait'], no: ['Too big for this computer', 'bad'] };
+const FIT = { great: ['Runs well', 'go'], inside: ['Runs, but not fast', ''], ok: ['Fits, only just', ''], split: ['Runs with your other PCs', ''], mixed: ['Slower, uses memory too', 'wait'], shared: ['Shares card and memory', ''], slow: ['Slow, no graphics card', 'wait'], no: ['Too big for your PC', 'bad'] };
 const BUSY = new Set(['waiting', 'downloading', 'checking']);
 const fitOf = (m, data) => FIT[m.fit === 'mixed' && m.experts ? 'shared' : m.fit === 'great' && data.builtIn ? 'inside' : m.fit] ?? FIT.no;
 const percent = d => (d.totalBytes > 0 ? Math.min(100, Math.floor(d.doneBytes / d.totalBytes * 100)) : 0);
@@ -92,7 +92,7 @@ function far(d) {
   if (d.state === 'done') return 'Ready to use.';
   if (d.state === 'failed') return d.error ? `The download did not finish. ${d.error}` : 'The download did not finish.';
   if (d.loose) return `Takes up ${size(d.keptBytes)}. No model in the list uses it any more.`;
-  return d.keptBytes ? `Paused at ${percent(d)}%. ${size(d.keptBytes)} is kept on this computer.` : 'Paused. Nothing is kept on this computer.';
+  return d.keptBytes ? `Paused at ${percent(d)}%. ${size(d.keptBytes)} is kept on your PC.` : 'Paused. Nothing is kept on your PC.';
 }
 function left(d) {
   if (d.state !== 'downloading' || !d.perSecond) return '';
@@ -130,7 +130,7 @@ export function openShop() {
     else {
       if (!d.loose) acts.append(named(button(whole(d) ? 'Add to your models' : 'Carry on', 'mg-btn', b => send(b, '/catalog/download', { id, file: f }, 'It goes on.')), `carry ${d.key}`));
       if (d.keptBytes) acts.append(named(button('Delete', 'mg-btn ct-bad', async b => {
-        if (await sure('Delete this download?', `This deletes ${size(d.keptBytes)} from this computer and cannot be undone.`, 'Delete it')) await send(b, '/catalog/discard', { key: d.key }, 'It is deleted.');
+        if (await sure('Delete this download?', `This deletes ${size(d.keptBytes)} from your PC and cannot be undone.`, 'Delete it')) await send(b, '/catalog/discard', { key: d.key }, 'It is deleted.');
       }), `drop ${d.key}`));
       else acts.append(named(button('Clear', 'mg-btn', b => send(b, '/catalog/clear', { key: d.key })), `clear ${d.key}`));
     }
@@ -145,7 +145,7 @@ export function openShop() {
     }
     if (data.downloads.length) out.push(['loads', section('Downloads', ...data.downloads.map(load))]);
     for (const t of data.good) out.push([`t ${t.id}`, section(t.name, ...t.models.map(m => item(m, data)))]);
-    if (!data.good.length) out.push(['none', empty('brain', 'Nothing in the list suits this computer as it is now.', 'You can still search for a model by its name.')]);
+    if (!data.good.length) out.push(['none', empty('brain', 'Nothing in the list suits your PC as it is now.', 'You can still search for a model by its name.')]);
     return out;
   }
   return page;

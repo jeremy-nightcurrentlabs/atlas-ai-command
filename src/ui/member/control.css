@@ -1,5 +1,5 @@
 /* The Control page of the owner (control.js and the control-*.js files), in the look of owner.css and pages.css. */
-.ct-body { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.ct-body { flex: 1 0 auto; display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 .ct-body > * { min-width: 0; }
 .ct-body:empty { display: none; }
 .mg p.ct-wait { padding: 24px 0; text-align: center; }
@@ -120,7 +120,6 @@
 
 /* The PC writes these without a capital, and its words are translated that way. */
 .ct-why::first-letter, .ct-what::first-letter { text-transform: uppercase; }
-.mg-seg.ct-top button, .ct-body .mg-seg button { min-height: 44px; }
 /* Where the language runs from the right, a name or a number with its unit keeps its own order but stands on the same side as the rest. */
 .ct-stat-value, .ct-big-number { unicode-bidi: plaintext; }
 html[dir="rtl"] .ct-stat-value, html[dir="rtl"] .ct-big-number, html[dir="rtl"] .ct-item-text h3, html[dir="rtl"] .ct-body .mg-link-row [dir="auto"], html[dir="rtl"] .ct-body .ct-file > :first-child { text-align: right; }

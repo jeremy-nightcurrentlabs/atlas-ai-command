@@ -43,7 +43,8 @@ export const homeDesk: Allowed[] = [
   // "New conversation" in the owner's own talk, and its way back.
   { ask: 'POST /home/clear' },
   { ask: 'POST /home/clear/undo' },
-  { ask: 'POST /home/say' },
+  // Only words: how the PC speaks or listens while it answers is not for a phone.
+  { ask: 'POST /home/say', check: only('text') },
   { ask: 'GET /home-setup' },
   { ask: 'POST /home-setup/answer' },
   { ask: 'POST /home-setup/at' },

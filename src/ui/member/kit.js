@@ -29,7 +29,7 @@ const PATHS = { pause: 'M9 6v12M15 6v12', stop: 'M8 8h8v8H8z', hold: 'M12 3.5a8.
   sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600L7 7M17 17l1.400 1.400M18.400 5.600L17 7M7 17l-1.400 1.400',
   bulb: 'M9 17h6M10 20.500h4M12 3.500a6 6 0 0 0-3.500 10.900V17h7v-2.600A6 6 0 0 0 12 3.500z',
   calendar: 'M5 6h14v14H5zM5 10.500h14M9 3.500V7M15 3.500V7',
-  gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 3v3M12 18v3M4.200 7.500l2.600 1.500M17.200 15l2.600 1.500M4.200 16.500L6.800 15M17.200 9l2.600-1.500',
+  gear: 'M9.9 5.6L10.5 2.9L13.5 2.9L14.1 5.6L15 6L17.4 4.5L19.5 6.6L18 9L18.4 9.9L21.1 10.5L21.1 13.5L18.4 14.1L18 15L19.5 17.4L17.4 19.5L15 18L14.1 18.4L13.5 21.1L10.5 21.1L9.9 18.4L9 18L6.6 19.5L4.5 17.4L6 15L5.6 14.1L2.9 13.5L2.9 10.5L5.6 9.9L6 9L4.5 6.6L6.6 4.5L9 6zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
   branch: 'M7 4v16M7 15c0-4 10-3 10-8M17 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
   refresh: 'M19.500 12a7.500 7.500 0 1 1-2.200-5.300L19.500 9M19.500 4.500V9H15',
   down: 'M12 4v11M7 10.500l5 5 5-5M5 20h14',
@@ -39,11 +39,35 @@ const PATHS = { pause: 'M9 6v12M15 6v12', stop: 'M8 8h8v8H8z', hold: 'M12 3.5a8.
   play: 'M8 5.500v13l11-6.500z',
   mail: 'M4 6h16v12H4zM4 7l8 6 8-6',
   brain: 'M12 5a3 3 0 0 0-5.500 1.500A3.500 3.500 0 0 0 5 12.500 3.500 3.500 0 0 0 8 18a3 3 0 0 0 4 1zM12 5a3 3 0 0 1 5.500 1.500A3.500 3.500 0 0 1 19 12.500 3.500 3.500 0 0 1 16 18a3 3 0 0 1-4 1M12 5v14',
+  code: 'M8.500 8L4 12l4.500 4M15.500 8l4.500 4-4.500 4',
+  text: 'M6.500 3.500h7l4 4v13h-11zM13.500 3.500v4h4M9.500 12.500h5M9.500 16h5',
+  picture: 'M4 5h16v14H4zM4 16l4.500-4.500 4 4 2.500-2.500 5 5M15.500 8.500h.01',
+  table: 'M4 5h16v14H4zM4 10h16M4 14.500h16M10 5v14',
+  lock: 'M6.500 11h11v9h-11zM9 11V8a3 3 0 0 1 6 0v3',
+  dots: 'M6 12h.01M12 12h.01M18 12h.01',
+  wrap: 'M4 6h16M4 12h13a3 3 0 0 1 0 6h-4M15.500 15.500L13 18l2.500 2.500M4 18h5',
+  copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
+  spark: 'M12 4l1.800 5.200L19 11l-5.200 1.800L12 18l-1.800-5.200L5 11l5.200-1.800z',
+  tests: 'M5 6.500l1.500 1.500L9 5M5 13l1.500 1.500L9 11.500M12.500 7H20M12.500 13.500H20M5 19h15',
+  unfold: 'M7 10l5 5 5-5',
+  send: 'M12 19V5M6 11l6-6 6 6',
+  plug: 'M9 3.500v5M15 3.500v5M6.500 8.500h11v3a5.500 5.500 0 0 1-11 0zM12 17v3.500',
+  heat: 'M10 13.500V6a2 2 0 1 1 4 0v7.500a4 4 0 1 1-4 0zM12 10v6.500',
+  blind: 'M4 4.500h16M6 4.500v12h12v-12M6 8.500h12M6 12.500h12M12 16.500V20',
+  gate: 'M4 20V9l8-5 8 5v11M7.500 20v-8h9v8M7.500 16h9',
+  tv: 'M4 5.500h16v11H4zM9 20h6',
+  fan: 'M12 10.500a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3zM12 10.500c-2-3-1-7 2-7s2.500 5-.5 7.500M13.500 12c3-2 7-1 7 2s-5 2.500-7.500-.5M12 13.500c2 3 1 7-2 7s-2.500-5 .5-7.500M10.500 12c-3 2-7 1-7-2s5-2.500 7.500.5',
+  scene: 'M12 3.500l1.900 5.600 5.600 1.900-5.600 1.900L12 18.500l-1.900-5.600L4.500 11l5.600-1.900zM19 16.500v4M17 18.500h4',
+  sensor: 'M12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM8.500 15.500a5 5 0 0 1 0-7M15.500 8.500a5 5 0 0 1 0 7M5.700 18.300a9 9 0 0 1 0-12.600M18.300 5.700a9 9 0 0 1 0 12.600',
+  less: 'M5 12h14',
+  ring: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z',
+  ringed: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM8.500 12.300l2.400 2.400 4.600-5',
 };
-function icon(path, size = 20) {
-  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
+/** One of the drawings above. cls: a class of its own. */
+function icon(path, size = 20, cls = '') {
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path'), look = [cls, path === 'stop' && 'full', path === 'dots' && 'mg-dots'].filter(Boolean).join(' ');
   for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: size, height: size, 'aria-hidden': 'true' })) svg.setAttribute(k, v);
-  p.setAttribute('d', PATHS[path]); if (path === 'stop') svg.setAttribute('class', 'full'); svg.append(p); return svg;
+  p.setAttribute('d', PATHS[path]); if (look) svg.setAttribute('class', look); svg.append(p); return svg;
 }
 /** Gives a button a name, so that it is found again after its part of the page was drawn anew. */
 function named(b, key) { b.dataset.k = key; return b; }
@@ -67,7 +91,8 @@ function bar(done, of, label) { const p = make('progress', 'mg-bar'); p.max = of
 async function ask(path, body, how = 'json') {
   const headers = body === undefined ? {} : { 'Content-Type': 'application/json' };
   if (unlocked.ticket && Date.now() < unlocked.until) headers['x-atlas-unlock'] = unlocked.ticket;
-  const r = await fetch('/api/owner' + path, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const r = await fetch('/api/owner' + path, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', headers, body: body === undefined ? undefined : JSON.stringify(body) })
+    .catch(() => { throw new Error('Your PC is not answering right now. Try again in a little while.'); });
   if (how === 'blob' && r.ok) return r.blob();
   const data = await r.json().catch(() => null);
   if (r.status === 423 && path !== '/unlock' && await pin()) return ask(path, body, how);
@@ -137,14 +162,20 @@ function pin() {
     return [f];
   });
 }
-/** Does something, and says so in the line at the bottom when it did not work. */
-const line = make('p', 'mg-said'); line.setAttribute('role', 'status'); line.hidden = true; line.addEventListener('click', () => { line.hidden = true; });
-let quiet = 0;
-/** Says in a line at the bottom what just happened, or what did not work. */
-function say(words, bad = false) {
-  clearTimeout(quiet); if (!line.isConnected) document.body.append(line); line.textContent = words; line.className = 'mg-said' + (bad ? ' bad' : ''); line.hidden = !words;
-  if (words) quiet = setTimeout(() => { line.hidden = true; }, bad ? 8000 : 4000);
+const line = make('p', 'mg-said'), spot = make('div', 'mg-spot'); line.setAttribute('role', 'status'); line.hidden = true; line.addEventListener('click', e => { if (!e.target.closest('button')) line.hidden = true; });
+let quiet = 0, news = 0, saidAt = 0;      // news counts what was said, so that an older piece of work does not wipe a newer line
+/** Says in a line at the bottom what just happened, or what did not work. back: takes it back, with a button that says Undo. '' takes the line away. */
+function say(words, bad = false, back = null) {
+  clearTimeout(quiet); const mine = ++news; saidAt = Date.now(); line.textContent = ''; line.hidden = !words; if (!words) return;
+  if (!spot.isConnected) document.body.append(spot); if (!line.isConnected) spot.append(line);
+  line.className = `mg-said${bad ? ' bad' : ''}${back ? ' back' : ''}`; line.append(make('span', '', words));
+  if (back) line.append(button('Undo', 'mg-undo', async b => { b.disabled = true; try { await back(); if (mine === news) say(''); } catch (e) { say(e.message, true); } }));
+  // Buttons that stand at the lower edge of a page, and the line to type in there, stay free.
+  const dock = [...document.querySelectorAll('main .mg-dock')].find(d => d.offsetHeight); spot.style.top = dock ? `-${dock.offsetHeight}px` : '';
+  quiet = setTimeout(() => { line.hidden = true; }, bad || back ? 8000 : 4000);
 }
+/** Says what was done, with a way to take it back. */
+const undoable = (words, back) => say(words, false, back);
 
 // ---------- lists and switches
 
@@ -178,8 +209,8 @@ function segments(label, all, chosen, pick) {
 function empty(path, title, words, ...acts) { return box('mg-empty', icon(path, 28), make('h3', '', title), words ? make('p', '', words) : null, acts.length ? box('mg-acts', ...acts) : null); }
 /** Does something for a button: it sleeps meanwhile, and what did not work is said. Gives the answer, or null. */
 async function press(b, work, said = '') {
-  b.disabled = true;
-  try { const out = await work(); say(said); return out ?? true; } catch (e) { say(e.message, true); return null; } finally { b.disabled = false; }
+  b.disabled = true; const was = news;
+  try { const out = await work(); if (said || was === news) say(said); return out ?? true; } catch (e) { say(e.message, true); return null; } finally { b.disabled = false; }
 }
 
 // ---------- drawing. Only what is different is drawn again: the rest of the page, the scrolling and the keyboard stay where they are.
@@ -213,9 +244,9 @@ const PAGE = 'atlas.page';     // where the page that was open last is remembere
 const pages = new Map(); let nav, title, backArrow, acts, here = '';
 const top = p => p.over[p.over.length - 1];
 /**
- * A page of the frame. part: { build(el), show?(), hide?(), look?(now), room? }. It is built when it is opened for the first time.
+ * A page of the frame. part: { build(el), show?(), hide?(), again?(), look?(now), room? }. It is built when it is opened for the first time.
  * title(): a name for the bar in place of the page's own, for example that of a conversation. head() draws the bar anew.
- * look(now) is called with what the PC said last (phones.ts, status), about every five seconds while the page is open.
+ * again() is called when the last page over it was closed, which may have changed anything. look(now) is called with what the PC said last (phones.ts, status), about every five seconds while the page is open.
  */
 function page(id, words, path, part) {
   const el = part.room ? null : make('section', 'mg'), b = button(undefined, '', () => (here === id ? home(id) : choose(id)));
@@ -235,6 +266,7 @@ async function home(id) { const p = pages.get(id); while (p.over.length) if (!aw
 function open(words, { leave, closed, look } = {}) {
   const p = pages.get(here), place = p.el.parentNode, was = top(p) ?? p; was.at = place.scrollTop;
   const el = make('section', 'mg mg-over'), o = { el, words, leave, closed, look, at: 0, buttons: [], from: document.activeElement };
+  if (Date.now() - saidAt > 400) line.hidden = true;
   p.over.push(o); was.el.hidden = true; was.el.after(el); place.scrollTop = 0; head(); title.focus({ preventScroll: true });
   return { el, close: () => shut(p, o), acts(...all) { o.buttons = all; if (top(p) === o && here === p.id) head(); }, name(w) { o.words = w; if (top(p) === o && here === p.id) head(); }, open: () => p.over.includes(o) };
 }
@@ -243,6 +275,7 @@ function shut(p, o) {
   for (const x of p.over.splice(i).reverse()) { x.el.remove(); x.closed?.(); }
   const now = top(p) ?? p; if (here !== p.id) return;
   now.el.hidden = false; now.el.parentNode.scrollTop = now.at; head(); if (o.from?.isConnected) o.from.focus({ preventScroll: true });
+  if (!top(p)) p.part.again?.();
 }
 let going = false;
 /** One page back. false: there was none, or the page wants to stay. */
@@ -266,6 +299,8 @@ function choose(to, keep = true) {
   line.hidden = true; head(); now.part.show?.();
   if (keep) { try { localStorage.setItem(PAGE, now.id); } catch { /* not allowed here: it opens with the overview next time */ } }
 }
+/** Goes to a page, and there straight to one that lies over it. */
+async function goTo(id, then) { choose(id); const p = pages.get(id); if (top(p)) await home(id); if (!top(p)) then(); }
 const last = () => { try { const v = localStorage.getItem(PAGE); return { ask: 'chat', manage: 'now' }[v] ?? v ?? 'now'; } catch { return 'now'; } };
 /** What the PC said, for the page that is open. */
 function told(now) { const p = pages.get(here); if (!p) return; (top(p)?.look ?? (top(p) ? null : p.part.look))?.(now); }
@@ -273,13 +308,15 @@ function frame() {
   nav = make('nav', 'mg-nav'); nav.setAttribute('aria-label', 'Pages');
   title = make('h1', 'mg-title'); title.tabIndex = -1; acts = make('div', 'mg-bar-acts');
   backArrow = button(undefined, 'icon-btn mg-back', () => back()); backArrow.setAttribute('aria-label', 'Back'); backArrow.append(icon('back', 24)); backArrow.hidden = true;
-  document.querySelector('.bar-mid').append(backArrow, title, acts); document.body.append(nav);
+  document.querySelector('.bar-mid').append(backArrow, title, acts); document.body.append(spot, nav);
   // Android's own way back (the app, on-pc.js): a sheet first, then a page, then the overview.
   const sheets = window.atlasBack;
   window.atlasBack = () => { if (sheets?.()) return true; if (nav.hidden) return false; if (top(pages.get(here) ?? { over: [] })) { back(); return true; } if (here !== 'now') { choose('now'); return true; } return false; };
   // While somebody types, the keyboard needs the room.
   let most = 0, wide = 0;
   const fit = () => {
+    // With very large letters a row has no room for its value beside its name (pages.css).
+    document.documentElement.classList.toggle('large', parseFloat(getComputedStyle(document.documentElement).fontSize) >= 22);
     if (wide !== innerWidth) { wide = innerWidth; most = 0; } most = Math.max(most, innerHeight);
     const f = document.activeElement, box = f && (f.tagName === 'TEXTAREA' || (f.tagName === 'INPUT' && !/^(?:checkbox|radio|range|button)$/.test(f.type)));
     document.body.classList.toggle('typing', !!box && (innerHeight < most - 120 || document.documentElement.classList.contains('keys')));
@@ -291,4 +328,4 @@ function frame() {
 function clear() { for (const p of pages.values()) { for (const o of p.over.splice(0)) { o.el.remove(); o.closed?.(); } p.part.clear?.(); if (p.el) { p.el.hidden = true; if (p.id !== 'now') { p.el.textContent = ''; p.built = false; } } } here = ''; title.textContent = ''; acts.textContent = ''; backArrow.hidden = true; document.body.classList.remove('over'); }
 const isOpen = id => here === id;
 
-export { make, box, button, iconButton, icon, named, own, facts, time, gb, lasting, bar, ask, pc, pcPicture, dialog, choice, sure, say, section, row, link, toggle, segments, empty, press, put, calmly, frame, head, page, open, back, choose, last, told, clear, isOpen };
+export { make, box, button, iconButton, icon, named, own, facts, time, gb, lasting, bar, ask, pc, pcPicture, dialog, choice, sure, say, undoable, section, row, link, toggle, segments, empty, press, put, calmly, frame, head, page, open, back, choose, goTo, last, told, clear, isOpen };

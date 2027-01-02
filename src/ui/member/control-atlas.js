@@ -9,7 +9,7 @@ const HAND = { deb: 'Your PC asks for its own password before it installs this. 
   service: 'Atlas runs as a background service here, so it cannot replace itself. An administrator installs the new version by hand.', source: 'This copy runs from the source code, and is updated on the PC.' };
 
 export function openAtlas() {
-  const page = reading('Atlas', { async read() { const [v, start] = await Promise.all([pc('/updates'), pc('/startup').catch(() => null)]); return { v, start }; }, every: 1, draw: ({ v, start }) => version(v, start) });
+  const page = reading('New versions of Atlas', { async read() { const [v, start] = await Promise.all([pc('/updates'), pc('/startup').catch(() => null)]); return { v, start }; }, every: 1, draw: ({ v, start }) => version(v, start) });
   const send = async (b, path, body = {}) => { const out = await press(b, () => pc(`/updates/${path}`, body)); if (out) await page.load(true); return out; };
   const key = (words, cls, k, run) => named(button(words, cls, run), k);
   async function install(b, v) {
@@ -19,10 +19,10 @@ export function openAtlas() {
     if (yes && await press(b, () => pc('/updates/install', {}))) waiting(v.found, v.version, page);
   }
   function version(v, start) {
-    const acts = box('ct-stack'), title = v.found ? `Atlas ${v.found} is out` : v.doing ? 'Looking for a new version' : v.lookedAt && !v.problem ? 'You have the newest version' : 'New versions of Atlas';
+    const acts = box('ct-stack'), title = v.found ? `Atlas ${v.found} is out` : v.doing ? 'Looking for a new version' : v.lookedAt && !v.problem ? 'You have the newest version' : 'Look for a new version';
     const words = [make('p', 'small', v.found && v.megabytes ? `You have ${v.version}. The new one is ${big(v)}.` : `You have ${v.version}.`)];
     if (v.doing) { words.push(make('p', '', v.percent === null ? v.doing : `${v.doing}: ${v.percent}%`)); if (v.percent !== null) words.push(bar(v.percent, 100, 'How far it is')); if (v.doing === 'Downloading') acts.append(key('Stop the download', '', 'stop', b => send(b, 'stop'))); }
-    else if (!v.found) { acts.append(key('Look for a new version', 'primary', 'look', b => send(b, 'look'))); if (v.lookedAt) words.push(make('p', 'small', `Looked ${when(v.lookedAt)}`)); }
+    else if (!v.found) { acts.append(key('Look now', 'primary', 'look', b => send(b, 'look'))); if (v.lookedAt) words.push(make('p', 'small', `Looked ${when(v.lookedAt)}`)); }
     else if (!v.ready && v.megabytes && (CAN.has(v.kind) || v.kind === 'deb' || v.kind === 'server')) { words.push(make('p', 'small', 'You can keep working while it downloads. Nothing is installed until you say so.')); acts.append(key(`Download (${big(v)})`, 'primary', 'get', b => send(b, 'download'))); }
     else if (CAN.has(v.kind) && v.ready) { words.push(make('p', 'small', 'It is downloaded.')); acts.append(key('Install and restart', 'primary', 'install', b => install(b, v))); }
     if (v.found && !v.doing && !CAN.has(v.kind)) words.push(make('p', 'small', HAND[v.kind] ?? 'This copy of Atlas cannot replace itself. Install the new version on the PC.'));
