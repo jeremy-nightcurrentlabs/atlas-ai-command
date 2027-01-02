@@ -4,11 +4,11 @@
 //   - Every path is checked to be inside the chosen folder, links that lead out of it included.
 //   - Nothing is lost by accident: a changed file's earlier version, and anything deleted, is kept in Atlas's own folder.
 //   - Version history uses the git program already on the PC, and GitHub through git's own sign-in.
-import fs from 'node:fs';
+import fs, { chooser, forMoment, give } from './rooms/fs.ts';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from './programs.ts';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { gitRefusal, gitBranchOk, plainGitUrl, sendAddress, setSendAddress, readOrigin, realNative, overlapping } from './confine.ts';
@@ -123,7 +123,9 @@ export function printOf(full: string): string | null {
 }
 export class Workspaces {
   private d: { store: Store; paths: Paths; allowRemote: () => boolean; git?: string; wide?: () => boolean };
-  constructor(d: { store: Store; paths: Paths; allowRemote: () => boolean; git?: string; wide?: () => boolean }) { this.d = d; }
+  constructor(d: { store: Store; paths: Paths; allowRemote: () => boolean; git?: string; wide?: () => boolean }) { this.d = d; this.openRooms(d.store.getSetting<Workspace[]>('workspaces', [])); }
+  /** Each folder of the owner has a helper that can open this one folder, for as long as it is in the list (rooms/fs.ts). One that waits for permission has none. */
+  private openRooms(list: readonly Workspace[]) { give(this, list.filter(w => !w.waiting).map(w => ({ path: w.path, write: w.write }))); }
   private dataReal = '';
   /** Atlas's own data folder: never read or changed through a workspace, however wide that is. */
   private get data() { return this.dataReal ||= realPath(this.d.paths.root); }
@@ -154,15 +156,17 @@ export class Workspaces {
   }
   /** Can this core see the folder at all (as opposed to being refused)? */
   private visible(p: string): boolean {
-    try { realPath(p); fs.readdirSync(p); return true; } catch { return false; }
+    try { chooser.realpath(p); chooser.readdirSync(p); return true; } catch { return false; }
   }
+  /** Atlas ends: no folder stays open. */
+  close() { give(this, []); }
   /** Set by core.ts: called after a folder was added, changed or removed. */
   onSaved: (() => void) | null = null;
   /** Set by the terminal part: is an answer or a command at work in this workspace, or in one inside or around it? */
   atWork: ((id: string) => boolean) | null = null;
   /** Something in the files of a workspace was made, changed, renamed, deleted or put back through Atlas. */
   onFiles: ((id: string) => void) | null = null;
-  private save(list: Workspace[]) { this.d.store.setSetting('workspaces', list.map(({ id, name, path: p, write, addedAt, waiting, wide, free }) => ({ id, name, path: p, write, addedAt, ...(free && write ? { free: true } : {}), ...(wide ? { wide: true } : {}), ...(waiting ? { waiting: true } : {}) }))); this.onSaved?.(); }
+  private save(list: Workspace[]) { this.d.store.setSetting('workspaces', list.map(({ id, name, path: p, write, addedAt, waiting, wide, free }) => ({ id, name, path: p, write, addedAt, ...(free && write ? { free: true } : {}), ...(wide ? { wide: true } : {}), ...(waiting ? { waiting: true } : {}) }))); this.openRooms(list); this.onSaved?.(); }
   get(id: string): Workspace {
     const w = this.list().find(x => x.id === id);
     if (!w) throw new WsError(404, 'That workspace does not exist');
@@ -178,7 +182,7 @@ export class Workspaces {
     const typed = input.trim();
     if (/^[\\/]{2}/.test(typed) || !path.isAbsolute(typed)) throw new WsError(400, 'Choose a folder on this PC, with its full path');
     let real: string;
-    try { real = realPath(typed); if (!fs.statSync(real).isDirectory()) throw new Error('not a folder'); } catch { throw new WsError(400, 'That folder was not found'); }
+    try { real = chooser.realpath(typed); if (!chooser.statSync(real).isDirectory()) throw new Error('not a folder'); } catch { throw new WsError(400, 'That folder was not found'); }
     if (inside(this.data, real)) throw new WsError(400, "That folder holds Atlas's own data (or is inside it). Choose a different folder.");
     if (this.d.wide?.() && !strict) return real;                  // the owner lifted this safeguard
     if (path.parse(real).root === real) throw new WsError(400, 'A whole drive cannot be a workspace. Choose a folder inside it.');
@@ -203,21 +207,21 @@ export class Workspaces {
   browse(input?: string | null, models = false) {
     const home = os.homedir();
     if (!input) {
-      const starts = [['Documents', path.join(home, 'Documents')], ['Desktop', path.join(home, 'Desktop')], ['Your user folder', home]].filter(([, p]) => fs.existsSync(p)).map(([name, p]) => ({ name, path: p }));
-      if (process.platform === 'win32') { for (const l of 'CDEFGHIJ') if (fs.existsSync(l + ':\\')) starts.push({ name: `Drive ${l}:`, path: l + ':\\' }); }
+      const starts = [['Documents', path.join(home, 'Documents')], ['Desktop', path.join(home, 'Desktop')], ['Your user folder', home]].filter(([, p]) => chooser.existsSync(p)).map(([name, p]) => ({ name, path: p }));
+      if (process.platform === 'win32') { for (const l of 'CDEFGHIJ') if (chooser.existsSync(l + ':\\')) starts.push({ name: `Drive ${l}:`, path: l + ':\\' }); }
       else starts.push({ name: 'This computer', path: '/' });
       return { path: '', parent: null, folders: starts, canChoose: false, ...(models ? { files: [] } : {}) };
     }
     if (input.length > 1024 || /[\0\r\n]/.test(input) || /^[\\/]{2}/.test(input) || !path.isAbsolute(input)) throw new WsError(400, 'Choose a folder on this PC');
     let real: string; let list: fs.Dirent[];
-    try { real = realPath(input); list = fs.readdirSync(real, { withFileTypes: true }); } catch { throw new WsError(400, 'That folder cannot be opened'); }
+    try { real = chooser.realpath(input); list = chooser.readdirSync(real, { withFileTypes: true }); } catch { throw new WsError(400, 'That folder cannot be opened'); }
     const folders = list.filter(e => e.isDirectory() && !e.name.startsWith('.') && !e.name.startsWith('$')).slice(0, 1000).map(e => ({ name: e.name, path: path.join(real, e.name) }))
       .sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true, sensitivity: 'base' }));
     let why = ''; try { this.checkFolder(real); } catch (e) { why = (e as Error).message; }
     const up = path.dirname(real), files: { name: string; path: string; bytes: number }[] = [];
     if (models) for (const e of list) {
       if (files.length >= 1000 || e.name.startsWith('.') || !/\.(?:gguf|safetensors)$/i.test(e.name)) continue;
-      const full = path.join(real, e.name); try { const s = fs.statSync(full); if (s.isFile()) files.push({ name: e.name, path: full, bytes: s.size }); } catch { /* a link that leads nowhere */ }
+      const full = path.join(real, e.name); try { const s = chooser.statSync(full); if (s.isFile()) files.push({ name: e.name, path: full, bytes: s.size }); } catch { /* a link that leads nowhere */ }
     }
     files.sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true, sensitivity: 'base' }));
     return { path: real, parent: up === real ? '' : up, folders, canChoose: !why, why, ...(models ? { files } : {}) };
@@ -229,12 +233,12 @@ export class Workspaces {
     const name = typeof nameIn === 'string' ? nameIn.trim() : '';
     if (!name || name.length > 60 || /[\\/:*?"<>|\0-\x1f]/.test(name) || /^[.$]/.test(name) || /[. ]$/.test(name) || /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(name)) throw new WsError(400, 'A folder name is up to 60 characters, without \\ / : * ? " < > | and not starting with a dot');
     let real: string;
-    try { real = realPath(parent); } catch { throw new WsError(400, 'That folder cannot be opened'); }
+    try { real = chooser.realpath(parent); } catch { throw new WsError(400, 'That folder cannot be opened'); }
     const made = path.join(real, name);
-    if (fs.existsSync(made)) throw new WsError(409, 'There is already something with that name there');
-    try { fs.mkdirSync(made); } catch { throw new WsError(403, 'A folder cannot be made there. Choose a place inside your own user folder.'); }
+    if (chooser.existsSync(made)) throw new WsError(409, 'There is already something with that name there');
+    try { forMoment(real, () => { fs.mkdirSync(made); }); } catch { throw new WsError(403, 'A folder cannot be made there. Choose a place inside your own user folder.'); }
     // The new folder must be one Atlas would accept as a workspace; if not, it is taken away again.
-    try { this.checkFolder(made); } catch (e) { try { fs.rmdirSync(made); } catch { /* left empty */ } throw e; }
+    try { this.checkFolder(made); } catch (e) { try { forMoment(real, () => { fs.rmdirSync(made); }); } catch { /* left empty */ } throw e; }
     return this.browse(made);
   }
 
@@ -261,7 +265,7 @@ export class Workspaces {
     if (!path.isAbsolute(typed) || /^[\\/]{2}/.test(typed)) return null;     // the normal checks give the plain refusal
     if (this.visible(typed)) return null;
     let gone = false;
-    try { if (!fs.statSync(realPath(typed)).isDirectory()) return null; } catch (e) { gone = (e as NodeJS.ErrnoException).code === 'ENOENT' || (e as NodeJS.ErrnoException).code === 'ENOTDIR'; }
+    try { if (!chooser.statSync(chooser.realpath(typed)).isDirectory()) return null; } catch (e) { gone = (e as NodeJS.ErrnoException).code === 'ENOENT' || (e as NodeJS.ErrnoException).code === 'ENOTDIR'; }
     // A folder that is really not there is refused as usual; only a folder this service is kept out of may wait.
     if (gone) return null;
     const no = folderRefusal(typed, { dataDir: this.d.paths.root, usersRoot: usersRoot() });
@@ -1198,14 +1202,14 @@ export class Workspaces {
   async clone(urlIn: unknown, parentIn: unknown, nameIn?: unknown): Promise<Workspace> {
     if (!this.d.allowRemote()) throw new WsError(403, 'Sending to and fetching from GitHub is turned off in Settings.');
     const url = this.remoteUrl(urlIn);
-    if (typeof parentIn !== 'string' || !path.isAbsolute(parentIn) || /^[\\/]{2}/.test(parentIn) || !fs.existsSync(parentIn) || !fs.statSync(parentIn).isDirectory()) throw new WsError(400, 'Choose the folder to put it in');
+    if (typeof parentIn !== 'string' || !path.isAbsolute(parentIn) || /^[\\/]{2}/.test(parentIn) || !chooser.existsSync(parentIn) || !chooser.statSync(parentIn).isDirectory()) throw new WsError(400, 'Choose the folder to put it in');
     const name = typeof nameIn === 'string' && nameIn.trim() ? nameIn.trim() : url.split('/').pop()!.replace(/\.git$/, '');
     if (!/^[\w.-]{1,80}$/.test(name) || name.startsWith('.')) throw new WsError(400, 'That folder name cannot be used');
-    const dest = path.join(realPath(parentIn), name);
-    if (fs.existsSync(dest)) throw new WsError(409, `There is already a folder called ${name} there`);
-    fs.mkdirSync(dest);
+    const dest = path.join(chooser.realpath(parentIn), name);
+    if (chooser.existsSync(dest)) throw new WsError(409, `There is already a folder called ${name} there`);
+    forMoment(path.dirname(dest), () => { fs.mkdirSync(dest); });
     try { this.checkFolder(dest); await this.git(dest, ['clone', '--', url, '.'], { timeout: 600_000 }); }
-    catch (e) { fs.rmSync(dest, { recursive: true, force: true }); throw e; }
+    catch (e) { forMoment(path.dirname(dest), () => { fs.rmSync(dest, { recursive: true, force: true }); }); throw e; }
     return this.add(dest, true);
   }
   /** Is git here, and who is it set up as? */

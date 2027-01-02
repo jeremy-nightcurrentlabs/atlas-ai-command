@@ -10,8 +10,8 @@
 //
 // Where no box can be made, the card is lent without one, and the screen says so: the guard is there on every PC. Where one can be made
 // but does not work, the card is not lent: never quietly with full rights.
-import { execFile } from 'node:child_process';
-import fs from 'node:fs';
+import { execFile } from './programs.ts';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
 import { canConfine, windowsLine, withoutHidden, type Careful, type How } from './confine.ts';
 import type { Started } from './engines/supervisor.ts';

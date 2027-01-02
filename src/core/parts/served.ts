@@ -1,7 +1,7 @@
 // Checks of web pages that come from a server of the project (see ../served.ts). The server is started by parts/trials.ts in a scratch
 // copy, with the rights of a command, a port of its own, and an end. The page is opened in the closed browser of try_site, which
 // reaches the ports of that server and nothing else. Used by the list (plan.ts) and by large work (conduct.ts). Never asks anything.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import type { Part, PartDeps } from '../parts.ts';
 import type { ToolCtx } from '../tools/types.ts';

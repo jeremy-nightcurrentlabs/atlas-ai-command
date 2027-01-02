@@ -4,7 +4,7 @@ import { endWell } from './home/live.ts';
 import { ACCESS, ACCESS_TOOL, mayAsk } from './access.ts';
 import { EventEmitter } from 'node:events';
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
 import type { Store } from './store.ts';
 import type { Governor, Grant } from './governor.ts';

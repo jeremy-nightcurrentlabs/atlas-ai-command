@@ -4,7 +4,7 @@
 //   - Tests run through the check_project tool: the same question with the exact command in it, the same rights and limits.
 //   - The last test result of a workspace is kept in memory only.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Part } from '../parts.ts';

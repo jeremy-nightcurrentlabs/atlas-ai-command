@@ -4,7 +4,7 @@
 //
 // Of a setting or a key only a mark is kept (a keyed digest), never what is in it.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APP_VERSION, buildId } from '../app.ts';

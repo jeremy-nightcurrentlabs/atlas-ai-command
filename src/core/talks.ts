@@ -7,7 +7,7 @@
 //     picture itself goes when its own time is over. What private.ts knows as private is blacked out before anything is written.
 //   - A file that cannot be read, or that a later version wrote, is left alone: it is not shown, not changed and not counted away.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
 import { log } from './log.ts';
 import { writeFileAtomic } from './paths.ts';

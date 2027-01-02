@@ -6,9 +6,9 @@
 //   - Keys the owner gives are kept in one private file and are never shown again or sent to screens.
 //   - Services that want the owner's account are signed in to in the owner's own browser (connector-signin.ts).
 //   - Programs that run on this PC are started with fixed, version-pinned commands and a bare environment.
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from './programs.ts';
 import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import type { Store } from './store.ts';

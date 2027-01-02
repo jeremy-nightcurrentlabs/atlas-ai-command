@@ -4,7 +4,7 @@
 //   - Nothing is ever turned on by itself: it takes the owner's own yes, for this file, this model and this strength.
 //   - It is off at once when the file, or the model under it, is no longer the one it was turned on for.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';

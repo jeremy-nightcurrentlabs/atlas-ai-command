@@ -1,8 +1,8 @@
 // Asks an engine which graphics cards it can use. An engine that finds none says nothing and works on the
 // processor, while Atlas would go on counting the card's memory. So Atlas asks, and when the answer is "none" it
 // counts ordinary memory instead and says in plain words what is missing.
-import { execFile } from 'node:child_process';
-import fs from 'node:fs';
+import { execFile } from '../programs.ts';
+import fs from '../rooms/fs.ts';
 import os from 'node:os';
 import path from 'node:path';
 import type { Gpu, GpuReading } from '../gpu.ts';

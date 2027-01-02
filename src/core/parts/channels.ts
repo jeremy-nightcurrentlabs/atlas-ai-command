@@ -3,7 +3,7 @@
 //
 // A channel starts only when the owner has turned it on AND has put its sign-in details in the
 // data folder. Nothing here contacts any server otherwise.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import type { Outside } from '../talks.ts';
 import type { Part, PartDeps } from '../parts.ts';
 import type { Core } from '../core.ts';

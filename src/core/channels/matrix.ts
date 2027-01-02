@@ -10,7 +10,7 @@
 //   - Nothing is sent unencrypted into an encrypted room, and in an encrypted room only encrypted
 //     messages are listened to.
 //   - No message text is logged or stored.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import type { Channel, ChannelStatus, Incoming, Mention, Reply } from './types.ts';

@@ -1,5 +1,5 @@
 // Measures graphics memory. The Governor never assumes: it asks here before every load.
-import { execFile } from 'node:child_process';
+import { execFile } from './programs.ts';
 import os from 'node:os';
 import { findAmd, measureAmd, type AmdCard, type AmdFiles } from './amd.ts';
 import { closeWindows, findWindowsCard, measureWindows, type WinCard } from './gpu-windows.ts';

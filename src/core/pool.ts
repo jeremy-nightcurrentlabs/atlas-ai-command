@@ -13,7 +13,7 @@
 //   - Another PC reports its own load and its own models. Sending work there by itself trusts those reports, so the
 //     owner can switch that off for any one PC, and a request on another PC has limits on how long it may take.
 import { pieces } from './pace.ts';
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';

@@ -2,7 +2,7 @@
 // run in a workspace. A brain can suggest one, but a suggestion is only a draft: it is never
 // offered to a brain and can never run until the owner approves it on the Tools screen.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
 import type { Store } from './store.ts';
 import { writeFileAtomic } from './paths.ts';

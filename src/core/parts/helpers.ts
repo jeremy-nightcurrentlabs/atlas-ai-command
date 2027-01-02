@@ -7,7 +7,7 @@
 //   - A helper never gets more rights than the job it works for, and cannot start helpers of its own.
 //   - A checker did not write what it looks at, and cannot change files. Its word is an opinion, not a proof.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import type { Part, PartDeps } from '../parts.ts';
 import type { HelperRole, HelperView, Job } from '../jobs.ts';

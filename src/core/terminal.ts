@@ -7,11 +7,11 @@
 //   - It is NOT a full terminal. There is no cursor control and no screen to draw on, so programs that
 //     take over the whole window (text editors, menus, pagers) will not work. A command that asks a
 //     question can be answered with write().
-import { spawn, execFile, type ChildProcess } from 'node:child_process';
+import { spawn, execFile, type ChildProcess } from './programs.ts';
 import { EventEmitter } from 'node:events';
 import { StringDecoder } from 'node:string_decoder';
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import os from 'node:os';
 import path from 'node:path';
 import type { Store } from './store.ts';

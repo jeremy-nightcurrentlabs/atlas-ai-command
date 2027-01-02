@@ -7,8 +7,8 @@
 //   - A server gets a port of its own in PORT. One that takes another port is found by what it prints or names, but only a port
 //     that nothing listened on before. Requests go to that port of this PC and nowhere else. Servers are always ended.
 //   - core.parts.trials.run never brings up a question. The tool try_program asks like check_project does.
-import { execFile } from 'node:child_process';
-import fs from 'node:fs';
+import { execFile } from '../programs.ts';
+import fs from '../rooms/fs.ts';
 import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';

@@ -15,6 +15,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **Control on the phone:** load and unload models, get new ones, see the heat and the line of waiting work, go on with work that was cut off, read plans and say go, look at drafts of emails, and install a new version of Atlas.
 - **Messages on the phone:** reminders, your daily summary, finished work and questions reach the phone. In quiet hours only reminders and questions come through.
 - **Safer from afar:** unlocking a door, opening a garage or turning off an alarm from the phone needs a PIN that is set on the PC.
+- **Atlas is locked to the folders you give it:** the part of Atlas that does the work now runs under a lock of Node.js. It opens its own files and no folder of yours until you add one. Each folder you add gets a small helper that can open only that folder, without the right to change anything while it is "look only", and it is closed when you remove the folder. You are asked the same questions as before. Commands, git and the programs that run the models are not held by this lock.
 
 ## 0.1.0-beta.13 (2027-01-02)
 

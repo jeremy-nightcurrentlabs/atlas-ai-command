@@ -12,7 +12,7 @@
 //
 // The same memory tells a model what its earlier answers in a conversation did (told): which files, whether that was undone,
 // and which lines of its list nobody confirmed. It comes from here and not from the screen. The list is never written to disk, so after a restart only the files are told.
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
 import { log } from './log.ts';
 import { writeFileAtomic } from './paths.ts';

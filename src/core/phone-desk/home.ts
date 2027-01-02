@@ -1,6 +1,6 @@
 // The Home page of the owner's phone (../../ui/member/home.js). desk.ts says what the words in this list mean.
 // What people in a house may do, keys, and the address of a home system are set on the PC only.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import { MOST_SOUND } from '../home/voice.ts';
 import { DeskError, type Allowed, type Asked } from './desk.ts';

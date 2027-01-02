@@ -6,9 +6,9 @@
 //     is needed and held in memory only), or an access key the owner pastes (kept in a private file in the data folder).
 //   - The key is never shown, never written to the log or the list of changes, never in an error, never given to a brain.
 //   - What comes back was written by other people: it is cleaned, cut to a size, and never treated as instructions.
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import { execFile } from './programs.ts';
 import type { Store } from './store.ts';
 import { writeFileAtomic, type Paths } from './paths.ts';
 

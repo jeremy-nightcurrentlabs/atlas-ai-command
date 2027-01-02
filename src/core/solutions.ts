@@ -8,7 +8,7 @@
 //   - One that waits for the owner's look is told to nobody.
 //   - What the owner undoes is forgotten, and one that did not help several times is not told any more.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
 import { FILTER, clean } from './private.ts';
 

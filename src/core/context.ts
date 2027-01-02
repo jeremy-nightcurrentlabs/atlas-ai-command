@@ -3,7 +3,7 @@
 // Every model used to get 8,192 tokens. That is enough to talk, but not to work on files: a small web page takes 5,000 of
 // them, so a model that wrote one had nothing left to read it back or to put it right. More of it costs graphics memory,
 // and how much differs from model to model, so it is worked out from the model's own file.
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import os from 'node:os';
 import { readGguf } from './engines/gguf.ts';
 import type { Brain } from './brains/types.ts';

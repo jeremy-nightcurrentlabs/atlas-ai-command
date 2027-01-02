@@ -4,7 +4,7 @@
 //   - Linux: nvidia-smi for NVIDIA. For AMD and Intel what the driver tells about each open program, which are only those of the same user
 //     (https://docs.kernel.org/gpu/drm-usage-stats.html).
 import { execFile } from 'node:child_process';
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
 import type { GpuReading } from './gpu.ts';
 import { visible } from './tools/registry.ts';

@@ -1,6 +1,6 @@
 // What a model on this PC can take in besides words. A model that sees or hears has a second file beside it (the "mmproj"), and that
 // file says which of the two it is made for. Nothing is guessed from a name.
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import { readParts } from './engines/gguf.ts';
 import type { Brain } from './brains/types.ts';
 

@@ -3,7 +3,7 @@
 // that a program like this one cannot make, and what each program holds (/proc/<pid>/fdinfo, drm-total-*) can be read
 // for one's own programs only. So the files give the card, its name and its temperature, and the memory comes from the
 // engine's own list (engines/devices.ts) and is never called exact.
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
 import { FILES, hex, list, number, pciName, text, type AmdFiles } from './amd.ts';
 

@@ -3,7 +3,7 @@
 // Atlas normally keeps no words. A proof has to: what was asked, the plan, the exam and the best few tries are kept in a folder of
 // their own (<data>/proofs/<id>), for this user alone, until the owner deletes the proof. None of it is ever written to the log.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import net from 'node:net';
 import path from 'node:path';
 import type { Core } from '../core.ts';

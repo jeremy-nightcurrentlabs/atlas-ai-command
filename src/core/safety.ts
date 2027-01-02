@@ -5,12 +5,12 @@
 //   - a new sign-in key, and one-time codes for opening the screens in a browser
 //   - a list of checks in plain words
 import { clearAiLog } from './log.ts';
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
 import net from 'node:net';
 import crypto from 'node:crypto';
 import dns from 'node:dns/promises';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './programs.ts';
 import type { Store } from './store.ts';
 import { writeFileAtomic, type Paths } from './paths.ts';
 import { ownSignIn, runsOnInternet, type Brain } from './brains/types.ts';

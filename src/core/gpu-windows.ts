@@ -4,9 +4,9 @@
 // where the sources of every number are named. It is built once with the compiler that comes with Windows, started
 // once, and answers a line at a time, because the Governor measures every two seconds and before every load: starting
 // a program each time would cost half a second of the processor. It needs no administrator rights.
-import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from './programs.ts';
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import os from 'node:os';
 import path from 'node:path';
 import type { GpuReading } from './gpu.ts';

@@ -3,7 +3,7 @@
 //
 // The address of a company is written here and nowhere else: no setting and no answer can change where a key goes. A redirect is refused.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import { writeFileAtomic } from '../paths.ts';
 import type { ToolCall } from '../tools/types.ts';
 import type { ChatRequest } from './types.ts';

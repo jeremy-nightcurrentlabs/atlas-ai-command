@@ -6,7 +6,7 @@
 //     page of results that was right before and wrong after.
 //   - It never brings up a question: it is left out where a command would be asked about.
 //   - One helper for an answer. After a repair the same tests run again, a few times.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import type { Part, PartDeps } from '../parts.ts';
 import type { Job } from '../jobs.ts';
 import type { ToolCtx } from '../tools/types.ts';

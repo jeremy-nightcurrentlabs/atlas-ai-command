@@ -7,7 +7,7 @@
 //
 // Passes live in one private file. They are never logged, shown on a screen, given to a model or sent to another PC.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import http from 'node:http';
 import { writeFileAtomic } from './paths.ts';
 

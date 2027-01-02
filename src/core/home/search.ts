@@ -6,7 +6,7 @@
 //     A price in the words of a search result can be old, or belong to something else.
 //   - Every address is checked against the owner's choice of where work may be sent, also when a page sends us on.
 //   - Pages and listings are written by others. They are only ever read as text, and never given to a model from here.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import type { Store } from '../store.ts';
 import { writeFileAtomic } from '../paths.ts';

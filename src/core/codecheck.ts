@@ -3,7 +3,7 @@
 import vm from 'node:vm';
 import path from 'node:path';
 import * as nodeModule from 'node:module';
-import { execFile } from 'node:child_process';
+import { execFile } from './programs.ts';
 
 const MOST = 1_000_000;
 type Fault = { line?: number; what: string };

@@ -1,6 +1,6 @@
 // The one list of brains, kept in the database.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs, { forMoment, give } from '../rooms/fs.ts';
 import path from 'node:path';
 import type { Store } from '../store.ts';
 import type { Brain, BrainKind, BrainRow } from './types.ts';
@@ -15,6 +15,8 @@ const KINDS: BrainKind[] = ['builtin-text', 'builtin-image', 'builtin-video', 'o
 /** The company a brain's questions go to, where that is known. */
 const companyOf = (b: Brain): string | undefined => (b.row.kind === 'chatgpt' ? 'OpenAI' : b.row.kind === 'grok' ? 'xAI' : b.row.kind === 'online' && isProvider(b.row.config.provider) ? PROVIDERS[b.row.config.provider].company : undefined);
 
+/** The files a model is made of. */
+const filesOf = (b: BrainRow): string[] => [...new Set([b.config.modelPath, b.config.mmprojPath, b.kind === 'builtin-image' ? b.config.model : '', b.config.diffusionModel, b.config.highNoiseModel, b.config.llm, b.config.vae, b.config.t5xxl].filter((f): f is string => typeof f === 'string' && !!f))];
 /** What the files of a brain take on the disk. Each file is looked at once: a model file does not change. */
 const sizes = new Map<string, number>();
 function fileBytes(b: Brain): number {
@@ -34,7 +36,11 @@ export class BrainRegistry {
     for (const r of store.all<any>('SELECT * FROM brains ORDER BY created_at')) {
       try { this.map.set(r.id, makeBrain({ id: r.id, name: r.name, kind: r.kind, config: JSON.parse(r.config) })); } catch { this.unread++; /* skip a row this version cannot read */ }
     }
+    this.openFiles();
   }
+  /** A model that the owner keeps somewhere else may be looked at, and nothing beside it (rooms/fs.ts). */
+  private openFiles() { give(this, [...this.map.values()].filter(b => b.managed).flatMap(b => filesOf(b.row)).map(f => ({ path: f, write: false, file: true }))); }
+  close() { give(this, []); }
   /** Set by the pool: brains lent by other PCs. They are offered next to the owner's own, and are never kept in the database. */
   extra: { get(id: string): Brain | undefined; list(): Brain[] } | null = null;
   get = (id: string) => this.map.get(id) ?? this.extra?.get(id);
@@ -50,7 +56,7 @@ export class BrainRegistry {
     const brain = makeBrain(row);
     this.store.run('INSERT INTO brains (id, name, kind, config, created_at) VALUES (?,?,?,?,?)', row.id, row.name, row.kind, JSON.stringify(row.config), Date.now());
     this.store.logChange(who, `brain added: ${row.name}`, null, JSON.stringify({ kind: row.kind, config: row.config }));
-    this.map.set(row.id, brain); sizes.clear();        // a file may have been put in the place of another
+    this.map.set(row.id, brain); this.openFiles(); sizes.clear();        // a file may have been put in the place of another
     this.added?.(brain);
     return this.map.get(row.id) ?? brain;
   }
@@ -66,7 +72,7 @@ export class BrainRegistry {
     this.store.run('UPDATE brains SET name = ?, config = ? WHERE id = ?', row.name, JSON.stringify(row.config), id);
     this.store.logChange(who, `brain changed: ${row.name}`, JSON.stringify(old.row.config), JSON.stringify(row.config));
     const brain = makeBrain(row);
-    this.map.set(id, brain);
+    this.map.set(id, brain); this.openFiles();
     return brain;
   }
 
@@ -75,13 +81,13 @@ export class BrainRegistry {
     if (!old) return false;
     this.store.run('DELETE FROM brains WHERE id = ?', id);
     this.store.logChange(who, `brain removed: ${old.row.name}`, JSON.stringify(old.row.config), null);
-    this.map.delete(id);
+    this.map.delete(id); this.openFiles();
     if (old.row.kind === 'grok') endGrok(id);
     return true;
   }
 
   private check(kind: BrainKind, c: Record<string, any>) {
-    const file = (p: unknown, what: string) => { if (typeof p !== 'string' || !fs.existsSync(p)) throw new Error(`${what} was not found: ${p}`); };
+    const file = (p: unknown, what: string) => { if (typeof p !== 'string' || !forMoment(p, () => fs.existsSync(p), false)) throw new Error(`${what} was not found: ${p}`); };
     const url = (u: unknown) => { if (typeof u !== 'string') throw new Error('That address is not a web address'); try { const x = new URL(u); if (!/^https?:$/.test(x.protocol)) throw 0; } catch { throw new Error('That address is not a web address'); } };
     if (kind === 'builtin-text' && !c.engineCmd) { file(c.modelPath, 'The model file'); if (c.mmprojPath) file(c.mmprojPath, 'The picture-reading file'); }
     if (kind === 'builtin-image' && !c.engineCmd) {

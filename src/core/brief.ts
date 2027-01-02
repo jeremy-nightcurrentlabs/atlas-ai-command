@@ -1,6 +1,6 @@
 // What a model is told about a workspace before its first step: the project's own notes (AGENTS.md), what is in the top
 // folder, how the project is started and tested, and (from relevant.ts, which knows the request) what its README says. Without it a small model guesses, or spends its first rounds looking.
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
 import { wordsOf } from './solutions.ts';
 import { Workspaces } from './workspace.ts';

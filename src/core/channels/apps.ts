@@ -9,7 +9,7 @@
 //     log carries it, also not inside an address.
 //   - No words of a message are logged or stored. On the disk are only the rooms (number and name) and the place in the line of news.
 //   - Nothing is sent while the owner's safety setting does not allow the internet.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import type { Channel, ChannelStatus, Incoming, Reply } from './types.ts';

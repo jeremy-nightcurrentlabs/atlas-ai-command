@@ -1,11 +1,29 @@
 // Starts the core. Run by the desktop app, or directly on a machine with no screen:
 //   node src/core/main.ts
+// The core runs held to its own folders by Node (lock.cjs). The desktop app starts it that way. Started without, it starts itself once more with it,
+// and this first program only waits for the second: so it is the same for a service, a server and somebody who types the line above.
+import { spawn } from 'node:child_process';
 import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { startCore, APP_NAME } from './core.ts';
 import { greeting } from './greeting.ts';
+import lock from './lock.cjs';
 import { defaultDataDir } from './paths.ts';
 
-const dataDir = defaultDataDir();
+const dataDir = defaultDataDir(), me = fileURLToPath(import.meta.url);
+const held = (process as any).permission ? [] : lock.lockArgs({ program: path.join(path.dirname(me), '..', '..'), data: dataDir });
+if (held.length) await new Promise(() => {
+  const c = spawn(process.execPath, [...process.execArgv, ...held, me], { stdio: ['inherit', 'inherit', 'inherit', 'ipc'], windowsHide: true });
+  // It ends gently when told to, and also when this program is gone: then the line between them is cut.
+  for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => { if (c.connected) c.send('stop'); });
+  process.on('message', m => { if (c.connected) c.send(m as any); }); if (process.send) process.on('disconnect', () => { if (c.connected) c.disconnect(); });
+  c.on('message', m => { process.send?.(m); });
+  c.on('error', e => { console.error(`${APP_NAME} could not start: ${e.message}`); process.exit(1); });
+  c.on('exit', code => process.exit(code ?? 1));
+});
+// Whoever listened may be gone before the core has finished: what it still says must not end it half way.
+for (const s of [process.stdout, process.stderr]) s.on('error', () => { /* nobody reads it any more */ });
 // A fault in one request must be logged, not end the whole program.
 process.on('unhandledRejection', e => console.error('unexpected fault:', e instanceof Error ? e.message : e));
 try {

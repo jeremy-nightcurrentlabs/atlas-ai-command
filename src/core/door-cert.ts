@@ -9,7 +9,7 @@
 // Node.js makes keys and signatures but has no way to write a certificate, so the few fields one needs are written here
 // in their fixed form (X.509 in DER, RFC 5280). What encrypts the line is the TLS built into Node.js.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import { APP_NAME } from './app.ts';
 import { writeFileAtomic } from './paths.ts';
 

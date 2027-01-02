@@ -14,9 +14,9 @@
 //   flatpak   the owner downloads the new .flatpak file from the releases page
 //   mac       the owner downloads the new .dmg from the releases page
 //   source, service, other: Atlas says that there is a newer version, and where
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn } from './programs.ts';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { APP_VERSION, NUMBER, newer } from './app.ts';

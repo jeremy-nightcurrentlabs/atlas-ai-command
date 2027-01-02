@@ -5,7 +5,7 @@
 // able to open a model before it can run one. Today Atlas uses it to describe a model file and
 // to refuse a file that is not a model.
 import { levelsIn } from '../effort.ts';
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import type { Experts } from '../experts.ts';
 
 export type GgufInfo = {

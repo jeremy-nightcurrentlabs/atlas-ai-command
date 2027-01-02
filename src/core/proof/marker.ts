@@ -2,9 +2,9 @@
 //
 // The room is a second Electron process with Chromium's sandbox on. It is used for many markings and closed after a couple of
 // idle minutes. When it hangs, crashes or takes too long it is stopped and a new one is started for what was left.
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from '../programs.ts';
 import { createRequire } from 'node:module';
-import fs from 'node:fs';
+import fs, { chooser } from '../rooms/fs.ts';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,7 +31,7 @@ class Room {
   onMessage: ((m: FromRoom) => void) | null = null; onDead: (() => void) | null = null;
   private readonly gone: Promise<void>;
   constructor(electron: string) {
-    for (const f of fs.readdirSync(os.tmpdir()).filter(f => f.startsWith('atlas-room-'))) { const d = path.join(os.tmpdir(), f); try { if (Date.now() - fs.statSync(d).mtimeMs > 2 * 86_400_000) fs.rmSync(d, { recursive: true, force: true }); } catch { /* somebody else's */ } }   // left by an Atlas that was cut off
+    for (const f of chooser.readdirSync(os.tmpdir()).filter(f => f.startsWith('atlas-room-'))) { const d = path.join(os.tmpdir(), f); try { if (Date.now() - fs.statSync(d).mtimeMs > 2 * 86_400_000) fs.rmSync(d, { recursive: true, force: true }); } catch { /* somebody else's */ } }   // left by an Atlas that was cut off
     this.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-room-'));
     // Only what a program needs to start. Above all not ELECTRON_RUN_AS_NODE (it must be Electron), not ELECTRON_DISABLE_SANDBOX, and no keys.
     const env: Record<string, string> = { ATLAS_ROOM_DIR: this.dir };

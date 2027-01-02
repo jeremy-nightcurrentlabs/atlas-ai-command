@@ -1,7 +1,7 @@
 // The code map part: three tools a brain uses to ask about the code in a workspace (where is this
 // defined and used, what would a change affect, what is in this file or folder) instead of reading
 // files one by one, and two routes for the screens. The map itself is built in ../codemap.ts.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import type { Core } from '../core.ts';
 import type { Job } from '../jobs.ts';

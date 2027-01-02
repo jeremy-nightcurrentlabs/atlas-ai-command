@@ -4,7 +4,7 @@
 // was honest: that is why anyone can run the same checks again. A proof file from somebody else is hostile until read: every
 // field is rebuilt from the known ones inside fixed limits, and anything that is not as Atlas writes it is refused.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import { writeFileAtomic } from '../paths.ts';
 import { canonical, cleanExam, cleanPlan, print, untouched } from './exam.ts';
 import { tally, tidy } from './run.ts';

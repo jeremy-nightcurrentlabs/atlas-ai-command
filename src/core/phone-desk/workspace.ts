@@ -1,5 +1,5 @@
 // The Workspace page of the owner's phone (../../ui/member/workspace.js). desk.ts says what the words in this list mean.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { lineDiff } from '../linediff.ts';

@@ -15,7 +15,7 @@
 //     found itself. The Governor takes the one off the card before the other goes on it. Without the backup the work stays as it is.
 //   - Packages, answers and faults are in memory only and gone when Atlas closes. The record of changes says what was sent where, never the words.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import type { Part, PartDeps } from '../parts.ts';
 import type { Job } from '../jobs.ts';

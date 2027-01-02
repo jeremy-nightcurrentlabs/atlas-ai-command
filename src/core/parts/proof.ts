@@ -1,6 +1,6 @@
 // Atlas Proof on the owner's screens: asking for something that can be tried out, and the work that passed its exam (see ../proof/).
 // Only the owner's own address has these. The door for other people knows nothing of them, and no brain has a tool for them.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import type http from 'node:http';
 import type { Part, PartDeps } from '../parts.ts';
 import type { Core } from '../core.ts';

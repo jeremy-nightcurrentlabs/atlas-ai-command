@@ -5,7 +5,7 @@
 //   - A file is taken in only when it is an adapter and nothing else, and complete. Its own words about itself are shown, never believed.
 //   - Every version is a file of its own and is never changed. Its fingerprint (SHA-256) is what a test result belongs to.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
 import { readParts, type GgufPart } from './engines/gguf.ts';
 import { writeFileAtomic } from './paths.ts';

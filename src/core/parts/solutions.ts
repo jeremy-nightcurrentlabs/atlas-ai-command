@@ -4,7 +4,7 @@
 //   - Off until the owner turns it on. Only a "yes" that was really given counts: beta versions had it on without asking.
 //   - Each one waits until the owner has looked at it. Whoever turns that off still sees first what was confirmed least surely.
 //   - They are told to models on this PC only: not to one on another PC, and not to one on the internet.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import type { Part, PartDeps } from '../parts.ts';
 import type { Job } from '../jobs.ts';

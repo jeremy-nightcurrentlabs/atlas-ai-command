@@ -9,7 +9,7 @@
 // important step (browser-control/ask.ts), and only the owner types passwords and card numbers.
 // Only for what the owner asks on this PC's own screens, Home among them: no guests, no chat rooms, no phones, no other PC's model.
 // A scheduled request may look, and only look, when the owner turned that on (browser-control/later.ts says at what).
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import type { Core } from '../core.ts';
 import type { Part } from '../parts.ts';

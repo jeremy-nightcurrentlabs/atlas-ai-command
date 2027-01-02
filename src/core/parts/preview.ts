@@ -10,7 +10,7 @@
 // The files it was given are looked at now and then. When one has changed and is whole again, the screen is told to refresh.
 import type http from 'node:http';
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import { Workspaces, type Workspace } from '../workspace.ts';
 import { KINDS as PAGE_KINDS } from '../try-page.ts';

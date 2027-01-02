@@ -1,5 +1,5 @@
 // The owner's own ChatGPT or Grok plan as a brain: signing in, signing out, and adding the brain after a clear yes. The work is in brains/chatgpt.ts and brains/grok.ts.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import type { Part, PartDeps } from '../parts.ts';
 import { CHATGPT_CTX, ChatGptAccount, setChatGpt } from '../brains/chatgpt.ts';

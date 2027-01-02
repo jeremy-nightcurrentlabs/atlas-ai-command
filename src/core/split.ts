@@ -14,7 +14,7 @@
 // It gives room, not speed: the PCs take turns on every word. A model that fits on one card stays on one card.
 import { idleUseMb } from './gpu.ts';
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';

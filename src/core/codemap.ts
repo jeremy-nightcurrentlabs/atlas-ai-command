@@ -8,7 +8,7 @@
 //   - Files that usually hold passwords, git's own folder, generated and package folders, links and very
 //     large files are left out, the same way the file tools leave them out.
 //   - It is kept up to date lazily: when asked, files whose size and time changed are read again.
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
 import { writeFileAtomic } from './paths.ts';
 import { Workspaces, type Workspace } from './workspace.ts';

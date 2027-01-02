@@ -4,7 +4,7 @@
 //     program busy for years, and nothing inside that program can interrupt it, not even one that runs it in a thread. So it
 //     runs in a program of its own, which is ended when it takes too long. That program is only handed text: it opens no files.
 import path from 'node:path';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from './programs.ts';
 
 // ---------- which files
 

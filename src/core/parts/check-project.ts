@@ -1,7 +1,7 @@
 // The check_project tool: runs a project's own tests (or its type check, linter or build) and answers in a few lines.
 // What to run is worked out in ../checks.ts. The run itself goes through the door of run_command (terminal.ts), so the
 // owner is asked the same way, the command gets the same rights and limits, and Stop ends it. Nothing is installed.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import type { Part } from '../parts.ts';
 import { aiLog } from '../log.ts';

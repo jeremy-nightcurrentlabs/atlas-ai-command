@@ -91,6 +91,23 @@ you choose to share with. This is what it does and does not defend against today
   from others. Before versions are sent, Atlas names the files in them that usually hold passwords.
 - All use of GitHub can be turned off on the Safety screen.
 
+## The lock around Atlas
+
+- The core of Atlas, the part that works with models, files and tools, is held by the
+  [permission model of Node.js](https://nodejs.org/api/permissions.html). It can open its own program and data folders, `Pictures/Atlas`, the
+  places of the system where programs stand, the models of an Ollama, and the note that starts Atlas when you sign in. Your other files are refused.
+- Each folder you add has a helper program of its own, which Node lets open that folder and nothing else. For a "look only" folder it
+  has no right to write. It cannot start programs. When you remove the folder, the helper is ended.
+- Node follows links out of a folder. So the helper looks where a path really leads before it opens it, and refuses what lies outside. Another
+  program that changes a link in that very moment could still get around this.
+- The same is looked at in Atlas's own folders, where a command could leave a link that leads out.
+- To let you choose a folder, a third kind of helper sees the names of files and folders everywhere. It can open no file, and ends a minute after you chose.
+- A model file you keep somewhere else can be read, and nothing beside it.
+- **What it does not hold:** this lock is a seat belt against mistakes in Atlas, and against a model that talks Atlas into a wrong path. Node's own
+  documentation says that it does not hold malicious code. Commands, git, connectors, the browser and the programs that run the models
+  are programs of their own and are not held by it (see "Careful commands"). The small program that opens the window has your normal rights. The internet is not limited by it.
+- `ATLAS_NO_LOCK=1` starts Atlas without the lock, to find out whether a fault comes from it.
+
 ## Email
 
 - Atlas reaches a mailbox only after you add it under Tools, Email. It signs in to that mailbox's own servers, over an encrypted line, and

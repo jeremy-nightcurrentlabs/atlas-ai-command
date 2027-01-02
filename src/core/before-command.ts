@@ -9,7 +9,7 @@
 //   - Atlas cannot tell who changed a file while a command ran. That is taken for the command. What was found changed after a crash,
 //     or while only programs were tried in a copy (parts/trials.ts), is 'unsure': the person may well have done it.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
 import type { Answers, By } from './answers.ts';
 import { log } from './log.ts';

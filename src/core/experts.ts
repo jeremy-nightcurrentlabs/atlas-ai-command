@@ -3,7 +3,7 @@
 // word goes on the card together with the experts that are used most, and the rest waits in ordinary memory.
 //
 // This file does the sums. The engine makes the exact choice at every load, from the memory that is free at that moment.
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import { ctxMb } from './context.ts';
 import { readGguf } from './engines/gguf.ts';
 

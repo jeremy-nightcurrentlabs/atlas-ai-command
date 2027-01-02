@@ -5,8 +5,8 @@
 // The model works in a program of its own (worker.ts), which is started when somebody talks and ended a few minutes later.
 //
 // The voice that answers (talker.ts) is got, kept, started and ended in the same way, so all of that stands in one class here, Helper.
-import { fork, type ChildProcess } from 'node:child_process';
-import fs from 'node:fs';
+import { fork, type ChildProcess } from '../programs.ts';
+import fs from '../rooms/fs.ts';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';

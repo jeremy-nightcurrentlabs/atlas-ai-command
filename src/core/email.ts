@@ -10,7 +10,7 @@
 //     Only the owner's screens can change the first two. A yes to one email never adds an address.
 //   - What comes in was written by other people: it is cleaned, cut to a size, and never treated as instructions.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
 import type { Store } from './store.ts';
 import { writeFileAtomic, type Paths } from './paths.ts';

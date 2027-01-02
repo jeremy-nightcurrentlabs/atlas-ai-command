@@ -1,6 +1,6 @@
 // One browser that Atlas started, with a profile of its own, and the tab Atlas works in. No questions are decided here:
 // that is parts/browser-control.ts. This file opens, looks, clicks and types, and says plainly when something does not work.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import net from 'node:net';
 import { EventEmitter } from 'node:events';
 import { Line } from './line.ts';

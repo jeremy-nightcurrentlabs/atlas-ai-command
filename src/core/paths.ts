@@ -1,7 +1,7 @@
 // Where data lives on each operating system. Everything system-specific about folders is here.
 import os from 'node:os';
 import path from 'node:path';
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 
 export function defaultDataDir(): string {
   if (process.env.ATLAS_DATA_DIR) return path.resolve(process.env.ATLAS_DATA_DIR);

@@ -4,7 +4,7 @@
 //   - Prices come from Alpaca's free market data, with a key of the owner's own. Only the short names of the stocks are sent.
 //   - Money is counted in whole units of $0.0001 and shares in millionths, so nothing is lost to rounding.
 //   - Every trade happens at the last price paid at the exchange. When the market is closed, that is the last one of the day.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import type { Store } from '../store.ts';
 import { writeFileAtomic } from '../paths.ts';

@@ -5,7 +5,7 @@
 //   - No model takes part. What is said comes from the calendar as it is, and a calendar that could not be read is named:
 //     "nothing today" is only said when every calendar was really looked at.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import type { Store } from '../store.ts';
 import { writeFileAtomic } from '../paths.ts';

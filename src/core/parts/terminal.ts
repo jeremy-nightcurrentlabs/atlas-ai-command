@@ -1,6 +1,6 @@
 // The terminal part: routes for the Workspace screen's command panel, the run_command tool for brains,
 // and a way for other parts to start one program without a shell. The work itself is in ../terminal.ts.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import type { Core } from '../core.ts';
 import type { Part } from '../parts.ts';

@@ -6,8 +6,8 @@
 //   - Windows also keeps a rule that shuts Atlas out when its first question about Atlas was answered with Cancel.
 //     Such a rule wins over any that lets Atlas in, so it is switched off (not removed) at the same time.
 //   - On Linux Atlas shows the command to type. It never asks for the password itself.
-import { execFile } from 'node:child_process';
-import fs from 'node:fs';
+import { execFile } from './programs.ts';
+import fs from './rooms/fs.ts';
 import { inServiceMode } from './startup.ts';
 
 /** state: open = Atlas gets through; shut = it does not; unknown = a firewall is on, and only an administrator can see its rules. */

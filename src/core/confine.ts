@@ -18,9 +18,9 @@
 //
 // If careful running is wanted but this PC cannot do it, the command runs as before and the Commands screen
 // says why. If careful running was set up and then fails, the command is NOT run with full rights.
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from './programs.ts';
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import { names as fs } from './rooms/fs.ts';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

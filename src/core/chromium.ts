@@ -5,7 +5,7 @@
 // "Chrome for Testing" build without windows, one exact version, checked against the fingerprint below.
 //
 // It lies beside Atlas's data folder and not in it, because commands that run with reduced rights cannot see into that.
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';

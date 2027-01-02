@@ -9,8 +9,8 @@
 //   The text engine then spreads a model over all cards that are not built in, and the picture engine takes the first.
 // - GGML_VK_VISIBLE_DEVICES=N leaves only the card at place N of Vulkan's own list, which also counts software stand-ins
 //   and the same card under a second driver. Both engines read it, and with one card left nothing can be spread.
-import { execFile } from 'node:child_process';
-import fs from 'node:fs';
+import { execFile } from '../programs.ts';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import { bundledEnginesDir, engineFolder, findFile } from './fetch.ts';
 import { findBuild } from './manifest.ts';

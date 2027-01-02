@@ -3,7 +3,7 @@
 // snow that races on a fast screen. The built-in sheets are the files in know-how/ and the tunes in tunes.ts; the code in
 // them is run by test/know-how.test.ts. A project may add its own: Markdown files in .atlas/know-how/ (first line = what the
 // sheet is for), or skills as other tools keep them, in .agents/skills/<name>/SKILL.md.
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Workspaces } from './workspace.ts';

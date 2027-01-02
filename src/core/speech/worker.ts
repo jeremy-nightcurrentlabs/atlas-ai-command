@@ -2,7 +2,7 @@
 // listen while it speaks. It holds the model, so that a fault in it cannot take Atlas along, and it
 // ends when nobody has talked for a while. It opens no door and reads no message but those of the Atlas that started it. Sound comes in
 // over that line and stays in memory.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import { takeOut } from './bunzip.ts';
 import { Reader, readList } from './phonemes.ts';
 import { wavOf } from './sound.ts';

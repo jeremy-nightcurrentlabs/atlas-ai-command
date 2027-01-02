@@ -241,6 +241,9 @@ small index of the code in each workspace that a brain can ask instead.
 
 ## Rules the code keeps
 
+- Files of the core use `src/core/rooms/fs.ts` in place of `node:fs`, and `src/core/programs.ts` in place of `node:child_process`. The core is held to
+  its own folders (`src/core/lock.cjs`), and only these two know how to reach a folder of the owner and how to start a program without passing the lock on.
+  `ATLAS_ROOMS=1` sends the workspace files of any test through the helpers.
 - Nothing leaves the computer unless the owner has allowed it, and each kind of leaving has its own
   switch on the Safety screen.
 - Programs are started with fixed argument lists, never through a command shell, and with an

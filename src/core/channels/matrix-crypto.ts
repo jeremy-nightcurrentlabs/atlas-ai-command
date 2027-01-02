@@ -24,7 +24,7 @@
 //
 // The library is loaded only when the Matrix channel starts, so Atlas runs without it when the
 // channel is off or when the add-on is missing for this kind of computer.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import { APP_VERSION } from '../app.ts';
 import { kindOf } from '../updates.ts';
 

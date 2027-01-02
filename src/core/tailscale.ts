@@ -1,5 +1,5 @@
 // Which other PCs Tailscale knows. Its own program is asked, on this PC; nothing is sent anywhere.
-import { execFile } from 'node:child_process';
+import { execFile } from './programs.ts';
 
 export type TailPeer = { address: string; name: string; online: boolean };
 const PLACES = process.platform === 'win32' ? [`${process.env.ProgramFiles ?? 'C:\\Program Files'}\\Tailscale\\tailscale.exe`]

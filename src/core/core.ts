@@ -1,12 +1,12 @@
 // Puts the parts together. Used by the real program (main.ts) and by the tests.
 import { access } from './access.ts';
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import os from 'node:os';
 import { commitFreeMb } from './commit.ts';
 import { fileURLToPath } from 'node:url';
-import { execFileSync } from 'node:child_process';
+import { execFileSync } from './programs.ts';
 import { makePaths, writeFileAtomic, type Paths } from './paths.ts';
 import { newEngineKey } from './engines/key.ts';
 import { Store } from './store.ts';
@@ -333,6 +333,8 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     safety.close();
     await catalog.stopAll();
     await connectors.stopAll();
+    workspaces.close();
+    brains.close();
     await governor.shutdown();
     if (card instanceof SystemGpu) card.close();
     try { fs.rmSync(paths.runtime, { force: true }); fs.rmSync(paths.lock, { force: true }); } catch { /* best effort */ }

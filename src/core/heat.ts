@@ -4,7 +4,7 @@
 // program tells how warm an AMD or Intel card is, where the card itself told Atlas nothing.
 // A temperature that cannot be read is said to be missing. It is never guessed, and never counts as cool.
 import { EventEmitter } from 'node:events';
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';

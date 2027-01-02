@@ -3,7 +3,7 @@
 // words of the request (in its names, its text, its path), lets a file lend some of its score to those it imports and those that
 // import it, and tells the best few: what is in them, who uses them, which tests touch them, and the code of the best places.
 // And after an edit: when something is declared differently now, the places in other files that use it.
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
 import { readmeFor } from './brief.ts';
 import { extract, isTest, langOf, viewOf, type CodeMap, type Def } from './codemap.ts';

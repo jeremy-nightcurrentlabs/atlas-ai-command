@@ -8,10 +8,10 @@ import { reportOf } from './report.ts';
 // The local web address the window and the browser talk to. This machine only (127.0.0.1),
 // and every request needs the sign-in token.
 import http from 'node:http';
-import fs from 'node:fs';
+import fs, { forMoment } from './rooms/fs.ts';
 import path from 'node:path';
 import os from 'node:os';
-import { spawn } from 'node:child_process';
+import { spawn } from './programs.ts';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import type { Core } from './core.ts';
@@ -216,7 +216,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       const config = safeConfig(b.config, String(b.kind));
       if (config.url !== undefined) await safety.allowUrl(config.url);
       // A text model is opened and read before it is accepted: a file that is not a model is refused here, not by an engine later.
-      if (b.kind === 'builtin-text' && typeof config.modelPath === 'string' && fs.existsSync(config.modelPath)) readGguf(config.modelPath);
+      const model = config.modelPath; if (b.kind === 'builtin-text' && typeof model === 'string') forMoment(model, () => { if (fs.existsSync(model)) readGguf(model); }, false);
       return brains.view(brains.add({ name: b.name, kind: b.kind, config }));
     },
     'PATCH /api/brains/([\\w-]+)': async (req, _res, _u, m) => {
@@ -243,7 +243,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     'POST /api/brains/([\\w-]+)/unload': async (req, _res, _u, m) => { if (core.parts.together?.has(m[1])) { safety.needUnlocked(ticket(req)); core.parts.together.drop(m[1]); } return { unloaded: await governor.unload(m[1], 'asked by the owner') }; },
     'GET /api/discover/ollama-store': () => ollamaStoreModels(),
     // What a model file is, read from the file itself by Atlas's own reader.
-    'GET /api/model-info': (_req, _res, url) => { const p = modelFile(url.searchParams.get('path')); if (!fs.existsSync(p)) throw new HttpError(404, 'That file was not found'); return readGguf(p); },
+    'GET /api/model-info': (_req, _res, url) => { const p = modelFile(url.searchParams.get('path')); return forMoment(p, () => { if (!fs.existsSync(p)) throw new HttpError(404, 'That file was not found'); return readGguf(p); }, false); },
     'GET /api/discover/ollama': (_req, _res, url) => reach(async () => { const u = url.searchParams.get('url') ?? 'http://127.0.0.1:11434'; await safety.allowUrl(u); return ollamaList(u); }),
     'GET /api/discover/openai': (_req, _res, url) => reach(async () => { const u = url.searchParams.get('url') ?? ''; await safety.allowUrl(u); return openAiListModels(u); }),
     'POST /api/chat': async req => {

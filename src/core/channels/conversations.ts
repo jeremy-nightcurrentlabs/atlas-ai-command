@@ -5,7 +5,7 @@
 // Nothing that is said is kept here: the short conversation memory lives in this process only, is
 // never written to disk or to the log, and is forgotten after half an hour of silence. The owner's own
 // conversation on the Home screen is kept by that screen (parts/home.ts), which brings it back with resume().
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import type { Core } from '../core.ts';
 import type { Job } from '../jobs.ts';
 import type { Person } from '../people.ts';

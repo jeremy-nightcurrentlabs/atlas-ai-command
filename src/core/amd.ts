@@ -1,6 +1,6 @@
 // Measures an AMD card on Linux. The system's own driver (amdgpu) says everything in small files that every program
 // may read, so nothing has to be installed: https://docs.kernel.org/gpu/amdgpu/driver-misc.html
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
 import type { GpuReading } from './gpu.ts';
 

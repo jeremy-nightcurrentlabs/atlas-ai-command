@@ -1,7 +1,7 @@
 // Shows something of a workspace outside Atlas: a file in the computer's own file window, or a finished web page in the person's browser.
 // Always a fixed program of the system with one full path that was checked before (Workspaces.toShow and toOpen). Showing never runs what it shows.
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn } from './programs.ts';
 import { inServiceMode } from './startup.ts';
 
 export type Outside = { program: string; args: string[]; verbatim?: boolean };

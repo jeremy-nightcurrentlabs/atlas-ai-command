@@ -1,6 +1,6 @@
 // The line to a browser that Atlas started: two pipes that belong to this one process. Nothing listens on the network,
 // so no other program and no web page can get hold of the browser this way. Messages end with a zero byte.
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from '../programs.ts';
 import { EventEmitter } from 'node:events';
 import type { Readable, Writable } from 'node:stream';
 

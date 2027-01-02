@@ -5,7 +5,7 @@
 // trials.ts), and runs the checks of ticked lines again when code changed after them.
 // For work with more than two wishes Atlas makes the list itself, out of the words of the request (wishes.ts): a model forgets the
 // small ones. gate.ts holds the words and rules, and here is what runs.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import type { Part, PartDeps } from '../parts.ts';
 import type { Job, PlanLine } from '../jobs.ts';
 import type { ToolCtx } from '../tools/types.ts';

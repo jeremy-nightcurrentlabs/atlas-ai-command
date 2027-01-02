@@ -3,7 +3,7 @@
 // plenty of ordinary memory shows as free. Linux and macOS do not keep this account so strictly, so it is not asked for there.
 // A page file that Windows manages can still grow, but that is not counted: it can be too slow, and programs that ask meanwhile get an error
 // (learn.microsoft.com, "Memory allocation errors can be caused by slow page file growth").
-import { execFile } from 'node:child_process';
+import { execFile } from './programs.ts';
 import { POWERSHELL } from './startup.ts';
 
 /** What Windows answers, in MB. 0 when it makes no sense: the careful way is taken then. */

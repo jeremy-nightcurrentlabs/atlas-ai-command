@@ -5,11 +5,11 @@
 //     Set up once by an administrator with tools/service.ts.
 // Everything system-specific about both is here, so the core, the desktop app and the
 // command-line tool all agree. Node built-ins only.
-import fs from 'node:fs';
+import { names as fs } from './rooms/fs.ts';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from './programs.ts';
 import { fileURLToPath } from 'node:url';
 
 export type Sys = 'win32' | 'linux' | 'darwin';

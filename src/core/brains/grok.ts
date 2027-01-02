@@ -12,11 +12,11 @@
 // again. Grok Build works in one go instead. So it is kept waiting for the answer of its tool while Atlas uses that tool, and goes on in the
 // next round. When the conversation is not the one it knows, a new one is started with everything in it.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from '../programs.ts';
 import type { AddressInfo } from 'node:net';
 import { pieces } from '../pace.ts';
 import type { ToolCall } from '../tools/types.ts';

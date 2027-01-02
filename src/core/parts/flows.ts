@@ -8,7 +8,7 @@
 //     for its go, and work that was cut off is held until the person resumes or leaves it (tasks.ts): nobody may be there to watch it.
 //   - Which model does which part is up to parts/team.ts where that is there. Otherwise the model that was chosen does all of it.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import type { Part, PartDeps } from '../parts.ts';
 import type { Job } from '../jobs.ts';

@@ -9,7 +9,7 @@
 //
 // OpenAI's terms for this: the pass stays on this PC, only the owner's own requests use it, and it is not lent, pooled or passed on.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import http from 'node:http';
 import { writeFileAtomic } from '../paths.ts';
 import { pieces } from '../pace.ts';

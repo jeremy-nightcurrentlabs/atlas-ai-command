@@ -8,7 +8,7 @@
 //   - What was made is remembered for each workspace, so that the person can look at it and have one made anew, in other words.
 //     Each earlier version is under "Kept versions". The descriptions stay in Atlas's own folder and never go into the project.
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import type { Brain } from '../brains/types.ts';
 import { mayPick } from '../brains/types.ts';

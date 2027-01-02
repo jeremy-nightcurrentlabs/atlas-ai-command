@@ -19,7 +19,7 @@
 //     browser are then led there and get nothing else. Otherwise what a browser sends there is not encrypted.
 import http from 'node:http';
 import crypto from 'node:crypto';
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import os from 'node:os';
 import path from 'node:path';
 import { Transform, type Readable } from 'node:stream';

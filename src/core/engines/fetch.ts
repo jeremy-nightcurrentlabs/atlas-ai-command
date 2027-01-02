@@ -1,9 +1,9 @@
 // Downloads a pinned engine build, checks its fingerprint, and unpacks it.
 // A file whose fingerprint does not match is refused and deleted.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
+import { spawn } from '../programs.ts';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 import type { EngineBuild } from './manifest.ts';

@@ -5,7 +5,7 @@
 // The token opens the whole house, so it goes to the one address the owner typed and nowhere else: no redirect is followed, the
 // place a name leads to is checked at the moment of connecting, and without encryption only a private address is spoken to.
 // What the devices are called is somebody else's text: it is cleaned and cut here, once, before anything else sees it.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';

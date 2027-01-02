@@ -10,6 +10,7 @@ const { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, shell, dialog,
 const { editMenu } = require('./edit-menu.cjs');
 const { placeFor, placeToKeep, isAway, makeTries, makeNews, NEWS, leaveQuestion, sessionOf, startingPage } = require('./window.cjs');
 const { spawn } = require('node:child_process');
+const { lockArgs } = require('../core/lock.cjs');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -197,7 +198,7 @@ function startCore(dir, port) {
     // What a Flatpak puts into a window's program (zypak) has no place in the core and in the commands it runs.
     const inherited = FLATPAK ? Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'LD_PRELOAD' && k !== 'SBX_USER_NS' && !k.startsWith('ZYPAK_'))) : process.env;
     // zypak also catches a direct start of this same program, and fails without its settings: there the core starts by the Flatpak's own small script.
-    const child = spawn(FLATPAK ? '/app/bin/atlas-ai-command' : process.execPath, [path.join(ROOT, 'src', 'core', 'main.ts')], {
+    const child = spawn(FLATPAK ? '/app/bin/atlas-ai-command' : process.execPath, [...lockArgs({ program: ROOT, data: dir, env: { ...inherited, PATH } }), path.join(ROOT, 'src', 'core', 'main.ts')], {
       cwd: ROOT, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
       env: { ...inherited, PATH, ELECTRON_RUN_AS_NODE: '1', ATLAS_DATA_DIR: dir, NODE_NO_WARNINGS: '1', ATLAS_APP_COMMAND: JSON.stringify(APP_COMMAND), ATLAS_DESKTOP: '1', ...(port ? { ATLAS_PORT: String(port) } : {}) },
     });

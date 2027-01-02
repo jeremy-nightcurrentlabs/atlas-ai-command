@@ -6,7 +6,7 @@
 //   - downloads that are checked against the fingerprint Hugging Face publishes, then added as a brain
 //
 // Only well-known publishers are listed, and nothing is fetched unless the owner presses a button.
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';

@@ -2,7 +2,7 @@
 //
 // Most of these answers hold more on the PC than a phone is told: addresses and command lines of models, what settings were before and after
 // (also the mark of the PIN), and words of other people. So nearly all of them are cut to what the page shows, by naming what stays.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import type http from 'node:http';
 import path from 'node:path';
 import type { Core } from '../core.ts';

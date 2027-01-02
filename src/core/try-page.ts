@@ -3,8 +3,8 @@
 //
 // The room is a separate program that is ended after every trial. It reads no file itself: `read` below is asked for
 // each one, so the rules of the workspace hold for the page's own files as well.
-import { spawn } from 'node:child_process';
-import fs from 'node:fs';
+import { spawn } from './programs.ts';
+import fs from './rooms/fs.ts';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';

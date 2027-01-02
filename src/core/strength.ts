@@ -1,7 +1,7 @@
 // How much a model can carry. A model of 4 or 9 billion numbers writes good code, and loses its way in long instructions, among many
 // tools and in text it has to copy letter by letter. Atlas gives such a model less to get right (small.ts). Which models those are is
 // decided here, once, from what is known of the model: its file, its name, its size. In doubt a model is a usual one, and nothing changes.
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import { readGguf } from './engines/gguf.ts';
 import { leaves, ownSignIn, type Brain } from './brains/types.ts';
 

@@ -1,6 +1,6 @@
 // Opens a .tar.bz2: Node.js has no bzip2, and not every computer has a program for it. Written after the public description of the format.
 // The archive was checked against its fingerprint before, and what comes out is checked again (see model.ts), so damage is only noticed here, not looked for.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 
 const BAD = 'The archive is damaged.';

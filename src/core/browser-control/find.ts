@@ -1,5 +1,5 @@
 // Which browsers of the Chromium family are on this PC: Brave, Chrome, Edge, Vivaldi and Chromium. Only looked for, never changed.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 
 export type Found = { id: string; name: string; exe: string };

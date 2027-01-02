@@ -1,10 +1,10 @@
 // Starts, health-checks and stops engine programs. One process per loaded model.
 // Stopping the process is how graphics memory is guaranteed to be returned.
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from '../programs.ts';
 import net from 'node:net';
 import path from 'node:path';
-import fs from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import fs from '../rooms/fs.ts';
+import { execFileSync } from '../programs.ts';
 import { log } from '../log.ts';
 
 /** A program as it is really started. */

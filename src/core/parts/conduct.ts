@@ -8,7 +8,7 @@
 //   - Everything is part of one answer: its helpers, its Stop, its one end, its "Undo these changes". Where it stands is kept with the job,
 //     so that it goes on at the open part after a pause or a restart.
 //   - Off with the setting "conduct". It never brings up a question about a command: where one would be asked about, it does not begin.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import type { Part as CorePart, PartDeps } from '../parts.ts';
 import { LONG_ENOUGH, type HelperRole, type Job, type PlanLine } from '../jobs.ts';

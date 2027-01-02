@@ -3,7 +3,7 @@
 //   ai.log     what happens to each request to an AI model: sizes, times, why it stopped, which tools were used and what
 //              went wrong. Never what was asked or answered, and no file names: only numbers, names of models and tools,
 //              and Atlas's own words.
-import fs from 'node:fs';
+import fs from './rooms/fs.ts';
 import path from 'node:path';
 
 let stream: fs.WriteStream | null = null, ai: fs.WriteStream | null = null;

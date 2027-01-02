@@ -3,7 +3,7 @@
 // folder, refuses changes in look-only folders and keeps a copy before anything is changed or deleted.
 // None of that is done again here. What this file adds: files that usually hold passwords are never
 // handed to a brain, answers are plain text, and long answers are cut with a note saying so.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import type { Core } from '../core.ts';
 import type { Part } from '../parts.ts';

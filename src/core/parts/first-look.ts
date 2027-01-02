@@ -3,7 +3,7 @@
 // tries what the request names without a model having to think of it: the page as it opens, the named keys, the space bar
 // and each button, each on a freshly opened page. The model then begins with what was measured.
 // Facts only: the words are those of the checks of the list (proof.ts), and nothing is said about the cause.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import type { Part, PartDeps } from '../parts.ts';
 import type { Job } from '../jobs.ts';
 import type { ToolCtx } from '../tools/types.ts';

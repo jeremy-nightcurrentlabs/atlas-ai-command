@@ -1,6 +1,6 @@
 // A small model at work in a workspace: which tools it is told about, and the files of its request, whole, before its first step.
 // Which models are small: ../strength.ts. What they are told, and why: ../small.ts.
-import fs from 'node:fs';
+import fs from '../rooms/fs.ts';
 import path from 'node:path';
 import type { Job } from '../jobs.ts';
 import type { Part, PartDeps } from '../parts.ts';
