@@ -1,4 +1,4 @@
-<!--{"title":"Atlas on your phone","nav":"Atlas on your phone","head":"Use the AI on your PC from your Android phone or iPhone","description":"Install the Atlas app for Android from F-Droid or as a file, connect it to Atlas on your own PC, and see what is possible on an iPhone today.","lead":"Ask your own PC from your phone, with the Android app or in the browser.","words":"approve, permission, notifications, remote control, PIN, mobile, app, Android, apk, F-Droid, sideload, iPhone, iOS, ipa, TestFlight, Google Play, App Store, remote access, Tailscale","group":"share","order":2}-->
+<!--{"title":"Atlas on your phone","nav":"Atlas on your phone","head":"Use the AI on your PC from your Android phone or iPhone","description":"Install the Atlas app for Android, connect it to your own PC, and use your chats, projects, home and models from there. What works on an iPhone today.","lead":"Ask your own PC from your phone, with the Android app or in the browser.","words":"workspace, files, upload, photos, reminders, smart home, quiet hours, voice, models, update, approve, permission, notifications, remote control, PIN, mobile, app, Android, apk, F-Droid, sideload, iPhone, iOS, ipa, TestFlight, Google Play, App Store, remote access, Tailscale","group":"share","order":2}-->
 <p>At the end you can ask the models on your PC from your phone, make pictures and get files. A phone cannot run these models itself, so your PC must be on, with Atlas running.</p>
 <p>{{state:standin}} {{since:0.1.0-beta.6}} The app is new. It was tried on simulated phones, and nobody has used it on a real one yet. You can also do without it: the same page opens in the browser of any phone.</p>
 
@@ -31,18 +31,32 @@
 <div class="note warn"><strong>Set a PIN first</strong><p>Without one, anybody who holds your unlocked phone can have work done on your PC in your name. Set it on the PC under <b class="ui">Settings</b>, <b class="ui">Ask for a PIN before changes?</b> The phone then asks for it before a yes that changes something.</p></div>
 
 <h2 id="remote">Look after Atlas from your phone</h2>
-<p>Your own phone is a remote for Atlas on your PC. The switch at the top changes between two pages. <b class="ui">Overview</b> shows what is running and how full the graphics card is. <b class="ui">Chat</b> is for asking. This needs Atlas beta 8 or newer on the PC and in the app.</p>
-{{shot:phone-owner|The owner's phone: a question about writing a file, with No, Yes, Yes, for this session, and Always, and below it that Atlas is running}}
-<div class="table"><table class="stack"><thead><tr><th scope="col">On your phone you can</th><th scope="col">Only on the PC</th></tr></thead><tbody>
-<tr><td>Stop work, and pause Atlas</td><td>Change settings, models and people</td></tr>
-<tr><td>Ask, send photos and make pictures</td><td>Set or change the PIN</td></tr>
-<tr><td>Have Atlas work in one of your workspaces, see which files changed, and undo it</td><td>Add a workspace, or lift a safeguard</td></tr>
-<tr><td>Open earlier chats, which are kept on the phone only</td><td>Let another phone in</td></tr>
+<p>{{since:0.1.0-beta.14}} Your own phone is a remote for Atlas on your PC, with five pages in the bar at the bottom.</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Page</th><th scope="col">What you do there</th></tr></thead><tbody>
+<tr><th scope="row"><b class="ui">Overview</b></th><td>See what is running and what waits for your answer, stop work, and pause Atlas</td></tr>
+<tr><th scope="row"><b class="ui">Chat</b></th><td>Ask questions, send photos and make pictures. These chats are kept on the phone</td></tr>
+<tr><th scope="row"><b class="ui">Workspace</b></th><td>Work on the projects that are on your PC</td></tr>
+<tr><th scope="row"><b class="ui">Home</b></th><td>Use your lists, reminders, devices and routines</td></tr>
+<tr><th scope="row"><b class="ui">Control</b></th><td>Look after models, waiting work, emails and updates</td></tr>
 </tbody></table></div>
+<p>Some things stay on the PC: adding a workspace, lifting a safeguard, setting the PIN, signing in to services, changing what other people may do, and letting another phone in.</p>
+
+<h2 id="workspace">Work on a project from your phone</h2>
+<p>{{since:0.1.0-beta.14}} On <b class="ui">Workspace</b>, choose one of the folders you gave Atlas on the PC. You can read, change, rename and delete files, see what Atlas changed and undo it, save versions, send them to GitHub, and run the tests.</p>
+{{shot:phone-workspace|The Workspace page on the phone: a project called Garden shop with its folders and files, and below them Tests, What Atlas changed and Older copies of files}}
+<p>To put photos or files from the phone into the folder you are looking at, press the plus sign and then <b class="ui">Add photos or files</b>. One file can have up to 200 MB. Atlas asks what to do when a name is already there, and it keeps the earlier version of a file that is replaced.</p>
+
+<h2 id="home">Use your home assistant on the go</h2>
+<p>{{since:0.1.0-beta.14}} <b class="ui">Home</b> shows your day: the daily summary, reminders, lists, devices and routines. Write at the top what you want, or tick something off below. The settings of Home are behind the gear.</p>
+<p>You can also talk instead of typing. This needs <a href="/guides/abilities.html#voice">the voice downloads</a> on your PC and an encrypted link, which you have on your home Wi-Fi. Press the microphone, speak, and press the check mark. The recording goes to your PC and nowhere else.</p>
+<p>Unlocking a door, opening a garage or a gate and turning off an alarm work from the phone only when a PIN is set on the PC.</p>
+
+<h2 id="control">Look after models and updates</h2>
+<p>{{since:0.1.0-beta.14}} On <b class="ui">Control</b> you load a model or take it off the graphics card, get a new one, and see how warm the PC is. Work that was cut off can go on from there, and plans and emails that Atlas wrote wait for your yes. You can also read your conversations from the PC and install a new version of Atlas, if the PC does not ask for its own password.</p>
 
 <h2 id="approvals">Say yes or no when Atlas asks</h2>
-<p>When Atlas needs your permission, the question stands in the conversation it belongs to, and on <b class="ui">Overview</b>. Read what it wants to do before you answer.</p>
-{{shot:phone-ask|A chat on the phone: a request for three easy dinners, answered with a table of days, dinners and times, and a shopping list}}
+<p>When Atlas needs your permission, the question stands on <b class="ui">Overview</b>, and a line on the other pages leads to it. Read what it wants to do before you answer.</p>
+{{shot:phone-owner|The Overview page on the phone: a question about writing a file, with No, Yes, Yes, for this session, and Always, and below it that Atlas is running}}
 <ul>
 <li><b class="ui">Yes</b> or <b class="ui">No</b> counts for this one time. To run a program or use the internet, press yes twice.</li>
 <li><b class="ui">Yes, for this session</b> covers the kind of thing the question names, until Atlas closes or for 12 hours at most.</li>
@@ -52,6 +66,7 @@
 
 <h2 id="notifications">Get notifications on Android</h2>
 <p>The Android app can tell you when Atlas needs your answer and when longer work has finished. It is off at first. Open the menu with the three dots on the page of your PC, press <b class="ui">Notifications</b>, and allow them when Android asks.</p>
+<p>{{since:0.1.0-beta.14}} Your reminders, the daily summary and what Atlas keeps an eye on come as notifications too. To have peace at night, open <b class="ui">Home</b>, then the gear, and turn on <b class="ui">Quiet hours</b>. Until the quiet ends, only reminders make a sound, questions come without one, and the rest waits.</p>
 <p>Nothing goes through Google or a server of ours. The phone keeps its own line open to your PC, so it has to reach the PC. That uses some battery all day, and nobody has measured how much. A message can come late when the phone has been lying still. After the phone restarts, open the app once.</p>
 
 <h2 id="without-tailscale">What works without Tailscale</h2>
