@@ -19,11 +19,12 @@ test('24 languages beside English, each with its own name, and each with its wor
 });
 
 test('every translation keeps the changing parts and the marks of its English text', () => {
-  for (const c of CODES) for (const guest of [false, true]) for (const [en, to] of Object.entries(load(c, guest))) assert.equal(wrong(en, to, c), '', `${c}: ${en}`);
+  for (const c of CODES) for (const guest of [false, true, 'owner'] as const) for (const [en, to] of Object.entries(load(c, guest))) assert.equal(wrong(en, to, c), '', `${c}: ${en}`);
 });
 
 test('the page for guests says the same as the screens', () => {
-  for (const c of CODES) { const all = load(c), guest = Object.entries(load(c, true)); assert.ok(guest.length > 50, c); for (const [en, to] of guest) assert.deepEqual(to, all[en], `${c}: ${en}`); }
+  for (const c of CODES) { const all = load(c), guest = Object.entries(load(c, true)); assert.ok(guest.length > 50, c); for (const [en, to] of guest) assert.deepEqual(to, all[en], `${c}: ${en}`);
+    for (const [en, to] of Object.entries(load(c, 'owner'))) { assert.deepEqual(to, all[en], `${c}: ${en}`); assert.ok(!(en in load(c, true)), `${c}: ${en} twice`); } }
 });
 
 test('the first language of the computer that Atlas speaks is taken', () => {

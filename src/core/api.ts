@@ -409,7 +409,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       const f = workspaces.raw(m[1], u.searchParams.get('path'));
       // Sent as a picture only, and fenced in: a picture file that carries a script cannot run it against Atlas.
       res.writeHead(200, { ...BASE_HEADERS, 'Content-Type': f.type, 'Content-Length': f.size, 'Cache-Control': 'no-store', 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'", 'Content-Disposition': 'inline' });
-      fs.createReadStream(f.file).pipe(res);
+      fs.createReadStream(f.file).on('error', () => res.destroy()).pipe(res);
     },
     [`GET ${W}/search`]: (_q: Rq, _r: unknown, u: URL, m: RegExpMatchArray) => workspaces.search(m[1], u.searchParams.get('q'), { matchCase: u.searchParams.get('case') === '1' }),
     [`GET ${W}/kept`]: (_q: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => workspaces.kept(m[1]),

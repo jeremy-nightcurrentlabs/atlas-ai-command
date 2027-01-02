@@ -22,12 +22,14 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { Transform, type Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import type { Core } from './core.ts';
 import type { Person } from './people.ts';
 import type { Phone, Phones } from './phones.ts';
-import { Plain } from './phone-desk/desk.ts';
+import { deskTakes, Plain, Saved, Sent } from './phone-desk/desk.ts';
 import { GAME_SPACE, STEP_SPACE, type Job } from './jobs.ts';
 import { specsFrom, turnsFrom } from './hands.ts';
 import { APP_NAME } from './app.ts';
@@ -49,8 +51,16 @@ const PAGES = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui'
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.json': 'application/json; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 const HEADERS = { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), usb=(), serial=(), payment=()', 'Cache-Control': 'no-store' };
+/** The page of the owner's phone may ask for the microphone (ui/member/voice.js). Nobody else's page may, nor one from before somebody signed in: it is loaded anew then. */
+const PAGE_HEADERS = { ...HEADERS, 'Permissions-Policy': HEADERS['Permissions-Policy'].replace('microphone=()', 'microphone=(self)') };
+/** Files of the PC's own screens that the page uses too. They hold nothing private. */
+const SHARED = new Set(['words.js', 'home-voice-say.js', 'home-voice-mic.js']);
 const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const DEFAULT_PORT = 47800;
+const REQUEST_MS = 60_000;      // how long a request may take to come in whole
+const FILE_MS = 30 * 60_000, QUIET_MS = 60_000;      // the same for a file from the owner's phone, and how long it may stand still, in either direction
+const REST_MS = 20_000;
+const DESK = '/api/owner/pc';
 const CHAIN_ROUNDS = 60, CHAIN_MS = 60 * 60_000;      // how much work in rounds counts as one request of another PC
 
 const inRange = (ip: string, base: string, bits: number) => {
@@ -88,6 +98,18 @@ export type Opening = { address: string; port: number; level: Level; server: htt
   /** The certificate for browsers, where the owner turned encryption on for them. */
   cert: DoorCert | null };
 const SETTLE_MS = 10 * 60_000;      // how long an address stays open for a PC that has said yes but has not come yet
+
+/** Lets everything through, and calls out when nothing came for a while. size: how much there must be. */
+function watched(from: Readable, still: () => void, size?: number): Transform {
+  let last = Date.now(), got = 0;
+  const look = setInterval(() => { if (Date.now() - last > QUIET_MS) { clearInterval(look); still(); } }, QUIET_MS / 6); look.unref();
+  const t = new Transform({
+    transform(x, _e, next) { last = Date.now(); got += x.length; next(null, x); },
+    flush(next) { next(size !== undefined && got !== size ? new Error('The file changed') : null); },
+  });
+  for (const s of [from, t]) s.once('close', () => { clearInterval(look); });
+  return t;
+}
 
 export class Door extends EventEmitter {
   private core: Core; nets: () => NetAddress[];
@@ -249,7 +271,8 @@ export class Door extends EventEmitter {
   /** Starts answering on one address. Says what went wrong, if anything did. */
   private async listen(address: string, port: number, level: Level, cert: DoorCert | null): Promise<string> {
     const server = http.createServer((req, res) => { void this.handle(req, res, at); });
-    server.headersTimeout = 15_000; server.requestTimeout = 60_000; server.maxHeadersCount = 60;
+    server.headersTimeout = 15_000; server.requestTimeout = FILE_MS;      // most must be much faster (hurry)
+    server.maxHeadersCount = 60;
     // The one request that becomes an open line: a PC that borrows this card (split.ts).
     server.on('upgrade', (req, sock, head) => { sock.on('error', () => sock.destroy()); if (!this.splitLine(req, sock, head, at)) sock.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'); });
     // Other PCs in a pool come over a sealed line, on the same port. Its secret is one only they and this PC hold.
@@ -305,6 +328,33 @@ export class Door extends EventEmitter {
     for await (const c of req) { size += c.length; if (size > most) throw new DoorError(413, 'That is too long'); chunks.push(c as Buffer); }
     try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { throw new DoorError(400, 'Not valid JSON'); }
   }
+  /** Every request but a file must be here within a minute. */
+  private slow = new WeakMap<http.IncomingMessage, NodeJS.Timeout>();
+  private hurry(req: http.IncomingMessage, res: http.ServerResponse) {
+    const t = setTimeout(() => { if (!req.complete) req.destroy(); }, REQUEST_MS), done = () => { if (req.complete || req.destroyed) clearTimeout(t); };
+    t.unref(); this.slow.set(req, t); req.once('close', done); res.once('close', done);
+  }
+  /**
+   * The file that the owner's phone sends, as it comes in: nothing of it is kept here. Whoever reads it says when it is too much.
+   * It is not the line itself, so that the phone can still be told what was wrong with it.
+   */
+  private file(req: http.IncomingMessage): Sent {
+    if (req.headers['content-type'] !== 'application/octet-stream') throw new DoorError(415, 'Send the file itself');
+    clearTimeout(this.slow.get(req)); this.slow.delete(req);
+    const from = watched(req, () => req.destroy());
+    req.once('close', () => { if (!req.complete) from.destroy(new Error('The connection broke off')); });
+    from.on('error', () => { /* whoever reads it is told */ });
+    req.pipe(from); return new Sent(from);
+  }
+  /** A file goes out as a download, whatever it is: a page in it must never open at the address of the door. */
+  private async give(res: http.ServerResponse, f: Saved) {
+    try {
+      const name = encodeURIComponent(f.name.toWellFormed()).replaceAll(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+      res.writeHead(200, { ...HEADERS, 'Content-Type': 'application/octet-stream', 'Content-Length': f.size, 'Content-Disposition': `attachment; filename*=UTF-8''${name}`, 'Content-Security-Policy': "sandbox; default-src 'none'", Connection: 'close' });
+      // A file that became shorter meanwhile ends the line, so that nobody takes the part for the whole.
+      await pipeline(f.from, watched(f.from, () => res.destroy(), f.size), res);
+    } catch { f.from.destroy(); res.destroy(); }
+  }
   private mine(p: Person, id: string): Job {
     const j = this.core.jobs.get(id);
     if (!j || j.userId !== p.id || j.space === GAME_SPACE) throw new DoorError(404, 'That request was not found');   // someone else's request looks the same as none
@@ -329,6 +379,7 @@ export class Door extends EventEmitter {
 
   private async handle(req: http.IncomingMessage, res: http.ServerResponse, at: Opening) {
     const json = (status: number, data: unknown, more: Record<string, string | string[]> = {}) => { if (!res.headersSent) res.writeHead(status, { ...HEADERS, 'Content-Type': 'application/json', ...more }); res.end(JSON.stringify(data)); };
+    this.hurry(req, res);
     try {
       const own = `${at.address}:${at.port}`;
       // The address in the request must be the door's own: a web page elsewhere cannot aim a browser at it under another name.
@@ -370,9 +421,9 @@ export class Door extends EventEmitter {
         if (method !== 'GET') throw new DoorError(405, 'Not allowed');
         const name = p === '/' ? 'index.html' : p.slice(1);
         // The page speaks the visitor's language with the same few lines of code as the owner's screens.
-        const file = name === 'words.js' ? path.join(PAGES, '..', name) : path.join(PAGES, name);
-        if (!/^[\w.-]+$/.test(name) || (name !== 'words.js' && !file.startsWith(PAGES + path.sep)) || !TYPES[path.extname(file)] || !fs.existsSync(file)) throw new DoorError(404, 'Not found');
-        res.writeHead(200, { ...HEADERS, 'Content-Type': TYPES[path.extname(file)], 'Content-Security-Policy': CSP });
+        const file = SHARED.has(name) ? path.join(PAGES, '..', name) : path.join(PAGES, name);
+        if (!/^[\w.-]+$/.test(name) || (!SHARED.has(name) && !file.startsWith(PAGES + path.sep)) || !TYPES[path.extname(file)] || !fs.existsSync(file)) throw new DoorError(404, 'Not found');
+        res.writeHead(200, { ...(name === 'index.html' && this.phone(req, at) ? PAGE_HEADERS : HEADERS), 'Content-Type': TYPES[path.extname(file)], 'Content-Security-Policy': CSP });
         return void res.end(fs.readFileSync(file));
       }
 
@@ -409,8 +460,9 @@ export class Door extends EventEmitter {
       const { jobs, brains, people } = this.core;
       if (/^\/api\/owner(\/|$)/.test(p)) {
         if (!phone) throw new DoorError(404, 'No such address');      // for everybody else this is not here at all
-        const ticket = req.headers['x-atlas-unlock'];
-        const out = await this.phones!.answer(method, p.slice('/api/owner'.length), () => this.body(req), phone, typeof ticket === 'string' ? ticket : undefined, url.searchParams);
+        const ticket = req.headers['x-atlas-unlock'], takes = method === 'POST' && p.startsWith(DESK + '/') ? deskTakes(p.slice(DESK.length)) : undefined;
+        const out = await this.phones!.answer(method, p.slice('/api/owner'.length), async () => (takes === 'file' ? this.file(req) : this.body(req, takes)), phone, typeof ticket === 'string' ? ticket : undefined, url.searchParams);
+        if (out instanceof Saved) return void await this.give(res, out);
         if (!(out instanceof Plain)) return json(200, out);
         res.writeHead(200, { ...HEADERS, 'Content-Type': out.type, 'Content-Length': out.bytes.length, 'Cache-Control': 'no-store', 'Content-Security-Policy': "sandbox; default-src 'none'" });
         return void res.end(out.bytes);
@@ -486,7 +538,7 @@ export class Door extends EventEmitter {
         const auto = b.brainId === 'auto' && !me.pc, brain = brains.get(String(b.brainId));
         if (!brain && !auto) throw new DoorError(404, 'That brain does not exist');
         if (brain) await this.core.safety.allowPerson(me.id, brain);
-        const job = jobs.submitText({ userId: me.id, space, brainId: brain?.row.id ?? 'auto', messages, tools: true, ...(folder ? { workspaceId: folder.id, after: b.after } : {}) });
+        const job = jobs.submitText({ userId: me.id, space, brainId: brain?.row.id ?? 'auto', messages, tools: true, ...(folder ? { workspaceId: folder.id, after: b.after } : {}), ...(phone && b.heard === true ? { heard: 'earlier' as const } : {}) });
         this.core.mesh.arrived(me.id, b.hold);
         return json(200, this.view(job));
       }
@@ -532,6 +584,8 @@ export class Door extends EventEmitter {
       }
       throw new DoorError(404, 'No such address');
     } catch (e) {
+      // The rest of a file that is not wanted runs out for a moment, because a phone hears the answer only when it has sent what it was sending.
+      if (!req.complete && !req.destroyed && !this.slow.has(req)) { req.unpipe(); req.resume(); setTimeout(() => { if (!req.complete) req.destroy(); }, REST_MS).unref(); }
       const status = (e as any).status >= 400 && (e as any).status < 600 ? (e as any).status : 400;
       json(status, { error: status === 400 || (e as any).status ? String((e as Error).message).slice(0, 300) : 'Something went wrong', ...((e as any).refused ? { refused: (e as any).refused } : {}), ...((e as any).why === 'path' ? { why: 'path' } : {}) });
     }

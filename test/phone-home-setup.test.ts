@@ -33,9 +33,9 @@ test('the settings: the town and the voice are changed, keys, limits and the mod
   for (const b of [{ cap: 9999, kind: 'web' }, { town: 'Waco', cap: 1 }, []]) await assert.rejects(ask('POST /pc/home/settings', b), no(403));
   assert.equal((await ask('GET /pc/home/settings')).place.town, 'Austin');
   const v = await ask('POST /pc/home-voice/settings', { aloud: true, speed: 1.2 }); assert.equal(v.settings.aloud, true); assert.equal(v.settings.speed, 1.2);
-  assert.deepEqual(Object.keys(v).sort(), ['settings', 'speakers', 'speeds']);
+  assert.deepEqual(Object.keys(v).sort(), ['hears', 'settings', 'speakers', 'speaks', 'speeds']);
   for (const b of [{ brain: '' }, { voice: 'x' }, { alone: true }]) await assert.rejects(ask('POST /pc/home-voice/settings', b), no(403));
-  for (const a of ['get', 'get/remove', 'talker/get', 'hear', 'say']) await assert.rejects(ask('POST /pc/home-voice/' + a, {}), no(404), a);
+  for (const a of ['get', 'get/remove', 'talker/get', 'turn']) await assert.rejects(ask('POST /pc/home-voice/' + a, {}), no(404), a);
   rig.core.safety.setPin('4071'); await assert.rejects(ask('POST /pc/home/settings', { town: 'Waco' }), no(423));
 });
 

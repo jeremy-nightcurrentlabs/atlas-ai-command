@@ -31,8 +31,11 @@ export function swap(text, from, to, where) {
 }
 export function manifest(xml) {
   const may = name => `<uses-permission android:name="android.permission.${name}" />`;
-  // The last four are for notifications (android/Watch.kt): to show them, to keep a line to the PC, and to see when the network comes back.
-  xml = swap(xml, may('INTERNET'), ['INTERNET', 'ACCESS_LOCAL_NETWORK', 'POST_NOTIFICATIONS', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_SPECIAL_USE', 'ACCESS_NETWORK_STATE'].map(may).join('\n    '), 'AndroidManifest.xml');
+  // RECORD_AUDIO is for talking instead of typing (android/Ear.kt): Android asks the person the first time the microphone is pressed. The
+  // others are for notifications (android/Watch.kt): to show them, to keep a line to the PC, and to see when the network comes back.
+  xml = swap(xml, may('INTERNET'), ['INTERNET', 'ACCESS_LOCAL_NETWORK', 'RECORD_AUDIO', 'POST_NOTIFICATIONS', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_SPECIAL_USE', 'ACCESS_NETWORK_STATE'].map(may).join('\n    '), 'AndroidManifest.xml');
+  // A phone or tablet without a microphone can have the app all the same.
+  xml = swap(xml, '<application', '<uses-feature android:name="android.hardware.microphone" android:required="false" />\n    <application', 'AndroidManifest.xml');
   // It runs as a program of its own, so that it goes on without the app and can not take the app down with it. None of Android's named
   // purposes fits, and the special one has to be explained: people at Google Play read this.
   xml = swap(xml, '</application>', `    <service
@@ -48,8 +51,8 @@ export function manifest(xml) {
   // The sign-in to a PC stays on this phone: it is not copied to a backup or to another phone.
   return swap(xml, 'android:usesCleartextTraffic="${usesCleartextTraffic}"', 'android:networkSecurityConfig="@xml/network_security_config"\n        android:allowBackup="false"\n        android:dataExtractionRules="@xml/data_extraction_rules"', 'AndroidManifest.xml');
 }
-/** lib.rs calls this by its name, which the build would otherwise shorten or leave out. */
-const KEEP = '-keepclassmembers class com.atlasaicommand.mobile.MainActivity {\n  public void atlasNotify(java.lang.String);\n}\n';
+/** lib.rs calls these by their names, which the build would otherwise shorten or leave out. */
+const KEEP = '-keepclassmembers class com.atlasaicommand.mobile.MainActivity {\n  public void atlasNotify(java.lang.String);\n  public void atlasMic(java.lang.String);\n}\n';
 /** Signs with the key named in the environment. Without one, the file stays unsigned. */
 export function gradle(kts) {
   kts = swap(kts, '    buildTypes {\n', `    signingConfigs {
@@ -105,7 +108,7 @@ const steps = {
     fs.copyFileSync(at('android', 'ic_atlas.xml'), path.join(main, 'res', 'drawable', 'ic_atlas.xml'));
     const activity = path.join(main, 'java', 'com', 'atlasaicommand', 'mobile', 'MainActivity.kt');
     if (!fs.existsSync(activity)) throw new Error('MainActivity.kt is not where it was. Look at mobile/prepare.mjs.');
-    for (const f of ['MainActivity.kt', 'OwnPc.kt', 'Watch.kt']) fs.copyFileSync(at('android', f), path.join(path.dirname(activity), f));
+    for (const f of ['MainActivity.kt', 'Ear.kt', 'OwnPc.kt', 'Watch.kt']) fs.copyFileSync(at('android', f), path.join(path.dirname(activity), f));
   },
   ios() {
     steps.app();

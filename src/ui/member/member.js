@@ -195,7 +195,7 @@ async function show() {
   if (!$('join').hidden || !shown) { $('join').hidden = true; $('room').hidden = false; }
   remember();
   // A phone the owner let in on the PC also sees what Atlas is doing (owner.js).
-  if (hello.owner && !shown) { owner ??= await import('./owner.js'); if (mine !== turn) return; shown = true; owner.start(show); } else if (hello.owner) owner.look();
+  if (hello.owner && !shown) { [owner] = await Promise.all([owner ?? import('./owner.js'), import('./words.js').then(w => w.moreWords('own-')).catch(() => { /* in English then */ })]); if (mine !== turn) return; shown = true; owner.start(show); import('./voice.js').then(v => v.inChat(), () => { /* then there is no microphone */ }); } else if (hello.owner) owner.look();
   chosen(); allChanges();
   shown = true; line.open(); follow.wrote();
 }
@@ -203,7 +203,7 @@ async function show() {
 function leave() {
   line.close(); me = null; place = ''; if (current) clearTimeout(current.timer);
   try { for (const k of Object.keys(localStorage)) if (/^atlas[.-]/.test(k)) localStorage.removeItem(k); } catch { /* nothing can be kept here */ }
-  chat = { id: '', ws: null, title: '' }; spaces = null; shots = []; clear(); base = ''; $('text').value = ''; for (const d of [$('chats'), $('options'), menu]) closeSheet(d); $('chat-list').textContent = ''; extras(); grow(); $('waiting').hidden = true; shown = false; say();
+  chat = { id: '', ws: null, title: '' }; spaces = null; shots = []; clear(); base = ''; $('text').value = ''; for (const d of [$('chats'), $('options'), menu]) closeSheet(d); $('chat-list').textContent = ''; extras(); grow(); $('waiting').hidden = $('mic').hidden = true; shown = false; say();
 }
 function clear() { log = []; views = []; current = null; doing = held = ''; plain.clear(); $('turns').textContent = ''; $('ask-problem').textContent = ''; busy(false); }
 
@@ -689,7 +689,7 @@ function tidyTurns(turns) {
   const out = [], text = v => (typeof v === 'string' ? v.trim().slice(0, 100_000) : '');
   for (const t of Array.isArray(turns) ? turns : []) {
     const q = text(t?.q), a = text(t?.a), before = out[out.length - 1];
-    if (q) out.push({ q, ...(a ? { a } : {}), ...(a && /^[\w-]{36}$/.test(t.job) ? { job: t.job } : {}) }); else if (a && before) before.a = before.a ? `${before.a}\n\n${a}` : a;
+    if (q) out.push({ q, ...(a ? { a } : {}), ...(a && /^[\w-]{36}$/.test(t.job) ? { job: t.job } : {}), ...(t.outside ? { outside: true } : {}) }); else if (a && before) before.a = before.a ? `${before.a}\n\n${a}` : a;
   }
   // A question nobody answered would be sent along as if it still waited.
   return out.filter(t => t.a).slice(-MOST_TURNS);
@@ -701,13 +701,13 @@ function tidyTurns(turns) {
  *                                         job: the number of the answer, where it is known. With it the PC knows what that answer had read
  * false: an answer is being written right now, and a line says so.
  */
-window.atlasChat = ({ workspace = null, text = '', turns, title = '' } = {}) => {
+window.atlasChat = ({ workspace = null, text = '', turns, title = '', outside = '' } = {}) => {
   if (!me) return false;
   if (current) { tellLine('Atlas is still answering. You can open another chat when it has finished.'); return false; }
   const ws = workspace && typeof workspace.id === 'string' ? { id: workspace.id, name: String(workspace.name ?? '') } : null, old = tidyTurns(turns);
   openChat('', ws);
   if (old.length) {
-    const at = Date.now(); log = old.map(t => ({ ...t, end: 'ok', at })); chat.title = String(title).replace(/\s+/g, ' ').trim().slice(0, 120);
+    const at = Date.now(); log = old.map((t, i) => ({ ...t, end: 'ok', at, ...(outside && i === old.length - 1 ? { outside: true } : {}) })); chat.title = String(title).replace(/\s+/g, ' ').trim().slice(0, 120);
     for (const t of log) ended(turnBox(t)); busy(false);
   }
   store(); extras(); window.atlasOwner?.choose?.('chat'); follow.start(); if (!old.length || text) fill(String(text)); return true;
@@ -745,7 +745,7 @@ async function send(text, instead) {
   const c = { id: '', v: turnBox(t), raw: '', early: [], at: Date.now() };
   log.push(t); current = c; doing = 'Waiting for its turn'; busy(true); say(); follow.start();
   try {
-    const j = t.pic ? await call('/api/picture', { brainId: opt.value, prompt: text }) : await call('/api/chat', { brainId: opt.value, messages: await story(), ...(ws ? { workspaceId: ws.id } : {}) });
+    const j = t.pic ? await call('/api/picture', { brainId: opt.value, prompt: text }) : await call('/api/chat', { brainId: opt.value, messages: await story(), ...(log.some(x => x.outside) ? { heard: true } : {}), ...(ws ? { workspaceId: ws.id } : {}) });
     if (current !== c) return;
     c.id = t.job = j.id; store(); news(j); window.dispatchEvent(new Event('atlas-sent'));
     for (const [type, e] of c.early) if (current === c) heard(type, e);
@@ -769,7 +769,9 @@ function grow() { const t = $('text'); t.style.height = ''; if (t.scrollHeight) 
 $('join-form').addEventListener('submit', async e => {
   e.preventDefault(); $('join-problem').textContent = ''; const go = $('join-form').querySelector('.primary'); if (go.disabled) return;
   go.disabled = true;
-  try { await call('/api/join', { code: $('code').value.trim(), device: /Mobi|Android|iPhone|iPad/.test(navigator.userAgent) ? 'a phone' : 'a computer' }); $('code').value = ''; await show(); }
+  try { const r = await call('/api/join', { code: $('code').value.trim(), device: /Mobi|Android|iPhone|iPad/.test(navigator.userAgent) ? 'a phone' : 'a computer' }); $('code').value = '';
+    // Only a page that is loaded by the owner's phone may use the microphone, and a browser gives it over https alone.
+    if (r?.owner && window.isSecureContext) { location.reload(); return; } await show(); }
   catch (err) { $('join-problem').textContent = err.message; }
   go.disabled = false;
 });

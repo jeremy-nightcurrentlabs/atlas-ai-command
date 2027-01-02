@@ -22,7 +22,7 @@ export type Dict = Record<string, Said>;
 // both only the titles are taken.
 const CORE = ['adapters', 'parts/adapters', 'amd', 'api', 'asks', 'catalog', 'chromium', 'connector-signin', 'connectors', 'content', 'core', 'door', 'email', 'github', 'governor', 'gpu', 'guards', 'heat', 'jobs', 'link', 'own-tools', 'people', 'phones', 'pool', 'reminders', 'safety', 'sealed',
   'split', 'startup', 'switch', 'talks', 'tools/covers', 'tools/session', 'terminal', 'updates', 'workspace', 'brains/adapters', 'brains/chatgpt', 'brains/grok', 'brains/registry', 'brains/types', 'engines/fetch', 'engines/watch', 'parts/channels', 'parts/proof', 'parts/self-check', 'parts/talks', 'parts/together', 'parts/tuning', 'home/finds', 'home/lists', 'home/page', 'home/when', 'mail/check', 'mesh/mesh', 'mesh/router',
-  'mesh/scores', 'mesh/tasks', 'proof/card', 'proof/marker', 'proof/proof', 'proof/run', 'project-pictures-said', 'proof/strength', 'report', 'speech/speech', 'speech/talker'];
+  'mesh/scores', 'mesh/tasks', 'proof/card', 'proof/marker', 'proof/proof', 'proof/run', 'project-pictures-said', 'proof/strength', 'quiet', 'report', 'speech/speech', 'speech/talker'];
 // These tell people things on the screens, and also hold what a model is told or what Atlas writes in a chat. NOT_SHOWN takes that out.
 const MIXED = ['channels/apps', 'channels/discord', 'channels/telegram', 'answers', 'before-command', 'brains/online', 'brains/online-shared', 'flows', 'home/checkins', 'home/devices', 'home/memory', 'home/papers', 'home/pdf', 'home/routines', 'home/setup', 'home/voice',
   ...['chat-apps', 'checkins', 'devices', 'files', 'flows', 'home-setup', 'ide', 'memory', 'online', 'online-review', 'routines', 'tasks', 'team', 'voice'].map(f => 'parts/' + f)];
@@ -191,6 +191,7 @@ function html(file: string): Piece[] {
 export function pieces(): Map<string, string> {
   const all = new Map<string, string>(), add = (l: Piece[]) => { for (const p of l) if (!all.has(p.text)) all.set(p.text, p.from); };
   add(forGuests());
+  add(forPhones());
   for (const f of ['index.html', 'mesh.html']) add(html('src/ui/' + f));
   for (const f of fs.readdirSync(at('src/ui')).filter(x => x.endsWith('.js') && x !== 'words.js').sort()) add(read('src/ui/' + f));
   add(read('src/desktop/main.cjs'));
@@ -210,6 +211,12 @@ export function pieces(): Map<string, string> {
 }
 /** What people see who were invited: their page, and what the door and the line answer them. */
 function forGuests(): Piece[] { return [...html('src/ui/member/index.html'), ...read('src/ui/member/member.js'), ...read('src/ui/member/owner.js'), ...read('src/ui/member/md.js'), ...['door', 'people', 'phones', 'content', 'tools/covers', 'tools/session'].flatMap(f => read(`src/core/${f}.ts`)), ...questions()]; }
+/** What only the owner's phone shows: its pages, and what the phone desk itself answers. Kept apart, so that a guest does not wait for it. */
+function forPhones(): Piece[] { return [...fs.readdirSync(at('src/ui/member')).filter(f => f.endsWith('.js')).sort().map(f => 'src/ui/member/' + f), ...fs.readdirSync(at('src/core/phone-desk')).sort().map(f => 'src/core/phone-desk/' + f)].flatMap(f => read(f)).filter(p => !NOT_ON_PHONES.test(p.text)); }
+/** Names that the pages give to their own parts, and to looks. */
+const NOT_ON_PHONES = /^(?:[a-z]+ )?(?:ct|hm|hs|mg|wk)-|^[a-z]+ \{1\}$|^(?:chat here|clear line|not a reminder|memory|new \{1\}: \{2\}|attachment; .*|Atlas \{1\}\.png)$/;
+/** What else of the core comes onto those pages. */
+const DESK = new RegExp(String.raw`^src/core/(?:(?:answers|catalog|flows|governor|heat|quiet|reminders|startup|talks|updates|workspace|mail/check|speech/speech|home/(?:checkins|devices|lists|memory|routines|setup|voice|when)|parts/(?:checkins|devices|email|flows|home|home-setup|ide|lists|memory|reminders|routines|self-check|talks|tasks|together|voice))\.ts|catalog/seed\.json)$`);
 /** The questions of Atlas: the owner answers them on the phone too. The names of the tools stand above them. */
 function questions(): Piece[] {
   const asks = Object.entries(PICKED).filter(([f]) => !['home/paper', 'parts/code-map', 'parts/preview', 'tools/registry'].includes(f)).flatMap(([f, shown]) => read(`src/core/${f}.ts`).filter(p => shown.test(p.text)));
@@ -244,13 +251,15 @@ export function wrong(en: string, to: unknown, code: string): string {
   if (to.length > en.length * 4 + 60 || to.length * 7 < en.length) return 'has a strange length';
   return '';
 }
-const place = (code: string, guest = false) => (guest ? at('src/ui/member', `words-${code}.json`) : at('src/ui/words', `${code}.json`));
-export const load = (code: string, guest = false): Dict => (fs.existsSync(place(code, guest)) ? JSON.parse(fs.readFileSync(place(code, guest), 'utf8')) as Dict : {});
+const place = (code: string, guest: boolean | 'owner' = false) => (guest ? at('src/ui/member', `${guest === 'owner' ? 'own' : 'words'}-${code}.json`) : at('src/ui/words', `${code}.json`));
+export const load = (code: string, guest: boolean | 'owner' = false): Dict => (fs.existsSync(place(code, guest)) ? JSON.parse(fs.readFileSync(place(code, guest), 'utf8')) as Dict : {});
 /** One piece on each line, in the order of the code, so that a change is easy to read. */
 function save(code: string, d: Dict, order: Map<string, string>) {
   const write = (file: string, keys: string[]) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, `{\n${keys.map(k => `  ${JSON.stringify(k)}: ${typeof d[k] === 'string' ? JSON.stringify(d[k]) : `{ ${Object.entries(d[k]).map(([f, t]) => `${JSON.stringify(f)}: ${JSON.stringify(t)}`).join(', ')} }`}`).join(',\n')}\n}\n`); };
   write(place(code), [...order.keys()].filter(k => k in d));
-  write(place(code, true), [...new Set(forGuests().map(p => p.text))].filter(k => k in d));
+  const guests = new Set(forGuests().map(p => p.text)), all = pieces();
+  write(place(code, true), [...guests].filter(k => k in d));
+  write(place(code, 'owner'), [...new Set([...forPhones().map(p => p.text), ...[...all].filter(([, from]) => DESK.test(from)).map(([t]) => t)])].filter(k => k in d && !guests.has(k)));
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {

@@ -56,7 +56,10 @@ test('devices: no address, no hidden ones. What guards the home has to be agreed
   const v = await ask('GET /pc/home-devices'); assert.deepEqual(v.devices.map((x: any) => x.id), ['light.a', 'lock.b', 'switch.d']); assert.ok(!JSON.stringify(v).includes('10.1.2.3') && !JSON.stringify(v).includes('light.c'));
   const after = await ask('POST /pc/home-devices/set', { id: 'light.a', op: 'on' }); assert.equal(told.length, 1); assert.ok(!JSON.stringify(after).includes('10.1.2.3'));
   await assert.rejects(ask('POST /pc/home-devices/set', { id: 'lock.b', op: 'unlock' }), no(409)); await assert.rejects(ask('POST /pc/home-devices/set', { id: 'light.c', op: 'on' }), no(404)); await assert.rejects(ask('POST /pc/home-devices/set', { id: 'switch.d', op: 'on' }), no(403)); assert.equal(told.length, 1);
-  await ask('POST /pc/home-devices/set', { id: 'lock.b', op: 'unlock', sure: true }); assert.equal(told.length, 2);
+  // Without a PIN anybody who holds the phone could open the door, also by saying yes in the talk. Locking is always possible.
+  await assert.rejects(ask('POST /pc/home-devices/set', { id: 'lock.b', op: 'unlock', sure: true }), no(403)); await assert.rejects(ask('POST /pc/home/say', { text: '.device yes' }), no(403)); assert.equal(told.length, 1);
+  await ask('POST /pc/home-devices/set', { id: 'lock.b', op: 'lock', sure: true }); assert.equal(told.length, 2);
+  rig.core.safety.setPin('4071'); const { ticket } = await ask('POST /unlock', { pin: '4071' }); await ask('POST /pc/home-devices/set', { id: 'lock.b', op: 'unlock', sure: true }, ticket); assert.equal(told.length, 3);
   for (const a of ['GET /pc/home-devices/use', 'POST /pc/home-devices/use', 'POST /pc/home-devices/test', 'POST /pc/home-devices?as=delete']) await assert.rejects(ask(a, {}), no(404));
 });
 

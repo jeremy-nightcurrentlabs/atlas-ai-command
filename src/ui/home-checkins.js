@@ -90,12 +90,19 @@ function drawWhere() {
   if (!el.where.hidden) swap(el.where, choice('ck-room', 'Where Atlas tells you', list, view.space, space => save('/chat', { space })), h('span', { class: 'hint', text: 'A chat has to be encrypted, with nobody in it but you and Atlas. That is looked at again each time.' }),
     view.held ? h('p', { class: 'note warn' }, icon('warn', 18), h('span', { text: `Something was not said in that chat ${when(view.held)}, because it could not be reached or you were not alone in it. It stands on the Home screen.` })) : null);
 }
+function drawQuiet() {
+  const q = view.quiet;
+  for (const [k, t] of [['from', el.quietFrom], ['until', el.quietUntil]]) if (document.activeElement !== t) t.value = q[k];
+  swap(el.quietTop, h('h3', { text: 'Quiet hours' }),
+    h('p', { class: 'home-p', text: 'Finished work, your summary and what Atlas keeps an eye on reach your phone when the quiet ends. Reminders still come, and questions come without a sound. Until then this PC reads nothing aloud by itself but reminders.' }),
+    tick('ck-quiet-on', q.on, 'Quiet hours', on => save('/quiet', { on })));
+}
 function draw() {
   if (!el.root) return;
   el.wait.hidden = !!view; el.body.hidden = !view;
   if (!view) { swap(el.wait, error ? h('span', { class: 'note bad', text: error }) : 'One moment...'); return; }
   swap(el.meta, view.eye.on && view.eye.list.length ? `Keeps an eye on ${plural(view.eye.list.length, 'thing')}` : '');
-  drawBrief(); drawEye(); drawWhere();
+  drawBrief(); drawEye(); drawWhere(); drawQuiet();
 }
 
 export const panel = {
@@ -114,11 +121,17 @@ export const panel = {
     el.text = h('input', { type: 'text', id: 'ck-text', maxlength: 200, autocomplete: 'off', 'data-key': 'ck-text', placeholder: 'Tell me if rain is coming' });
     const go = h('button', { type: 'submit', class: 'btn', 'data-key': 'ck-add' }, icon('plus', 16), h('span', { text: 'Add' }));
     el.add = h('form', { class: 'field ck-add', onsubmit: async e => { e.preventDefault(); const text = el.text.value.trim(); if (!text) { el.text.focus(); return; } await act(go, async () => { if (await save('/list', { text })) el.text.value = ''; }); el.text.focus(); } }, h('label', { for: 'ck-text', text: 'One more thing' }), h('div', { class: 'row' }, el.text, go));
-    for (const k of ['briefTop', 'briefMore', 'eyeTop', 'eyeMore', 'where']) el[k] = h('div', { class: 'ck-' + k.toLowerCase() });
+    for (const [k, name] of [['from', 'quietFrom'], ['until', 'quietUntil']]) {
+      const t = el[name] = h('input', { type: 'time', id: `ck-quiet-${k}`, 'data-key': `ck-quiet-${k}` });
+      t.addEventListener('blur', () => { if (view && t.value && t.value !== view.quiet[k]) save('/quiet', { [k]: t.value }); });
+      t.addEventListener('keydown', e => { if (e.key === 'Enter') t.blur(); });
+    }
+    for (const k of ['quietTop', 'briefTop', 'briefMore', 'eyeTop', 'eyeMore', 'where']) el[k] = h('div', { class: 'ck-' + k.toLowerCase() });
     el.days = h('div', { class: 'seg-buttons ck-days', role: 'group', 'aria-label': 'On these days' });
     el.body = h('div', { hidden: true }, h('div', { class: 'ck-two' },
       h('div', {}, el.briefTop, h('div', { class: 'ck-fields ck-when' }, h('div', { class: 'field' }, h('label', { for: 'ck-time', text: 'At' }), el.time), h('div', { class: 'field' }, h('label', { text: 'On' }), el.days), el.lateBox, h('div', { class: 'field' }, h('label', { for: 'ck-name', text: 'It greets you as' }), el.name, h('span', { class: 'hint', id: 'ck-name-hint', text: 'Leave it empty for no name.' }))), el.briefMore),
-      h('div', {}, el.eyeTop, el.add, el.eyeMore)), el.where);
+      h('div', {}, el.eyeTop, el.add, el.eyeMore)), el.where,
+      h('div', { class: 'ck-where' }, el.quietTop, h('div', { class: 'ck-fields' }, h('div', { class: 'field' }, h('label', { for: 'ck-quiet-from', text: 'From' }), el.quietFrom), h('div', { class: 'field' }, h('label', { for: 'ck-quiet-until', text: 'Until' }), el.quietUntil))));
     el.root = h('section', { class: 'panel', id: 'home-checkins' }, h('div', { class: 'panel-head' }, h('h2', { text: 'Automatic updates' }), el.meta), el.wait, el.body);
     let seen = '';
     live.on('state', st => { const k = JSON.stringify([st.parts?.checkins, st.parts?.home?.watching, st.parts?.email, st.parts?.channels, (st.brains || []).length]); if (k !== seen) { seen = k; if (el.root.offsetParent) load(); } });

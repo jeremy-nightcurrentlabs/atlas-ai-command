@@ -116,6 +116,7 @@ jobs:
           # The Rust side calls this by its name. The trials use another build, so only this shows that the build for people still has it.
           mkdir dex; unzip -q "$apk" 'classes*.dex' -d dex; "$tools/dexdump" dex/*.dex > dex.txt
           grep -q "name *: 'atlasNotify'" dex.txt || { echo '::error::Notifications were left out of the app'; exit 1; }
+          grep -q "name *: 'atlasMic'" dex.txt || { echo '::error::The microphone was left out of the app'; exit 1; }
           if [ "$SIGNED" = yes ]; then cp "$apk" "out/files/Atlas-$v-android.apk"; cp "$aab" "out/files/Atlas-$v-android.aab"
           else cp "$apk" "out/files/Atlas-$v-android-test.apk"; fi
           ls -la out/files

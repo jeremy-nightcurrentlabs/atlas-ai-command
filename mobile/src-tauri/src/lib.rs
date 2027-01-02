@@ -8,6 +8,8 @@
 //!   - A page from a PC can not call the app: only the app's own page has the permission (capabilities/main.json).
 //!     It can ask to go back to the list, by opening `atlas-pcs:`, and on Android to switch notifications for itself,
 //!     by opening `atlas-notify:on` or `atlas-notify:off`. MainActivity.kt decides about that.
+//!   - On Android it can also ask to be spoken to, by opening `atlas-mic:on`. MainActivity.kt asks the person, and Ear.kt records. The
+//!     web view itself gives no page the microphone there. On an iPhone the web view does, and asks the person each time a page wants it.
 //!   - The sign-in is the cookie the PC sets. The app never reads it, except on Android to fetch a file from that PC, and to wait for its
 //!     questions when notifications are on (Watch.kt).
 mod address;
@@ -20,7 +22,7 @@ mod trial;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
-use tauri::webview::{Color, NewWindowResponse, PageLoadEvent};
+use tauri::webview::{Color, NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse};
 use tauri::{AppHandle, Manager, State, Url, WebviewUrl, WebviewWindowBuilder};
 
 const WINDOW: &str = "main";
@@ -77,21 +79,22 @@ fn open_pc(app: AppHandle, now: State<'_, Now>, pc: String, code: Option<String>
 #[tauri::command]
 fn forget(app: AppHandle, pc: &str) {
     if address::exact(pc).is_some() {
-        notify(&app, format!("gone {pc}"));
+        tell(&app, "atlasNotify", format!("gone {pc}"));
+        tell(&app, "atlasMic", format!("gone {pc}"));
     }
     pins::put(pc, None);
 }
 
-/// Tells MainActivity.kt something about notifications: atlasNotify() there. Only Android has them.
+/// Tells MainActivity.kt something about notifications or the microphone: atlasNotify() and atlasMic() there. Only Android has them.
 #[cfg_attr(not(target_os = "android"), allow(unused_variables))]
-fn notify(app: &AppHandle, what: String) {
+fn tell(app: &AppHandle, whom: &'static str, what: String) {
     #[cfg(target_os = "android")]
     if let Some(w) = app.get_webview_window(WINDOW) {
         let _ = w.with_webview(move |view| {
             view.jni_handle().exec(move |env, activity, _| {
                 let done = env
                     .new_string(&what)
-                    .and_then(|s| env.call_method(activity, "atlasNotify", "(Ljava/lang/String;)V", &[(&s).into()]).map(|_| ()));
+                    .and_then(|s| env.call_method(activity, whom, "(Ljava/lang/String;)V", &[(&s).into()]).map(|_| ()));
                 if done.is_err() {
                     // An error left standing would end the app at the next call.
                     let _ = env.exception_clear();
@@ -125,12 +128,29 @@ fn may_show(app: &AppHandle, url: &Url) -> bool {
         // Three words and no more. Which PC it is about is not for the page to say.
         if let what @ ("on" | "off" | "ask") = url.path() {
             let (app, what) = (app.clone(), what.to_owned());
-            tauri::async_runtime::spawn(async move { notify(&app, what) });
+            tauri::async_runtime::spawn(async move { tell(&app, "atlasNotify", what) });
+        }
+        return false;
+    }
+    if url.scheme() == "atlas-mic" {
+        if let what @ ("on" | "off") = url.path() {
+            let (app, what) = (app.clone(), what.to_owned());
+            tauri::async_runtime::spawn(async move { tell(&app, "atlasMic", what) });
         }
         return false;
     }
     let home = Url::parse(HOME).unwrap();
     (url.scheme() == home.scheme() && url.host_str() == home.host_str() && url.port() == home.port()) || app.state::<Now>().is_on(url)
+}
+
+/// What a page may ask the web view itself for. Without this it would get the microphone unasked once the app has it, whosever PC it is from.
+fn may_use(kind: PermissionKind) -> PermissionResponse {
+    match kind {
+        PermissionKind::Camera => PermissionResponse::Deny,
+        PermissionKind::Microphone if cfg!(target_os = "android") => PermissionResponse::Deny,
+        // The person is asked, with the address of the PC in the question.
+        _ => PermissionResponse::Default,
+    }
 }
 
 /// On iPhone a file is saved where the Files app shows it: "On My iPhone", Atlas. Android does this in MainActivity.kt.
@@ -172,6 +192,7 @@ pub fn run() {
                 .initialization_script(include_str!("on-pc.js"))
                 .on_navigation(move |url| may_show(&asked, url))
                 .on_new_window(|_, _| NewWindowResponse::Deny)
+                .on_permission_request(|_, kind| may_use(kind))
                 .on_page_load(|window, page| {
                     let now = window.state::<Now>();
                     if !now.is_on(page.url()) {

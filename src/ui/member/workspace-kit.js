@@ -33,8 +33,10 @@ export function kindOf(name) {
   return /^(?:png|jpe?g|gif|webp|bmp|ico|svg|avif)$/.test(end) ? 'picture' : /^(?:md|markdown|txt|pdf|docx?|rtf|log)$/.test(end) ? 'text' : /^(?:csv|tsv|xlsx?|sqlite|db)$/.test(end) ? 'table'
     : /^(?:[cm]?[jt]sx?|json|html?|css|s[ac]ss|py|rs|go|java|cs|c|h|cpp|hpp|php|rb|sh|ps1|bat|sql|ya?ml|toml|xml|ini|swift|kt|lua|vue|svelte)$/.test(end) ? 'code' : 'file';
 }
-/** What else can be done with a file or folder. It stands on the page itself, because the bar has the menu of the whole app. */
-export function moreButton(run) { const b = barButton('What you can do with it', 'dots', run); b.classList.add('wk-tool'); return b; }
+/** What else can be done with a file or folder. On these pages it takes the place of the menu of the whole app (workspace.css), so that there is one menu. */
+export const moreButton = run => barButton('What you can do with it', icon('dots', 22), run);
+/** A small button beside what there is to say about a file. */
+export function toolButton(label, pic, run) { const b = barButton(label, icon(pic), run); b.classList.add('wk-tool'); return b; }
 /** A button of the bar at the top. */
 export function barButton(label, pic, run) { const b = button(undefined, 'icon-btn', run); b.setAttribute('aria-label', label); b.append(pic instanceof Node ? pic : icon(pic, 22)); return b; }
 export function swap(place, ...parts) { place.textContent = ''; place.append(...parts.flat().filter(Boolean)); }
@@ -111,19 +113,39 @@ export function wrapSwitch(el, prose) {
   const b = button(undefined, 'icon-btn wk-tool', () => { const on = el.classList.toggle('wrap'); b.setAttribute('aria-pressed', String(on)); try { localStorage.setItem(WRAP, on ? '1' : '0'); } catch { /* it lasts as long as the page */ } });
   b.append(icon('wrap')); b.setAttribute('aria-label', 'Wrap long lines'); b.setAttribute('aria-pressed', String(el.classList.contains('wrap'))); return b;
 }
-/** A text with the numbers of its lines. line: the one to go to. A long text is drawn piece by piece as it is read. */
+/** Where words stand in lines: [line, from, to]. Capitals make no difference. */
+export function matches(lines, words) {
+  const out = []; if (!words) return out; const re = new RegExp(words.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`), 'giu');
+  for (const [i, l] of lines.entries()) for (const m of l.slice(0, LONG).matchAll(re)) out.push([i, m.index, m.index + m[0].length]);
+  return out;
+}
+/**
+ * A text with the numbers of its lines. line: the one to go to. A long text is drawn piece by piece as it is read.
+ * find(words) marks them and gives how many there are. go(step) goes on to the next, or back, and gives which one it is.
+ */
 export function codeView(text, { line = 0, prose = false } = {}) {
   const lines = text.replaceAll('\r\n', '\n').split('\n'), el = make('div', 'wk-code' + (wrapped(prose) ? ' wrap' : '')), all = make('div', 'wk-lines'), end = make('div', 'wk-end');
   if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop();
   el.tabIndex = 0; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'The text of this file'); el.setAttribute('translate', 'no'); el.style.setProperty('--digits', String(lines.length).length);
-  let done = 0; const more = to => {
+  let done = 0, by = new Map(), hits = [], now = -1; const shown = i => (lines[i].length > LONG ? lines[i].slice(0, LONG) + ' ...' : lines[i]) || ' ';
+  const write = (d, i) => {
+    const t = shown(i); let from = 0; d.textContent = '';
+    for (const h of by.get(i) ?? []) { d.append(t.slice(from, h[1]), make('mark', h === hits[now] ? 'now' : '', t.slice(h[1], h[2]))); from = h[2]; }
+    d.append(t.slice(from));
+  }, again = some => { for (const i of some) if (i < done) write(all.children[i], i); };
+  const more = to => {
     const part = document.createDocumentFragment();
-    for (; done < Math.min(to, lines.length); done++) { const t = lines[done], d = make('div', done + 1 === line ? 'wk-l here' : 'wk-l', (t.length > LONG ? t.slice(0, LONG) + ' ...' : t) || ' '); d.dataset.n = done + 1; part.append(d); }
+    for (; done < Math.min(to, lines.length); done++) { const d = make('div', done + 1 === line ? 'wk-l here' : 'wk-l'); write(d, done); d.dataset.n = done + 1; part.append(d); }
     all.append(part); if (done >= lines.length) { watch?.disconnect(); end.remove(); }
   };
   const watch = window.IntersectionObserver ? new IntersectionObserver(seen => { if (seen.some(s => s.isIntersecting)) more(done + STEP); }, { rootMargin: '1200px' }) : null;
   el.append(all, end); more(watch ? Math.max(STEP, line + 200) : lines.length); if (done < lines.length) watch.observe(end);
   if (line) setTimeout(() => all.querySelector('.here')?.scrollIntoView({ block: 'center' }));
+  el.find = words => { const was = [...by.keys()]; hits = matches(lines, words); now = -1; by = new Map(); for (const h of hits) { const l = by.get(h[0]); if (l) l.push(h); else by.set(h[0], [h]); } again(new Set([...was, ...by.keys()])); return hits.length; };
+  el.go = step => {
+    if (!hits.length) return 0; const was = hits[now]; now = now < 0 ? (step < 0 ? hits.length - 1 : 0) : (now + step + hits.length) % hits.length;
+    const at = hits[now][0]; if (at >= done) more(at + 200); again(was ? [was[0], at] : [at]); el.scrollLeft = 0; all.querySelector('mark.now')?.scrollIntoView({ block: 'center', inline: 'nearest' }); return now + 1;
+  };
   return el;
 }
 

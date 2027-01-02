@@ -3,6 +3,7 @@
 import { make, box, button, icon, ask, pc, dialog, section, segments, empty, put, calmly, isOpen } from './kit.js';
 import { S, at, views, when, plural, named, barButton, swap, item, fill, toChat } from './workspace-kit.js';
 import { folder, add, openSearch, openKept, dropDrafts } from './workspace-files.js';
+import { stopUploads } from './workspace-upload.js';
 import { drawChanges, drawHistory } from './workspace-git.js';
 import { hasTests, readTests, resultWords, openTests, readWork, openWork, working } from './workspace-work.js';
 
@@ -100,5 +101,5 @@ export const workspace = {
     acts.search ??= barButton('Search in the files', icon('search', 22), openSearch); acts.add ??= barButton('Add', icon('add', 22), () => add('')); acts.ask ??= barButton('Ask Atlas', 'spark', () => toChat());
     for (const b of [acts.search, acts.ask]) b.hidden = !S.ws; acts.add.hidden = !S.ws?.write; return [acts.search, acts.add, acts.ask];
   },
-  clear() { dropDrafts(); try { localStorage.removeItem(LAST); } catch { /* nothing is kept here */ } views.clear(); hints.clear(); Object.assign(S, { all: null, ws: null, git: null, log: null, tests: null, work: null, jobs: [], note: '', failed: '' }); S.off.clear(); S.met.clear(); tab = 'files'; drawnTab = ''; atWork = ''; },
+  clear() { stopUploads(); dropDrafts(); try { localStorage.removeItem(LAST); } catch { /* nothing is kept here */ } views.clear(); hints.clear(); Object.assign(S, { all: null, ws: null, git: null, log: null, tests: null, work: null, jobs: [], note: '', failed: '' }); S.off.clear(); S.met.clear(); tab = 'files'; drawnTab = ''; atWork = ''; },
 };

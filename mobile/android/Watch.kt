@@ -71,7 +71,7 @@ internal object Watching {
 }
 
 /**
- * Says when Atlas needs an answer, and when work has ended. There is no server in between, so the phone itself keeps one quiet line
+ * Says when Atlas needs an answer, when work has ended, and what Atlas says by itself: reminders, the summary of the day, and what it keeps an eye on. There is no server in between, so the phone itself keeps one quiet line
  * open to the PC. Off until it is switched on in the menu of the PC's page.
  *
  * It runs as a program of its own (android:process in prepare.mjs): it goes on when the app is swiped away, and when it breaks down,
@@ -81,13 +81,22 @@ class Watch : Service() {
   private class Ask(val id: String, val title: String)
   private class Done(val id: String, val title: String, val ok: Boolean)
 
+  /** Something Atlas says by itself. buttons: it is a reminder that can be put off or ticked off without the PIN. */
+  private class Said(val id: String, val title: String, val text: String, val buttons: Boolean)
+
   /** Going on makes no sense. The words are for the person. */
   private class Out(val words: String, val old: Boolean) : Exception(words)
+
+  /** The PC said no to what was sent. */
+  private class Refused(val code: Int) : IOException("code $code")
 
   private val main = Handler(Looper.getMainLooper())
   private var notes: NotificationManager? = null
   private var line: Line? = null
   private var asks: List<Ask>? = null
+
+  /** It is quiet on the PC: questions come without a sound. */
+  private var quiet = false
 
   /** Questions that were shown once. One that was swiped away does not come back by itself. */
   private val shown = mutableSetOf<String>()
@@ -105,6 +114,7 @@ class Watch : Service() {
       notes.createNotificationChannel(NotificationChannel(WATCHING, "Watching your PC", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
       notes.createNotificationChannel(NotificationChannel(QUESTIONS, "Questions", NotificationManager.IMPORTANCE_HIGH))
       notes.createNotificationChannel(NotificationChannel(FINISHED, "Finished work", NotificationManager.IMPORTANCE_DEFAULT))
+      notes.createNotificationChannel(NotificationChannel(HOME, "Reminders and Home", NotificationManager.IMPORTANCE_HIGH))
       getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
     } catch (e: Exception) {
       Log.w("Atlas", "Watching begins without all it needs", e)
@@ -119,6 +129,8 @@ class Watch : Service() {
       if (Build.VERSION.SDK_INT >= 34) startForeground(WATCH, watching(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(WATCH, watching())
       if (intent?.hasExtra(FRONT) == true) front = intent.getBooleanExtra(FRONT, false)
       if (line?.who != now) {
+        // Another PC knows nothing of the reminders of this one.
+        if (line != null && line?.who?.pc?.substringAfter("//") != now.pc.substringAfter("//")) clear(true)
         line?.end()
         asks = null
         shown.clear()
@@ -128,6 +140,7 @@ class Watch : Service() {
       } else if (front) {
         line?.hurry(false)
       }
+      if (intent?.action == TEND) tend(intent.data)
       // A moment later, so that a question does not flash up when somebody only looks away from the app for a second.
       if (front) show() else main.postDelayed({ show() }, 3000)
       return START_STICKY
@@ -159,15 +172,16 @@ class Watch : Service() {
     } catch (e: Exception) {
       // It was never registered.
     }
-    clear()
+    clear(true)
     super.onDestroy()
   }
 
   // ---------- what is shown
 
-  private fun clear() {
+  /** all: also what Atlas said by itself. That stays when the app is opened, because no page shows a reminder that was due. */
+  private fun clear(all: Boolean) {
     try {
-      notes?.activeNotifications?.filter { it.id == ASKS || it.id == DONE }?.forEach { notes?.cancel(it.tag, it.id) }
+      notes?.activeNotifications?.filter { it.id == ASKS || it.id == DONE || (all && it.id == SAID) }?.forEach { notes?.cancel(it.tag, it.id) }
     } catch (e: Exception) {
       Log.w("Atlas", "Notifications could not be taken away", e)
     }
@@ -187,14 +201,17 @@ class Watch : Service() {
     try {
       if (inFront()) {
         shown.clear()
-        return clear()
+        return clear(false)
       }
       val ids = open.map { it.id }.toSet()
       shown.retainAll(ids)
       notes?.activeNotifications?.filter { it.id == ASKS && it.tag !in ids }?.forEach { notes?.cancel(it.tag, ASKS) }
       for (ask in open) if (shown.add(ask.id)) {
         val hidden = note(QUESTIONS, "Atlas needs your answer", null).build()
-        notes?.notify(ask.id, ASKS, note(QUESTIONS, "Atlas needs your answer", ask.title).setPublicVersion(hidden).setCategory(Notification.CATEGORY_REMINDER).build())
+        val note = note(QUESTIONS, "Atlas needs your answer", ask.title).setPublicVersion(hidden).setCategory(Notification.CATEGORY_REMINDER)
+        // One of a group whose first one alone may ring, and there is none: that is how Android keeps a single one silent.
+        if (quiet) note.setGroup("quiet").setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
+        notes?.notify(ask.id, ASKS, note.build())
       }
     } catch (e: Exception) {
       Log.w("Atlas", "A question could not be shown", e)
@@ -208,6 +225,47 @@ class Watch : Service() {
       notes?.notify(done.id, DONE, note(FINISHED, (if (done.ok) "Finished: " else "Did not finish: ") + done.title, null).setPublicVersion(hidden).build())
     } catch (e: Exception) {
       Log.w("Atlas", "Finished work could not be shown", e)
+    }
+  }
+
+  /** Also while the app is in front: a reminder is meant for this very minute, whatever page is open. */
+  private fun told(all: List<Said>) {
+    for (said in all) try {
+      notes?.notify(said.id, SAID, note(said).build())
+    } catch (e: Exception) {
+      Log.w("Atlas", "A reminder could not be shown", e)
+    }
+  }
+
+  private fun note(said: Said): Notification.Builder {
+    val note = note(HOME, said.title, said.text).setStyle(Notification.BigTextStyle().bigText(said.text))
+      .setPublicVersion(note(HOME, said.title, null).build()).setCategory(Notification.CATEGORY_REMINDER)
+    if (said.buttons) for ((words, what) in listOf("Done" to "done", "In 10 minutes" to "later")) {
+      // The address makes each button one of its own. It leads only to this service, which nobody else may start.
+      val press = Intent(this, Watch::class.java).setAction(TEND).setData(Uri.parse("reminder:${said.id}/$what"))
+      note.addAction(Notification.Action.Builder(null, words, PendingIntent.getService(this, 0, press, PendingIntent.FLAG_IMMUTABLE)).build())
+    }
+    return note
+  }
+
+  /** A button of a reminder was pressed. What did not work is said in its place, with the words of the reminder. */
+  private fun tend(what: Uri?) {
+    val (id, how) = Regex("([0-9a-f]{12})/(done|later)").matchEntire(what?.schemeSpecificPart ?: return)?.destructured ?: return
+    val line = line ?: return
+    val words = notes?.activeNotifications?.find { it.id == SAID && it.tag == id }?.notification?.extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
+    notes?.cancel(id, SAID)
+    thread {
+      val bad = try {
+        line.send("/api/owner/told/$id", JSONObject().put("later", how == "later"))
+        return@thread
+      } catch (e: Exception) {
+        Log.i("Atlas", "The PC did not take it: $e")
+        (e as? Refused)?.code ?: 0
+      }
+      // Gone on the PC already: then there is nothing left to tick off.
+      if (bad == 404 && how == "done") return@thread
+      val why = if (bad == 423) "Your PC asks for the PIN. Tap to open Atlas." else if (bad == 0) "Your PC could not be reached. Try again." else "That did not work. Tap to open Atlas."
+      main.post { if (this.line === line) told(listOf(Said(id, "Reminder", "$why\n$words".trim(), bad == 0))) }
     }
   }
 
@@ -368,6 +426,8 @@ class Watch : Service() {
       val now = get("/api/owner/news?since=$since")
       val open = rows(now, "asks").map { Ask(it.getString("id"), short(it.optString("title"))) }
       val done = if (since == 0L) emptyList() else rows(now, "done").filter { it.optLong("at") > since }.map { Done(it.getString("id"), short(it.optString("title")), it.optBoolean("ok", true)) }
+      val told = if (since == 0L) emptyList() else rows(now, "told").filter { it.optLong("at") > since }
+        .map { Said(it.getString("id"), short(it.optString("title")), lines(it.optString("text")), it.optBoolean("buttons") && ID.matches(it.getString("id"))) }
       val at = now.optLong("at")
       if (at > 0 && at != since) try {
         file.writeText(JSONObject().put("pc", who.pc).put("at", at).toString())
@@ -376,13 +436,19 @@ class Watch : Service() {
       }
       say {
         asks = open
+        quiet = now.optBoolean("quiet")
         show()
         finished(done)
+        told(told)
       }
     }
 
-    private fun rows(all: JSONObject, name: String) = all.optJSONArray(name).let { l -> (0 until minOf(l?.length() ?: 0, 20)).mapNotNull { l?.optJSONObject(it) } }
+    private fun rows(all: JSONObject, name: String) = all.optJSONArray(name).let { l -> (0 until minOf(l?.length() ?: 0, 30)).mapNotNull { l?.optJSONObject(it) } }
     private fun short(words: String) = words.replace(Regex("\\s+"), " ").trim().take(200)
+    private fun lines(words: String) = words.lines().map { short(it) }.filter { it.isNotEmpty() }.take(8).joinToString("\n")
+
+    /** Sends something small. It throws when the PC did not take it. */
+    fun send(path: String, what: JSONObject) = ask(path, 20_000, what.toString().toByteArray()).disconnect()
 
     private fun get(path: String): JSONObject {
       val line = ask(path, 20_000)
@@ -407,7 +473,7 @@ class Watch : Service() {
     /** Plain http goes only through a VPN, which encrypts it. Without one the sign-in would go in the open to whoever has this address on the network the phone is in now. */
     private fun closed() = who.pc.startsWith("https://") || getSystemService(ConnectivityManager::class.java).let { it.getNetworkCapabilities(it.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
 
-    private fun ask(path: String, silence: Int): HttpURLConnection {
+    private fun ask(path: String, silence: Int, what: ByteArray? = null): HttpURLConnection {
       if (!closed()) throw IOException("Tailscale or the VPN is off")
       val line = URL(who.pc + path).openConnection() as HttpURLConnection
       if (line is HttpsURLConnection) OwnPc.only(this@Watch, line)
@@ -417,11 +483,18 @@ class Watch : Service() {
       line.readTimeout = silence
       line.setRequestProperty("Cookie", who.cookie)
       line.setRequestProperty("Accept-Encoding", "identity")      // packed, an event could wait for the next one
-      open = line
+      if (what == null) open = line
       if (over) throw IOException("switched off")
+      if (what != null) {
+        line.doOutput = true
+        line.setRequestProperty("Content-Type", "application/json")
+        line.setFixedLengthStreamingMode(what.size)      // and so it is never sent twice
+        line.outputStream.use { it.write(what) }
+      }
       val code = line.responseCode
       if (code == 200) return line
       line.disconnect()
+      if (what != null) throw Refused(code)
       if (code == 401) throw Out(SIGNED_OUT, false)
       // Before this it has said that this is the owner's phone, so the PC only does not know the question.
       if (code == 404 && path.startsWith("/api/owner/")) throw Out("Notifications need a newer Atlas on your PC. They are off now.", true)
@@ -433,14 +506,19 @@ class Watch : Service() {
     const val OFF = "com.atlasaicommand.mobile.OFF"
     const val OPEN = "com.atlasaicommand.mobile.OPEN"
     const val FRONT = "front"
+    private const val TEND = "com.atlasaicommand.mobile.TEND"
     private const val WATCHING = "watching"
     private const val QUESTIONS = "questions"
     private const val FINISHED = "finished"
+    private const val HOME = "home"
     private const val WATCH = 1
     private const val ASKS = 2
     private const val DONE = 3
     private const val TOLD = 4
+    private const val SAID = 5
     private const val SIGNED_OUT = "This phone is no longer signed in"
+
+    private val ID = Regex("[0-9a-f]{12}")
 
     /** Seconds between two tries. */
     private val PAUSES = intArrayOf(2, 5, 15, 30, 60, 120, 300)

@@ -464,6 +464,35 @@ try {
     }
   });
 
+  // The microphone: the app records by itself and hands the sound to the page. An emulator gives silence, which is enough to see that it arrives.
+  if (app.adb) await part('microphone', async () => {
+    const adb = (...a) => app.adb('shell', ...a), seen = () => run(`return window.trialHeard;`);
+    adb('pm', 'grant', APP, 'android.permission.RECORD_AUDIO');
+    await run(`window.trialHeard = []; window.trialWants = true; window.atlasHeard = (what, more) => { window.trialHeard.push([what, more.length, more.slice(0, 8)]); return window.trialWants; };`);
+    assert.equal(await run(`return window.atlasMic;`), 'app');
+    // Without a touch nothing begins. The last one was longer ago than the three seconds that count.
+    await sleep(4000); await run(`location.href = 'atlas-mic:on';`); await until('a no', async () => (await seen()).some(x => x[0] === 'no'));
+    assert.ok(!(await seen()).some(x => x[0] === 'sound'), 'it must not listen without a touch');
+    // A key counts as a touch. The app then asks whether this PC may be spoken to, because the yes of Android counts for the whole app.
+    await run(`window.trialHeard = [];`); adb('input', 'keyevent', 'KEYCODE_SHIFT_LEFT'); await run(`location.href = 'atlas-mic:on';`);
+    const box = await until('the question of the app', () => { const all = app.adb('exec-out', 'uiautomator', 'dump', '/dev/tty'); return /text="Allow"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/i.exec(all); }, 60_000);
+    await app.picture('mic-1-question');
+    assert.deepEqual(await seen(), [], 'it must not listen before the yes');
+    const [x1, y1, x2, y2] = box.slice(1).map(Number); adb('input', 'tap', String(Math.round((x1 + x2) / 2)), String(Math.round((y1 + y2) / 2)));
+    await until('an answer of the microphone', async () => (await seen()).length > 0);
+    if ((await seen())[0][0] === 'no') { console.log('This emulator has no microphone, so the sound was not looked at.'); return; }
+    await until('half a second of sound', async () => (await seen()).filter(x => x[0] === 'sound' && x[1] > 1000).length >= 5);
+    await app.picture('mic-2-on');
+    await run(`location.href = 'atlas-mic:off';`); await sleep(1500); const n = (await seen()).length; await sleep(1500); assert.equal((await seen()).length, n, 'it must be over at once');
+    // A page that does not want the sound any more gets none, and whoever leaves the app is not listened to.
+    await run(`window.trialHeard = []; window.trialWants = false;`); adb('input', 'keyevent', 'KEYCODE_SHIFT_LEFT'); await run(`location.href = 'atlas-mic:on';`); await until('the first word', async () => (await seen()).length > 0); await sleep(2000);
+    assert.ok((await seen()).length <= 4, 'it must stop when nobody takes the sound');
+    await run(`window.trialHeard = []; window.trialWants = true;`); adb('input', 'keyevent', 'KEYCODE_SHIFT_LEFT'); await run(`location.href = 'atlas-mic:on';`); await until('sound again', async () => (await seen()).some(x => x[0] === 'sound'));
+    await app.leave(); await sleep(2000); await app.back(); const late = (await seen()).length; await sleep(1500); assert.equal((await seen()).length, late, 'it must end when the app is left');
+    await run(`delete window.atlasHeard;`);
+    step('The microphone begins only after a touch and a yes for this PC, its sound reaches the page, and it ends with the page and the app');
+  });
+
   // Another certificate at the same address: the app says so, and the web view itself refuses it too.
   await part('changed', async () => {
   await ask('home');

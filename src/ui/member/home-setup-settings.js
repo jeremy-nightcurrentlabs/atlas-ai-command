@@ -1,6 +1,7 @@
 // The settings of the home assistant on the phone: one list with what each one is now, and a page for each that has more to it. All of
 // them are kept on the PC and are the ones of its own screens (../home-checkins.js, ../home-memory.js). A change counts at once.
 import { make, box, button, icon, own, pc, dialog, sure, say, section, link, named, toggle as switchOf, segments, empty, press, put, calmly, open } from './kit.js';
+import { wantsEars } from './voice.js';
 import { askInternet, clock, daysField, daysWords, field, input, look, note, select, townBox, two, when } from './home-setup-parts.js';
 
 const AGAIN = 20_000, FEW = 6, LONGEST = 500;      // from how many memories on a search box helps, and letters in one of them
@@ -65,7 +66,8 @@ export function settings({ setup }) {
       all.push(['self', section('By itself',
         link('sun', 'Your summary of the day', 'What the day brings, in one message.', brief, b.on ? clock(b.at) : 'Off'),
         link('search', 'Keep an eye on', 'Speaks up when something on your list happens.', eye, e.on ? String(e.list.length) : 'Off'),
-        c.rooms.length || c.space ? link('chat', 'Where Atlas tells you', 'On the Home screen, and in a chat if you like.', where, c.space ? room ? own(make('span', 'mg-value', room.name)) : 'In a chat' : 'Home') : null)]);
+        c.rooms.length || c.space ? link('chat', 'Where Atlas tells you', 'On the Home screen, and in a chat if you like.', where, c.space ? room ? own(make('span', 'mg-value', room.name)) : 'In a chat' : 'Home') : null,
+        c.quiet ? link('clock', 'Quiet hours', c.quiet.on ? `From ${clock(c.quiet.from)} to ${clock(c.quiet.until)}, only reminders make a sound.` : 'A time in which only reminders make a sound.', quiet, c.quiet.on ? 'On' : 'Off') : null)]);
     }
     all.push(['you', section('About you',
       m ? link('home', 'Where you live', 'For the weather, and for what is on near you.', town, m.place.town ? own(make('span', 'mg-value', m.place.town)) : 'Not set') : null,
@@ -73,6 +75,8 @@ export function settings({ setup }) {
     if (v) all.push(['voice', section('Voice on the PC', flick('Read answers aloud', 'You hear them at the PC, not on this phone.', v.settings.aloud, aloud => save('voice', '/home-voice/settings', { aloud }, aloud ? 'Atlas reads its answers aloud.' : 'Saved.')),
       flick('Read reminders aloud', 'When they are due, while Atlas is open in a window.', v.settings.reminders, reminders => save('voice', '/home-voice/settings', { reminders }, reminders ? 'Atlas reads your reminders aloud.' : 'Saved.')),
       link('chat', 'How it sounds', 'Who speaks, and how fast.', voice, SPEED[v.settings.speed] ?? ''))]);
+    // This phone could be spoken to, and only the PC does not write it down yet.
+    if (v && wantsEars()) all.push(['ears', note('chat', 'You can talk to Atlas on this phone once speech to text is on your PC. You get it there, under "Voice".')]);
     if (s) {
       const done = !!s.doneAt, begun1 = Object.keys(s.answers).length > 0;
       all.push(['setup', section('Set-up', link('list', done ? 'Go through the set-up again' : begun1 ? 'Go on with the set-up' : 'Set up Home', done ? 'Your answers, the plan, and what came of it.' : 'Atlas asks about your day and makes a plan of it.', setup, begun1 || done ? `${s.counts.done} of ${s.counts.all}` : ''))]);
@@ -156,6 +160,16 @@ export function settings({ setup }) {
       return [['pick', picks(all, c.space, space => keep('checkins', '/home-checkins/chat', { space }), 'Where Atlas tells you')], ['why', make('p', 'small hs-pad', 'A chat has to be encrypted, with nobody in it but you and Atlas. That is looked at again each time.')],
         ['held', c.held ? note('no', `Something was not said in that chat ${when(c.held, c.now)}, because it could not be reached or you were not alone in it. It stands on the Home screen.`, 'bad') : null]];
     });
+  }
+  /** One setting for the phones and the PC, by the clock of the PC. */
+  function quiet() {
+    const q = () => now.checkins.quiet, from = input('time', q().from), until = input('time', q().until);
+    const set = async (body, words) => { await keep('checkins', '/home-checkins/quiet', body, words); from.value = q().from; until.value = q().until; };
+    for (const [k, t] of [['from', from], ['until', until]]) t.addEventListener('change', () => { if (!t.value) t.value = q()[k]; else if (t.value !== q()[k]) set({ [k]: t.value }, 'Saved.'); });
+    const a = field('From', from), z = field('Until', until); a.classList.add('hs-line'); z.classList.add('hs-line');
+    over('Quiet hours', () => [
+      ['on', section('What it does', flick('Quiet hours', 'Finished work, your summary and what Atlas keeps an eye on reach your phone when the quiet ends. Reminders still come, and questions come without a sound.', q().on, on => save('checkins', '/home-checkins/quiet', { on }, on ? 'Quiet hours are on.' : 'Quiet hours are off.')))],
+      ['when', box('mg-card hs-form', a, z)], ['pc', make('p', 'small hs-pad', 'The times are those of your PC. Until the quiet ends, it reads nothing aloud by itself but reminders.')]]);
   }
   /** One of a list: [[value, words, theirs, more], ...]. */
   function picks(all, chosen, pick, label) {

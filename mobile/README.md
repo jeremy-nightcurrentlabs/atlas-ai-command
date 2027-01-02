@@ -44,6 +44,15 @@ does, Android shows **Watching** with the name of the PC and a button **Turn off
 
 On an iPhone there are none: iOS lets no app hold such a line open.
 
+### Talking instead of typing
+
+On the page of your own phone there is a microphone in the chat and on Home, once speech to text is on your PC (Home, **Abilities**, **Voice**). A model on your PC
+writes down what you say. Nothing goes to Google, Apple or anybody else.
+
+- **Android:** the app records by itself, also over Tailscale. Android asks the first time, and the app asks again for every other PC you talk to. It listens
+  only after a touch, only while it is in front, and for a minute at most.
+- **iPhone, and any browser:** the microphone works only over https, so only with **Encrypt the link**. Over Tailscale without it there is no button.
+
 Files a model made for you are saved in **Downloads** on Android, and in the Files app under **Atlas** on an iPhone.
 
 What your own phone can and cannot do: [Your own phone](../docs/SHARING.md#your-own-phone). Guests see the page for asking, and nothing else.
@@ -60,6 +69,7 @@ What your own phone can and cannot do: [Your own phone](../docs/SHARING.md#your-
 | `src-tauri/src/lib.rs` | The window: it stays on the PC you chose |
 | `src-tauri/src/on-pc.js` | Adds the way back to the page of a PC, and what Android's way back does there |
 | `android/Watch.kt` | Notifications: keeps the line to the PC, as a program of its own beside the app |
+| `android/Ear.kt` | The microphone: records while the page of a PC is spoken to |
 | `android/` | What Android needs beside that |
 | `prepare.mjs` | Makes the Android and iPhone projects new for each build. They are not kept in git |
 | `test/try-app.mjs` | Uses the real app the way a person does |
@@ -69,6 +79,8 @@ What keeps it safe:
 - It opens addresses of home networks, VPNs and Tailscale, never an address on the internet, and a page can't lead it elsewhere.
 - A page from a PC can't call the app. Only the app's own page may. On Android the page can ask to switch notifications on or off, only for the very PC that is
   shown, and only after a touch. It can't name an address.
+- The microphone on Android works only after a touch, for a PC you said yes to, and its sound goes only to the page of that PC. The web view itself gives it to no
+  page. On an iPhone the web view asks, with the address of the PC in the question.
 - The sign-in is a cookie on the phone. It is not copied into backups on Android. While notifications are on, a copy of it is in the app's private folder.
 - On home Wi-Fi with **Encrypt the link**, the PC uses a certificate of its own. The app accepts only the one the PC proved with your code.
 - An invitation without **Encrypt the link** is not encrypted on home Wi-Fi, as with any browser. Tailscale and VPNs encrypt by themselves.

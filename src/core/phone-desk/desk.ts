@@ -9,6 +9,8 @@
 //   - <ws> stands for a workspace the phone may see (phones.ts). One it may not see is the same as none.
 //   - Where a folder lies on this PC is not told: its place is taken out of every answer, and any place at all out of what went wrong.
 //     Only a file's own text stays as it is ("exact").
+//   - A request is JSON of 1 MB at most. An address may take a longer one, or a file as it is ("takes"): then the door (../door.ts) hands on the
+//     line itself, so that no file is ever held in memory.
 //   - Work that is started here as if it was asked for at the PC would not ask where "Work freely" is on or a safeguard is lifted.
 //     Neither counts for a phone, so there such work is refused (asksHere). In the chat the phone can ask for it, and is asked.
 // Never on a list: adding a workspace or changing what it may do, safeguards, people, phones, the door, the PIN, keys, connectors,
@@ -29,8 +31,12 @@ export type Allowed = {
   ask: string;
   /** Needs the PIN from a phone, where the PC's own screen does not ask for it. */
   pin?: true;
+  /** How many bytes of JSON it may be sent, where 1 MB is too little. 'file': no JSON, but the bytes of one file, which come as a Sent. */
+  takes?: number | 'file';
   /** Its answer is a text that is read, changed and sent back, so not a letter of it may differ. */
   exact?: true;
+  /** Its answer is speech that the PC made, as a WAV file. Everywhere else a phone gets no file but a picture. */
+  sound?: true;
   /** May say no before anything happens: throw a DeskError. */
   check?: (a: Asked) => void | Promise<void>;
   /** The answer as the phone may see it. Without it the phone sees what the PC sees. */
@@ -38,8 +44,12 @@ export type Allowed = {
   /** Answered here. No screen of the PC is asked. */
   own?: (a: Asked) => unknown;
 };
-/** Something that is not JSON: a picture. */
+/** Something that is not JSON: a picture, or speech. */
 export class Plain { type: string; bytes: Buffer; constructor(type: string, bytes: Buffer) { this.type = type; this.bytes = bytes; } }
+/** The bytes of a file that a phone sends, as they come in. */
+export class Sent { from: Readable; constructor(from: Readable) { this.from = from; } }
+/** A file for the phone to keep. It goes out as it is read, and only ever as a download. Whoever gets one must read it or end it. */
+export class Saved { name: string; size: number; from: Readable; constructor(name: string, size: number, from: Readable) { this.name = name; this.size = size; this.from = from; } }
 /** The PC's own answers, without the line: api.ts gives this. */
 export type Local = (method: string, url: URL, req: http.IncomingMessage, res: http.ServerResponse) => Promise<{ found: boolean; out?: unknown }>;
 
@@ -53,6 +63,9 @@ const list = [...workspaceDesk, ...homeDesk, ...controlDesk].map(a => {
 });
 /** What is on the lists, for the tests and for SECURITY.md. */
 export const deskList = (): string[] => list.map(a => a.ask);
+
+/** What a POST to this address may bring along (see "takes"). */
+export const deskTakes = (path: string): Allowed['takes'] => list.find(a => a.method === 'POST' && a.takes !== undefined && a.re.test(path))?.takes;
 
 /** Safeguards that matter for what the owner's own models do in a workspace. The others are about other people, whole drives, and how long a model works. */
 const OTHER = new Set(['content', 'folders', 'rounds']);
@@ -77,7 +90,7 @@ const ANY = /(["'`])(?:[a-z]:[\\/]|\\\\|\/(?!\/))[^"'`\n]*\1|file:\/\/\S+|(?<![\
 const problem = (core: Core, text: unknown): string => without(core)(String(text)).replace(ANY, '...');
 
 /** One request of the PC's own screens, made here without a line. */
-async function local(core: Core, method: string, path: string, a: Asked): Promise<unknown> {
+async function local(core: Core, method: string, path: string, a: Asked, sound = false): Promise<unknown> {
   const url = new URL('http://127.0.0.1/api' + path); url.search = a.query.toString();
   const sent = method === 'GET' || a.body === undefined ? [] : [Buffer.from(JSON.stringify(a.body))];
   const req = Object.assign(Readable.from(sent), { method, url: url.pathname + url.search, socket: { remoteAddress: '127.0.0.1' }, headers: { host: '127.0.0.1', 'content-type': 'application/json', ...(a.ticket ? { 'x-atlas-unlock': a.ticket } : {}) } });
@@ -101,7 +114,7 @@ async function local(core: Core, method: string, path: string, a: Asked): Promis
     return out;
   }
   if (status >= 400) throw new DeskError(status, 'That did not work. Try again.');
-  if (!PICTURES.test(type)) throw new DeskError(415, 'This file cannot be shown on a phone');
+  if (!PICTURES.test(type) && !(sound && type === 'audio/wav')) throw new DeskError(415, 'This file cannot be shown on a phone');
   return new Plain(type, bytes);
 }
 
@@ -113,11 +126,12 @@ export async function desk(core: Core, phones: Phones, methodIn: string, path: s
     const m = a.method === method ? a.re.exec(path) : null; if (!m) continue;
     const ids = m.slice(1); if (a.ws >= 0) phones.folder(ids[a.ws]);
     const asked: Asked = { core, phones, query, ids, ticket, body: methodIn === 'POST' ? await body() : undefined };
+    if (a.takes === 'file' !== asked.body instanceof Sent) throw new DeskError(415, 'This address takes one file');
     try {
       if (a.pin) core.safety.needUnlocked(ticket);
       await a.check?.(asked);
-      let out = a.own ? await a.own(asked) : await local(core, method, path, asked);
-      if (out instanceof Plain) return out;
+      let out = a.own ? await a.own(asked) : await local(core, method, path, asked, a.sound);
+      if (out instanceof Plain || out instanceof Saved) return out;
       if (a.seen) out = await a.seen(out, asked);
       return a.exact ? out : told(JSON.parse(JSON.stringify(out ?? { ok: true })), without(core));
     } catch (e) { (e as Error).message = problem(core, (e as Error).message); throw e; }

@@ -1,18 +1,42 @@
 // The Workspace page of the owner's phone (../../ui/member/workspace.js). desk.ts says what the words in this list mean.
+import fs from 'node:fs';
+import path from 'node:path';
+import { Readable } from 'node:stream';
 import { lineDiff } from '../linediff.ts';
 import { Workspaces } from '../workspace.ts';
-import { asksHere, DeskError, NOT_FREE, type Allowed, type Asked } from './desk.ts';
+import { asksHere, DeskError, NOT_FREE, Saved, type Allowed, type Asked } from './desk.ts';
 
 /** Saved versions: what the phone may do with them. Naming who saves, and where a project is sent to, is set on the PC. */
 const GIT = new Set(['stage', 'stage-all', 'unstage', 'save', 'undo-file', 'branch', 'switch', 'fetch', 'pull', 'push']);
 /** Letters of one answer's changes, and of one file's. */
 const MOST_CHANGES = 400_000, MOST_ONE = 60_000, MOST_FILES = 200, MOST_KEPT = 500, WORDS = 160;
+/** The bytes of a text that is saved, the same as the PC's own screen may send (api.ts), and of a file the phone keeps, the same as one it may send. */
+const MOST_TEXT = 2_000_000, MOST_SAVED = 200 * 1024 * 1024;
 
 const isPrivate = (p: unknown) => Workspaces.describe(String(p ?? '').split(/[\\/]/).pop()!, 0).sensitive;
 /** The folder where git keeps its own things may hold a key for the address, and no page shows it. */
 const notGit = (a: Asked) => { if (Workspaces.inGit(a.query.get('path') ?? '')) throw new DeskError(403, 'That can only be done on the PC'); };
 /** What is in a file that usually holds passwords or keys needs the PIN, where one is set. */
 const guarded = (a: Asked, p: unknown) => { if (isPrivate(p)) a.core.safety.needUnlocked(a.ticket); };
+/** The same for what a link leads to, which stays in the workspace but may have quite another name. Gives the real place of the file. */
+function really(a: Asked): string {
+  const { workspaces } = a.core, [ws] = a.ids, asked = a.query.get('path') ?? ''; notGit(a);
+  const { path: real, folder } = workspaces.toShow(ws, asked), top = workspaces.toShow(ws, '').path;
+  if (folder) throw new DeskError(400, 'That is a folder');
+  if (Workspaces.inGit(path.relative(top, real))) throw new DeskError(403, 'That can only be done on the PC');
+  guarded(a, asked); guarded(a, real); return real;
+}
+/** A file for the phone to keep. Only what is in it when it is opened: one that grows meanwhile is cut there, and one that shrinks breaks off (door.ts). */
+async function saved(a: Asked): Promise<Saved> {
+  const real = really(a), name = (a.query.get('path') ?? '').split(/[\\/]/).pop()!;
+  if (!fs.statSync(real).isFile()) throw new DeskError(400, 'This is not a usual file, so it cannot be saved');      // opening a pipe would wait for ever
+  const f = await fs.promises.open(real, 'r');
+  try {
+    const { size } = await f.stat(); if (size > MOST_SAVED) throw new DeskError(413, 'This file is over 200 MB, which is too much for a phone');
+    if (size) return new Saved(name, size, f.createReadStream({ start: 0, end: size - 1 }));
+  } catch (e) { await f.close(); throw e; }
+  await f.close(); return new Saved(name, 0, Readable.from([]));
+}
 /** Is this an address on a network? Anything else is a place on this PC. */
 const NET = /^(?:https?|ssh|git):\/\/|^[\w.-]{2,}@[\w.-]+:/;
 /** Where a folder stands, without the name and the email address in its versions (only whether there are any), and without an address that is a place on this PC. */
@@ -53,12 +77,21 @@ function beside(out: any, a: Asked) {
 
 export const workspaceDesk: Allowed[] = [
   { ask: 'GET /workspaces/<ws>/tree', check: notGit },
-  { ask: 'GET /workspaces/<ws>/file', exact: true, check: notGit, seen: (out, a) => { guarded(a, out.name); return out; } },
-  { ask: 'GET /workspaces/<ws>/raw', check: notGit },
+  { ask: 'GET /workspaces/<ws>/file', exact: true, check: notGit, seen: (out, a) => { really(a); return out; } },
+  { ask: 'GET /workspaces/<ws>/raw', check(a) { really(a); } },
+  // Any file, to keep on the phone. What the phone may read it may keep: it is the same file with the same PIN, sent as a download and never as a page.
+  { ask: 'GET /workspaces/<ws>/save', own: saved },
   { ask: 'GET /workspaces/<ws>/search' },
-  { ask: 'POST /workspaces/<ws>/file' },
+  // A long text in Chinese or Japanese has three bytes for each letter.
+  { ask: 'POST /workspaces/<ws>/file', takes: MOST_TEXT },
+  // A photo or file from the phone, in the same two steps as on the PC: the question, with the PIN, gives an address that takes this one file,
+  // once and within ten minutes. Only a file of the size that was said stays, and nothing that is there is replaced (workspace.ts, addFile).
+  { ask: 'POST /workspaces/<ws>/add' },
+  { ask: 'POST /workspaces/<ws>/add/<id>', takes: 'file', own: a => a.core.workspaces.addFile(a.ids[0], a.ids[1], a.body.from) },
   { ask: 'POST /workspaces/<ws>/folder', check(a) { if (a.body?.other !== undefined) throw new DeskError(400, 'No such address'); } },
   { ask: 'POST /workspaces/<ws>/rename' },
+  // Into another folder of the same workspace. Nothing that is there is replaced.
+  { ask: 'POST /workspaces/<ws>/move' },
   { ask: 'POST /workspaces/<ws>/delete' },
   // Where a link leads may be a place on this PC, so it is left out.
   { ask: 'GET /workspaces/<ws>/kept', seen: out => out.slice(0, MOST_KEPT).map(({ id, path, why, at, dir, size }: any) => ({ id, path, why, at, dir, size })) },

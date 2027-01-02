@@ -12,6 +12,9 @@
   </dict>
   <key>NSLocalNetworkUsageDescription</key>
   <string>Atlas connects to your own Atlas PC on your home network.</string>
+  <!-- Only when the microphone on the page of a PC is pressed, and only over https: src/ui/member/voice.js. -->
+  <key>NSMicrophoneUsageDescription</key>
+  <string>So that you can talk to Atlas instead of typing. What you say goes to your own PC, and a model on that PC writes it down.</string>
   <!-- Files a model made for you are saved in the Files app, under Atlas. -->
   <key>UIFileSharingEnabled</key>
   <true/>

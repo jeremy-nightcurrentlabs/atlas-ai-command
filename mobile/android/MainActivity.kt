@@ -1,7 +1,10 @@
 package com.atlasaicommand.mobile
 
+import android.Manifest
+import android.app.AlertDialog
 import android.app.NotificationManager
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -15,12 +18,15 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Base64
 import android.util.Log
+import android.view.Gravity
 import android.view.View
 import android.view.accessibility.AccessibilityManager
 import android.webkit.CookieManager
 import android.webkit.MimeTypeMap
 import android.webkit.URLUtil
 import android.webkit.WebView
+import android.widget.FrameLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
@@ -35,7 +41,7 @@ import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import kotlin.concurrent.thread
 
-/** What a phone needs beside the pages: room for the system bars, the question about the local network, the way back, saving files, and switching notifications (Watch.kt). */
+/** What a phone needs beside the pages: room for the system bars, the question about the local network, the way back, saving files, switching notifications (Watch.kt), and the microphone (Ear.kt). */
 class MainActivity : TauriActivity() {
   private var page: WebView? = null
   private var asked = false
@@ -71,6 +77,7 @@ class MainActivity : TauriActivity() {
     back.remove()
     onBackPressedDispatcher.addCallback(this, back)
     tend()
+    if (here() != hears) quiet("left")
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -100,6 +107,7 @@ class MainActivity : TauriActivity() {
     CookieManager.getInstance().flush()
     super.onPause()
     resumed = false
+    quiet("left")
     tend()
   }
 
@@ -107,6 +115,7 @@ class MainActivity : TauriActivity() {
     super.onResume()
     resumed = true
     tend()
+    waits?.let { hear(it) }
   }
 
   override fun onUserInteraction() {
@@ -197,6 +206,131 @@ class MainActivity : TauriActivity() {
       startService(Intent(this, Watch::class.java).putExtra(Watch.FRONT, resumed && here == pc))
     } catch (e: Throwable) {
       Log.w("Atlas", "Watching could not be brought up to date", e)
+    }
+  }
+
+  // ---------- the microphone: Ear.kt records, and the page of the PC that is shown gets the sound (src/ui/member/voice.js)
+
+  private var ear: Ear? = null
+
+  /** The PC whose page is being spoken to. */
+  private var hears: String? = null
+
+  /** The PC that may be spoken to as soon as the question of Android has gone from the screen. */
+  private var waits: String? = null
+  private var sign: View? = null
+
+  /**
+   * Called by lib.rs. "on" and "off" come from the page of a PC, which has no say in the address: it is always the page that is shown.
+   * It can only begin after a touch, in front, and once the person has allowed this very PC. "gone 1.2.3.4:47800" comes from the app
+   * itself, when a PC is taken off the list.
+   */
+  fun atlasMic(what: String) {
+    try {
+      when {
+        what.startsWith("gone ") -> allowed().edit().remove(what.substring(5)).apply()
+        what == "off" -> quiet("")
+        what != "on" -> Unit
+        !byHand() -> {
+          Log.w("Atlas", "The page wanted to listen without a touch")
+          here()?.let { tell(it, "no", "cancel") }
+        }
+        else -> here()?.let { askThenHear(it) }
+      }
+    } catch (e: Throwable) {
+      Log.w("Atlas", "The microphone could not be used", e)
+      quiet("")
+      here()?.let { tell(it, "no", "taken") }
+    }
+  }
+
+  /** The PCs that may be spoken to. Without it, a yes for your own PC would count for every other one you open. */
+  private fun allowed() = getSharedPreferences("microphone", Context.MODE_PRIVATE)
+  private fun mayHear() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+  private fun askThenHear(pc: String) {
+    val name = pc.substringAfter("//")
+    quiet("")
+    if (mayHear()) {
+      if (allowed().getBoolean(name, false)) return hear(pc)
+      AlertDialog.Builder(this).setTitle("Talk to this PC?")
+        .setMessage("What you say goes to the PC at $name, and nowhere else. The microphone is on only after you press it.")
+        .setPositiveButton("Allow") { _, _ -> allow(name); hear(pc) }
+        .setNegativeButton("Cancel") { _, _ -> tell(pc, "no", "cancel") }
+        .setOnCancelListener { tell(pc, "no", "cancel") }
+        .show()
+      return
+    }
+    // Android asks twice at most. After that the answer is no at once, and only its settings help: the page says so.
+    requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO)) { _ ->
+      if (mayHear()) { allow(name); hear(pc) } else tell(pc, "no", "refused")
+    }
+  }
+
+  private fun allow(name: String) = allowed().edit().putBoolean(name, true).apply()
+
+  private fun hear(pc: String) {
+    waits = null
+    if (here() != pc) return
+    // The question of Android lies over the app, and its answer comes before the app is in front again.
+    if (!resumed) {
+      waits = pc
+      return
+    }
+    quiet("")
+    hears = pc
+    var mine: Ear? = null
+    mine = Ear { what, more ->
+      runOnUiThread {
+        // Only while it is still wanted, so that nothing of an earlier one arrives in the next.
+        if (ear === mine && ear != null) {
+          tell(pc, what, more)
+          if (what != "on" && what != "sound") quiet("")
+        }
+      }
+    }
+    ear = mine
+    page?.keepScreenOn = true
+    // From Android 12 on, the system itself shows that the microphone is on, whatever the page does.
+    if (Build.VERSION.SDK_INT < 31) show()
+    mine.start()
+  }
+
+  /** Ends it. why: what the page is told, if anything. */
+  private fun quiet(why: String) {
+    val was = ear
+    val pc = hears
+    ear = null
+    hears = null
+    // The question of Android may be why the app is not in front. Then it is still waited for.
+    if (why.isEmpty()) waits = null
+    if (was == null) return
+    was.stop()
+    page?.keepScreenOn = false
+    (sign?.parent as? FrameLayout)?.removeView(sign)
+    sign = null
+    if (why.isNotEmpty() && pc != null) tell(pc, "over", why)
+  }
+
+  private fun show() {
+    val all = findViewById<FrameLayout>(android.R.id.content)
+    val dots = resources.displayMetrics.density
+    sign = TextView(this).apply {
+      text = "The microphone is on"
+      setTextColor(Color.WHITE)
+      setBackgroundColor(Color.parseColor("#a81846"))
+      setPadding((12 * dots).toInt(), (4 * dots).toInt(), (12 * dots).toInt(), (4 * dots).toInt())
+    }
+    all.addView(sign, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+  }
+
+  /** Hands something to the page of that PC and to no other: the page itself looks at its address once more. more: letters of base64, a number or one of our own words. */
+  private fun tell(pc: String, what: String, more: String) {
+    if (here() != pc) return quiet("")
+    val mine = ear
+    page?.evaluateJavascript("location.origin === '$pc' && !!window.atlasHeard && window.atlasHeard('$what', '$more') === true") {
+      // The page was loaded anew, or does not want it any more.
+      if (it != "true" && mine != null && ear === mine) quiet("")
     }
   }
 

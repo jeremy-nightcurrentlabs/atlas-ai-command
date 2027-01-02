@@ -21,7 +21,7 @@ function install(d: PartDeps) {
   const reminders = new Reminders({ store: core.store });
   const listeners = new Set<(n: DueNotice) => void>();
   const delivered: Delivered[] = reminders.told();   // the last 50. They are kept when Atlas closes, without what a brain answered
-  const forget = (gone: (x: Delivered) => boolean) => { for (let i = delivered.length - 1; i >= 0; i--) if (gone(delivered[i])) delivered.splice(i, 1); };
+  const forget = (gone: (x: Delivered) => boolean) => { for (let i = delivered.length - 1; i >= 0; i--) if (gone(delivered[i])) core.parts.phones?.unsaid(delivered.splice(i, 1)[0].id); };
   const asking = new Map<string, Due & { before?: string; alone?: Promise<boolean> }>();             // scheduled requests a brain is working on, by job
 
   const deliver = (due: Due, answer?: string, held = false) => {
@@ -30,6 +30,7 @@ function install(d: PartDeps) {
     while (delivered.length > MOST_TOLD) delivered.shift();
     try { reminders.noteTold(delivered.at(-1)!); } catch { /* it is told all the same */ }
     for (const fn of listeners) { try { fn({ reminder: r, late: due.late, dueAt: due.dueAt, ...(due.early ? { early: true } : {}), ...(held ? { held } : {}), ...(answer === undefined ? {} : { answer }) }); } catch { /* one listener's trouble is not the others' */ } }
+    try { core.parts.phones?.reminded({ reminder: r, late: due.late, dueAt: due.dueAt, early: due.early, answer }); } catch { /* the screens tell it */ }
     d.send('reminder', { id: r.id, userId: r.userId, text: r.text, late: due.late, dueAt: due.dueAt, kind: r.kind, space: r.space, done: r.done, ...more, ...(answer === undefined ? {} : { answer }) });
     d.changed();
   };
@@ -88,6 +89,8 @@ function install(d: PartDeps) {
     create: (userId: string, b: unknown) => { const r = reminders.create(userId, b); d.changed(); return r; },
     open: (userId?: string) => reminders.open(userId), forOthers: () => reminders.forOthers(), zoneOf, setZone,
     update: (id: string, b: unknown) => { const r = reminders.update(id, b); d.changed(); return r; },
+    /** "Done", as on the screens below. */
+    finish: (id: string) => { const r = reminders.finish(id); core.parts.phones?.unsaid(id); d.changed(); return r; },
     remove: (id: string) => { const ok = reminders.remove(id); forget(x => x.id === id); d.changed(); return ok; },
     delivered: () => [...delivered],
     /** The scheduled request a job is working on, or null: for what may be used only then (parts/browser-control.ts). */
@@ -115,7 +118,7 @@ function install(d: PartDeps) {
     // "Done" and its way back. all: a reminder that repeats is ended, not only this one time.
     [`POST /api/reminders/${ID}/done`]: async (req: any, _r: unknown, _u: URL, m: RegExpMatchArray) => {
       d.pin(req); const b = await d.readJson(req); if (b?.all !== undefined && typeof b.all !== 'boolean') throw d.fail(400, 'Yes or no is needed.');
-      const r = reminders.finish(m[1], b?.all === true); d.changed(); return r;
+      const r = reminders.finish(m[1], b?.all === true); core.parts.phones?.unsaid(m[1]); d.changed(); return r;
     },
     [`POST /api/reminders/${ID}/undo`]: (req: any, _r: unknown, _u: URL, m: RegExpMatchArray) => { d.pin(req); const r = reminders.unfinish(m[1]); d.changed(); return r; },
     [`DELETE /api/reminders/${ID}`]: (req: any, _r: unknown, _u: URL, m: RegExpMatchArray) => {

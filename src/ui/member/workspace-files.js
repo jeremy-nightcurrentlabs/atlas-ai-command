@@ -1,8 +1,9 @@
 // The files of a workspace on the phone: folders, one file, changing it, its older copies, and the search.
-import { make, box, button, icon, own, facts, pc, pcPicture, sure, say, undoable, section, segments, empty, press, open } from './kit.js';
+import { make, box, button, icon, own, facts, pc, pcPicture, dialog, sure, say, undoable, section, segments, empty, press, open } from './kit.js';
 import { render } from './md.js';
-import { S, at, q, views, changed, plural, bytes, when, nameOf, dirOf, join, named, kindOf, barButton, moreButton, swap, item, picks, heading, askName, fill, copy, askAbout, codeView, wrapSwitch, diffLines, diffView, tag, read } from './workspace-kit.js';
+import { S, at, q, views, changed, plural, bytes, when, nameOf, dirOf, join, named, kindOf, barButton, moreButton, toolButton, swap, item, picks, heading, askName, fill, copy, askAbout, codeView, wrapSwitch, diffLines, diffView, tag, read } from './workspace-kit.js';
 import { fileState, openChange } from './workspace-git.js';
+import { chooseFiles, uploads, savePhone } from './workspace-upload.js';
 
 const MANY = 200;      // rows of one folder that are drawn at once
 
@@ -14,8 +15,8 @@ export function folder(place, path) {
   /** Once it is known what is not in a version yet. */
   again.redraw = () => { if (now) draw(now); };
   function draw(t) {
-    const states = new Map((S.git?.files ?? []).map(f => [f.path, fileState(f)])), inside = [...states.keys()], all = t.entries.filter(e => e.name !== '.git');
-    if (!all.length) { swap(place, empty('folder', 'This folder is empty.', '')); return; }
+    const states = new Map((S.git?.files ?? []).map(f => [f.path, fileState(f)])), inside = [...states.keys()], all = t.entries.filter(e => e.name !== '.git' && !/^\.atlas-[\da-f]{12}\.tmp$/.test(e.name)), coming = uploads(path);      // a file that is still coming in has such a name
+    if (!all.length) { swap(place, ...coming, coming.length ? null : empty('folder', 'This folder is empty.', '', S.ws.write ? button('Add photos or files', 'mg-btn', () => chooseFiles(path)) : '')); return; }
     const row = e => {
       const state = states.get(e.path), dot = e.dir ? inside.some(p => p.startsWith(e.path + '/')) : state === 'Changed' || state === 'Renamed', end = make('span', 'wk-end-of');
       if (dot) { const d = make('span', 'wk-dot'); d.append(make('span', 'sr', 'Changed')); end.append(d); } else if (state) end.append(tag(state));
@@ -25,27 +26,30 @@ export function folder(place, path) {
     };
     const card = box('mg-card mg-list', ...all.slice(0, MANY).map(row));
     if (all.length > MANY) { const more = button('Show more', 'wk-more', () => { more.remove(); card.append(...all.slice(MANY).map(row)); }); card.append(more); }
-    swap(place, card, t.more ? make('p', 'small wk-under', 'Only the first 3,000 are shown.') : null);
+    swap(place, ...coming, card, t.more ? make('p', 'small wk-under', 'Only the first 3,000 are shown.') : null);
   }
   views.add(again); return again;
 }
 export function openFolder(path) {
   let again; const p = open(named(nameOf(path)), { closed: () => views.delete(again) }), body = make('div', 'wk-stack');
   const more = S.ws.write && moreButton(async () => {
-    const how = await picks(heading(nameOf(path)), '', [['edit', 'Rename', '', 'rename'], ['trash', 'Delete', 'The folder and everything in it will be deleted.', 'delete', true]]);
+    const how = await picks(heading(nameOf(path)), '', [['edit', 'Rename', '', 'rename'], ['folder', 'Move to another folder', '', 'move'], ['trash', 'Delete', 'The folder and everything in it will be deleted.', 'delete', true]]);
     if (how === 'rename' && await rename(path)) p.close();
+    if (how === 'move') move(path, p.close);
     if (how === 'delete') remove(path, true, p.close);
-  }), place = path.includes('/') || more ? box('wk-tools', crumbs(dirOf(path) || S.ws.name), more) : null;
-  if (place) p.el.append(place);
+  });
+  if (path.includes('/')) p.el.append(crumbs(dirOf(path)));
   p.el.append(body); again = folder(body, path); again();
-  if (S.ws.write) p.acts(barButton('Add', icon('add', 22), () => add(path)));
+  if (S.ws.write) p.acts(barButton('Add', icon('add', 22), () => add(path)), more);
 }
 /** Where a folder or a file lies, in small letters. */
 function crumbs(dir) { const c = make('p', 'small wk-crumbs'); c.append(icon('folder', 15), named(dir.replaceAll('/', ' / '))); return c; }
 
 export async function add(dir) {
   const where = dir ? `It will be made inside "${nameOf(dir)}".` : 'It will be made in the top folder of this workspace.';
-  const what = await picks('Add', where, [['text', 'New file', '', 'file'], ['folder', 'New folder', '', 'folder']]); if (!what) return;
+  const what = await picks('Add', dir ? `Into the folder "${nameOf(dir)}".` : 'Into the top folder of this workspace.', [['up', 'Add photos or files', '', 'files'], /Android/.test(navigator.userAgent) && ['picture', 'Take a photo', '', 'photo'], ['text', 'New file', '', 'file'], ['folder', 'New folder', '', 'folder']]); if (!what) return;
+  // Inside an Android app the list of files has no camera in it, so the camera gets a row of its own.
+  if (what === 'files' || what === 'photo') { chooseFiles(dir, what === 'photo'); return; }
   const flat = name => { if (/[\\/]/.test(name)) throw new Error('A name cannot have a slash in it.'); return join(dir, name); };
   if (what === 'folder') { if (await askName('New folder', where, '', 'Make the folder', name => pc(at('/folder'), { path: flat(name) }))) { say('Made the folder.'); changed(); } return; }
   const made = await askName('New file', where, '', 'Make the file', name => pc(at('/file'), { path: flat(name), text: '', create: true })); if (!made) return;
@@ -53,7 +57,29 @@ export async function add(dir) {
 }
 async function rename(path) {
   const made = await askName('Rename', '', nameOf(path), 'Rename', name => { if (/[\\/]/.test(name)) throw new Error('A name cannot have a slash in it.'); return name === nameOf(path) ? { path } : pc(at('/rename'), { from: path, to: join(dirOf(path), name) }); });
-  if (made) { try { const d = localStorage.getItem(draftKey(path)); if (d) { dropDraft(path); localStorage.setItem(draftKey(made.path), d); } } catch { /* nothing is kept here */ } changed(); } return made && made.path;
+  if (made) { draftsFollow(path, made.path); changed(); } return made && made.path;
+}
+/** Asks which folder it goes into, beginning where it is. Gives the folder, or false. */
+const askFolder = path => dialog(end => {
+  const from = dirOf(path), where = make('div'), list = make('div', 'wk-into'), go = button('Move here', 'primary', () => end({ into: at })); let at = from;
+  const row = (pic, name, to) => item(pic, name, '', () => show(to)), show = to => {
+    at = to; go.disabled = to === from; swap(where, crumbs(to || S.ws.name));
+    return fill(list, () => pc(`/workspaces/${S.ws.id}/tree?path=${q(to)}`), t => {
+      const all = t.entries.filter(e => e.dir && !e.quiet && e.path !== path && e.name !== '.git'), up = to ? row('back', make('span', '', 'One folder up'), dirOf(to)) : null;
+      swap(list, up, ...all.map(e => { const b = row('folder', named(e.name), e.path); b.classList.add('wk-dir'); return b; }), all.length ? null : make('p', 'small wk-under', to ? 'There are no folders in this one.' : 'There are no other folders yet.'));
+      if (up) up.querySelector('.mg-arrow').remove(); list.scrollTop = 0;
+    });
+  };
+  show(from); return [make('h2', '', 'Move to another folder'), where, list, box('mg-buttons', button('Cancel', '', () => end(false)), go)];
+});
+/** followed(path): it has another place now, also when that was taken back. */
+async function move(path, followed) {
+  const to = await askFolder(path), ws = S.ws.id; if (!to) return;
+  const follow = (a, b) => { draftsFollow(a, b); followed(b); changed(); };
+  try {
+    const { path: now } = await pc(at('/move'), { from: path, into: to.into }), one = `"${nameOf(now)}"`, where = to.into ? `"${nameOf(to.into)}"` : 'the top folder'; follow(path, now);
+    undoable(`Moved ${one} to ${where}.`, async () => { await pc(`/workspaces/${ws}/rename`, { from: now, to: path }); follow(now, path); });
+  } catch (error) { say(error.message, true); }
 }
 export async function remove(path, dir, gone) {
   const name = nameOf(path);
@@ -73,7 +99,7 @@ const fixed = f => (!S.ws.write || !isText(f) ? 'no' : f.text.includes('\uFFFD')
 
 /** o: { line, edit }. */
 export function openFile(pathIn, o = {}) {
-  let path = pathIn, file = null, way = o.line ? 'text' : 'page', allowed = false, line = o.line ?? 0, edit = o.edit;
+  let path = pathIn, file = null, way = o.line ? 'text' : 'page', allowed = false, finding = null, line = o.line ?? 0, edit = o.edit;
   const title = named(nameOf(path)), body = make('div', 'wk-stack'), load = () => { if (body.isConnected) return fill(body, () => read(path), draw); views.delete(load); };
   const p = open(title, { closed: () => views.delete(load) }); p.el.append(body); views.add(load); load();
   const state = () => S.git?.files?.find(f => f.path === path);
@@ -81,7 +107,7 @@ export function openFile(pathIn, o = {}) {
     if (file && f.changedAt === file.changedAt && f.size === file.size && body.firstChild && isText(f) && f.text === file.text && !kept(path)) { acts(f); return; }
     file = f; const g = state();
     const about = facts(path.includes('/') ? named(dirOf(path)) : '', bytes(f.size), when(f.changedAt)); about.classList.add('wk-about');
-    const more = moreButton(() => menu(f)), tools = box('wk-tools', about, more), parts = [tools], why = fixed(f);
+    const tools = box('wk-tools', about), parts = [tools], why = fixed(f), take = () => button('Save on this phone', 'mg-btn', b => press(b, () => savePhone(f), null));
     if (f.sensitive && !allowed) {
       swap(body, tools, empty('key', 'This file is private', 'Files like this usually hold passwords or keys. Atlas never gives them to a model.', button('Show it', 'mg-btn', () => { allowed = true; file = null; draw(f); }))); acts(f); return;
     }
@@ -90,34 +116,55 @@ export function openFile(pathIn, o = {}) {
       box('mg-acts', button('Throw it away', 'mg-btn', () => { dropDraft(path); file = null; draw(f); }), button('Go on with it', 'mg-btn', () => change(f, d)))));
     if (why.length > 2) parts.push(make('p', 'small wk-under', why));
     if (f.kind === 'image') parts.push(...picture(f));
-    else if (f.kind === 'pdf') parts.push(empty('file', 'This is a PDF document.', 'A phone cannot show it from here. Open it on your PC.'));
-    else if (!isText(f)) parts.push(empty('file', 'This file cannot be shown here.', f.message ?? ''));
+    else if (f.kind === 'pdf') parts.push(empty('file', 'This is a PDF document.', 'Save it on this phone to read it, or open it on your PC.', take()));
+    else if (!isText(f)) parts.push(empty('file', 'This file cannot be shown here.', f.message ?? '', take()));
     else if (!f.text) parts.push(empty('file', 'This file is empty.', '', why ? '' : button('Write in it', 'mg-btn', () => change(f))));
-    else if (f.language === 'markdown' && way === 'page') {
+    else if (f.language === 'markdown' && way === 'page' && !finding) {
       const md = own(make('div', 'wk-md')); render(md, f.text.replace(/^---\n[^]*?\n---\n/, '')); parts.push(md);
-    } else { const code = codeView(f.text, { line, prose: prose(f) }); more.before(wrapSwitch(code, prose(f))); parts.push(code); line = 0; }
-    if (isText(f) && f.text && f.language === 'markdown') parts.splice(1, 0, segments('How to show this file', [['page', 'Preview'], ['text', 'Text']], way, v => { way = v; file = null; draw(f); }));
+    } else {
+      const code = codeView(f.text, { line, prose: prose(f) }); tools.append(wrapSwitch(code, prose(f))); if (finding) parts.push(findBar(code, finding, () => { finding = null; file = null; draw(f); })); parts.push(code); line = 0;
+    }
+    if (isText(f) && f.text) tools.append(toolButton('Find in this file', 'search', () => { if (finding) { finding.focus(); return; } finding = { words: '' }; file = null; draw(f); }));
+    if (isText(f) && f.text && f.language === 'markdown') parts.splice(1, 0, segments('How to show this file', [['page', 'Preview'], ['text', 'Text']], finding ? 'text' : way, v => { way = v; finding = null; file = null; draw(f); }));
     if (g) parts.splice(1, 0, button('Show the change', 'mg-btn wk-change', () => openChange(path)));
-    swap(body, ...parts); acts(f);
+    swap(body, ...parts); acts(f); finding?.focus();
     if (edit) { edit = false; if (!why) change(f); }
   }
   function acts(f) {
     const why = fixed(f), hidden = f.sensitive && !allowed;
-    p.acts(...[isText(f) && !f.sensitive && barButton('Ask Atlas', 'spark', () => askAbout(path)), !why && !hidden && barButton('Edit', icon('edit', 22), () => change(f))].filter(Boolean));
+    p.acts(...[isText(f) && !f.sensitive && barButton('Ask Atlas', 'spark', () => askAbout(path)), !why && !hidden && barButton('Edit', icon('edit', 22), () => change(f)), moreButton(() => menu(f))].filter(Boolean));
   }
   async function menu(f) {
-    const g = state(), how = await picks(heading(nameOf(path)), '', [isText(f) && !(f.sensitive && !allowed) && ['copy', 'Copy the whole text', '', 'copy'], ['clock', 'Older copies', 'Copies from before it was changed', 'kept'],
-      S.ws.write && ['edit', 'Rename', '', 'rename'], S.ws.write && g && fileState(g) === 'Changed' && ['undo', 'Undo my changes to this file', 'The file goes back to the last saved version.', 'undo'], S.ws.write && ['trash', 'Delete', '', 'delete', true]]);
+    const g = state(), how = await picks(heading(nameOf(path)), '', [isText(f) && !(f.sensitive && !allowed) && ['copy', 'Copy the whole text', '', 'copy'], ['down', 'Save on this phone', '', 'save'], ['clock', 'Older copies', 'Copies from before it was changed', 'kept'],
+      S.ws.write && ['edit', 'Rename', '', 'rename'], S.ws.write && ['folder', 'Move to another folder', '', 'move'], S.ws.write && g && fileState(g) === 'Changed' && ['undo', 'Undo my changes to this file', 'The file goes back to the last saved version.', 'undo'], S.ws.write && ['trash', 'Delete', '', 'delete', true]]);
     if (how === 'copy') copy(f.text);
+    if (how === 'save') savePhone(f).catch(error => say(error.message, true));
     if (how === 'kept') openKept(path);
     if (how === 'undo') openChange(path);
-    if (how === 'rename') { const to = await rename(path); if (to) { path = to; title.textContent = nameOf(to); file = null; load(); } }
+    if (how === 'rename') { const to = await rename(path); if (to) follow(to); }
+    if (how === 'move') move(path, follow);
     if (how === 'delete') remove(path, false, p.close);
   }
+  const follow = to => { path = to; title.textContent = nameOf(to); file = null; load(); };
   const change = (f, d) => editor(path, f, d, () => { file = null; changed(); });
 }
+/** The line to find words in the text of a file. finding: what was typed, kept when the file is drawn anew. */
+function findBar(code, finding, shut) {
+  const input = make('input'), count = make('span', 'small wk-found-of'); let timer = 0; count.setAttribute('role', 'status');
+  input.type = 'search'; input.placeholder = 'Find in this file'; input.setAttribute('aria-label', 'Find in this file'); input.value = finding.words; input.autocomplete = 'off'; input.spellcheck = false; input.setAttribute('autocapitalize', 'off'); input.setAttribute('enterkeyhint', 'search');
+  let all = 0; const go = step => { look(); const n = code.go(step); count.textContent = n ? `${n.toLocaleString()} of ${all.toLocaleString()}` : ''; if (!n && finding.words) count.textContent = 'Not found'; for (const b of [back, next]) b.disabled = !n; };
+  let last = null; const look = () => { clearTimeout(timer); if (input.value === last) return; last = finding.words = input.value; all = code.find(last); };
+  const back = toolButton('Previous', 'unfold', () => go(-1)), next = toolButton('Next', 'unfold', () => go(1)); back.classList.add('wk-up');
+  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { if (input.value !== last) go(0); }, 250); });
+  input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); go(input.value === last ? (e.shiftKey ? -1 : 1) : 0); } if (e.key === 'Escape') { e.preventDefault(); shut(); } });
+  finding.focus = () => { input.focus({ preventScroll: true }); input.select(); }; back.disabled = next.disabled = true;
+  setTimeout(() => { if (finding.words) go(0); }); return box('wk-find', input, count, back, next, toolButton('Close', 'close', shut));
+}
+const SHOWN = 30_000_000;      // what the PC sends to be looked at (phone-desk/desk.ts)
 function picture(f) {
-  if (/\.(?:svg|ico)$/i.test(f.name)) return [empty('file', 'A phone cannot show this kind of picture', 'Open it on your PC.')];
+  const save = () => button('Save on this phone', 'mg-btn', b => press(b, () => savePhone(f), null));
+  if (/\.(?:svg|ico)$/i.test(f.name)) return [empty('file', 'A phone cannot show this kind of picture', 'Open it on your PC.', save())];
+  if (f.size > SHOWN) return [empty('picture', 'This picture is too large to be shown here', '', save())];
   const el = make('div', 'wk-picture');
   fill(el, () => pcPicture(at(`/raw?path=${q(f.path)}`)), src => {
     const img = make('img'); img.alt = `The picture ${f.name}`; img.src = src; img.addEventListener('error', () => swap(el, make('p', 'small', 'This picture could not be shown.')));
@@ -130,6 +177,7 @@ function picture(f) {
 
 const DRAFT = 'atlas.draft.', draftKey = path => `${DRAFT}${S.ws.id}:${path}`;
 function kept(path) { try { const d = JSON.parse(localStorage.getItem(draftKey(path)) ?? 'null'); return d && typeof d.text === 'string' ? d : null; } catch { return null; } }
+function draftsFollow(from, to) { try { const a = draftKey(from), b = draftKey(to); for (const k of Object.keys(localStorage)) if (k === a || k.startsWith(`${a}/`)) { const d = localStorage.getItem(k); localStorage.removeItem(k); localStorage.setItem(b + k.slice(a.length), d); } } catch { /* nothing is kept here */ } }
 function dropDraft(path) { try { localStorage.removeItem(draftKey(path)); } catch { /* nothing is kept here */ } }
 export function dropDrafts() { try { for (const k of Object.keys(localStorage)) if (k.startsWith(DRAFT)) localStorage.removeItem(k); } catch { /* nothing is kept here */ } }
 

@@ -140,5 +140,6 @@ test('a phone cannot look for words of other people, nor make the PC speak', asy
   const rig = await open(t), ask = await phoneOf(rig); let asked = '';
   const real = rig.core.local!; rig.core.local = async (m, url, req, res) => { asked = url.search; return real(m, url, req, res); };
   await ask('GET /pc/activity?counts=1&find=secret'); assert.equal(asked, '?counts=1');
-  for (const b of [{ text: 'Hi', live: true }, { text: 'Hi', voice: true }]) await assert.rejects(ask('POST /pc/home/say', b), no(403));
+  // That words were spoken may be said: they can then be less, never a command and never a yes (phone-voice.test.ts).
+  for (const b of [{ text: 'Hi', live: true }, { text: 'Hi', voice: true, live: true }]) await assert.rejects(ask('POST /pc/home/say', b), no(403));
 });

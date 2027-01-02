@@ -2,6 +2,10 @@
 // It has no rights that the page itself does not have.
 (() => {
   if (!/^https?:$/.test(location.protocol) || location.hostname === 'tauri.localhost' || window.top !== window) return;
+  // How a page gets the microphone in this app: Android's app records by itself (Ear.kt), and an iPhone gives it to a page that came over https.
+  // An app from before this does not say it, and has no permission for it (src/ui/member/voice.js).
+  window.atlasMic = /Android/.test(navigator.userAgent) ? 'app' : 'web';
+
   const style = (el, rules) => Object.assign(el.style, rules);
 
   const start = () => {

@@ -19,6 +19,7 @@ import type { Shown } from '../home/calendar.ts';
 import { onDay, today, wall } from '../home/zone.ts';
 import { addItem, dueBrief, EVERY, fresh, line, mark, MOST_ITEMS, near, noLinks, print, question, readClock, readNews, sayBrief, sayByItself, sayClock, sayHello, sayNews, SECTIONS, setBrief, setEye, settled, skyFacts, snapshot, within,
   type Fact, type Gathered, type Said, type Section, type State } from '../home/checkins.ts';
+import { quietHours, setQuiet } from '../quiet.ts';
 import type { Asker } from './home.ts';
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, AGAIN = 5 * MIN, TOLD_DAYS = 7, PARCELS_FRESH = 2 * HOUR, MAIL_DAYS = 7, SLOW = 90_000, ANSWER = 5 * MIN;
@@ -241,34 +242,35 @@ export class Checkins {
   }
   /** Looks by itself, and keeps what went wrong to itself until it did so three times in a row. */
   private async lookQuietly() {
-    try { const t = await this.look(); if (t && this.state.eye.on) await this.tell('Something you wanted to know', t.split('\n').filter(l => l.startsWith('- ')).map(l => l.slice(2)), t); }
+    try { const t = await this.look(); if (t && this.state.eye.on) await this.tell('Something you wanted to know', t.split('\n').filter(l => l.startsWith('- ')).map(l => l.slice(2)), t, 'eye'); }
     catch (e) {
       if (this.halt.signal.aborted) return;
       if (e instanceof NotNow) { this.waits = e.message; this.retry = this.now() + AGAIN; this.d.changed(); return; }
       const now = this.now(), fails = this.state.eye.fails + 1; if (!Number((e as any)?.status)) log('checkins', 'keeping an eye did not work: ' + String((e as Error).message).slice(0, 160));
       this.save(s => { Object.assign(s.eye, { at: now, came: `it did not work. ${reason(e)}`, fails, wait: fails >= 3 ? now + Math.max(6 * HOUR, s.eye.every * MIN) : 0 }); }); this.d.changed();
-      if (fails === 3) { const t = `I could not keep an eye on your things three times in a row. ${reason(e)} I try again less often until it works.`; await this.tell('Keeping an eye does not work', [reason(e)], t); }
+      if (fails === 3) { const t = `I could not keep an eye on your things three times in a row. ${reason(e)} I try again less often until it works.`; await this.tell('Keeping an eye does not work', [reason(e)], t, 'eye'); }
     }
   }
 
   // ---------- saying it
 
-  /** On the Home screen always. In the chosen chat only while the owner is alone there. */
-  private async tell(title: string, lines: string[], text: string) {
+  /** phone: it came by itself, so the phones of the owner are told too. On the Home screen always. In the chosen chat only while the owner is alone there. */
+  private async tell(title: string, lines: string[], text: string, phone?: 'summary' | 'eye') {
     await this.core.parts.channels?.speak('home:pc', text);
     this.d.send('checkins', { title, lines: lines.slice(0, 4).map(l => line(l, 300)), more: Math.max(0, lines.length - 4) });
+    if (phone) try { this.core.parts.phones?.say(phone, title, lines); } catch (e) { log('checkins', 'the phones were not told: ' + String((e as Error).message).slice(0, 160)); }
     const { space } = this.state; if (!space) return;
     const said = (await this.core.parts.channels?.private?.(space)) === true && (await this.core.parts.channels.speak(space, text)) === true;
     this.save(s => { s.held = said ? 0 : this.now(); }); this.d.changed();
   }
-  async briefNow(late = 0): Promise<string> { const t = await this.brief(late); await this.tell('Your summary is here', t.split('\n\n').slice(1).filter(p => p !== CREDIT).map(p => p.split('\n').slice(0, 2).join(' ')), t); return t; }
+  async briefNow(late = 0, phone?: 'summary'): Promise<string> { const t = await this.brief(late); await this.tell('Your summary is here', t.split('\n\n').slice(1).filter(p => p !== CREDIT).map(p => p.split('\n').slice(0, 2).join(' ')), t, phone); return t; }
 
   async tick() {
     const now = this.now(), { brief: b, eye: e } = this.state, jobs: Promise<unknown>[] = [];
     if (b.on) {
       const due = dueBrief(b, now, this.zone());
       // Marked before it is said, so that a restart in between does not say it twice.
-      if (due) { this.save(s => { s.brief.day = due.day; if (due.skip) s.brief.came = 'the last one was left out, because Atlas was not running'; }); this.d.changed(); if (!due.skip) jobs.push(this.briefNow(due.late)); }
+      if (due) { this.save(s => { s.brief.day = due.day; if (due.skip) s.brief.came = 'the last one was left out, because Atlas was not running'; }); this.d.changed(); if (!due.skip) jobs.push(this.briefNow(due.late, 'summary')); }
     }
     if (e.on && e.list.length && !this.looking && within(e.from, e.to, now, this.zone()) && (now - e.at >= e.every * MIN || now < e.at) && now >= e.wait && (now >= this.retry || this.retry - now > AGAIN)) jobs.push(this.lookQuietly());
     for (const r of await Promise.allSettled(jobs)) if (r.status === 'rejected' && !this.halt.signal.aborted) log('checkins', 'something did not work: ' + String((r.reason as Error)?.message).slice(0, 160));
@@ -285,7 +287,7 @@ export class Checkins {
   busy() { return !!this.briefing || !!this.looking; }
   view() {
     const s = this.state, { brief: b, eye: e } = s, g = this.core.parts.channels?.rooms?.() ?? [], cards = this.brains();
-    return { now: this.now(), space: s.space, held: s.held, rooms: g.filter((r: any) => !r.shared && !r.open).map((r: any) => ({ space: r.space.slice(0, 80), name: r.name })),
+    return { now: this.now(), quiet: quietHours(this.core.store), space: s.space, held: s.held, rooms: g.filter((r: any) => !r.shared && !r.open).map((r: any) => ({ space: r.space.slice(0, 80), name: r.name })),
       brief: { on: b.on, at: sayClock(b.minute).padStart(5, '0'), days: b.days, also: b.also && { at: sayClock(b.also.minute).padStart(5, '0'), days: b.also.days }, name: b.name, last: b.at, came: b.came, busy: !!this.briefing, text: this.last, parts: SECTIONS.map(x => ({ id: x.id, name: x.name, on: !b.off.includes(x.id), ready: this.ready(x.id), missing: x.missing, link: x.link })) },
       eye: { on: e.on, every: e.every, from: e.from, to: e.to, list: e.list, last: e.at, came: e.came, wait: e.wait > this.now() ? e.wait : 0, waits: e.on ? this.waits : '', busy: !!this.looking, most: MOST_ITEMS, choices: EVERY, brainId: e.brainId, brains: cards.map(x => ({ id: x.row.id, name: x.row.name, here: this.here(x), online: !this.here(x) && leaves(x) })) } };
   }
@@ -299,6 +301,8 @@ export class Checkins {
     }
     this.save(s => { s.eye = { ...e, list: s.eye.list, job: s.eye.job }; }); this.retry = 0; this.waits = ''; this.d.changed();
   }
+  /** The quiet hours of all of Atlas (quiet.ts). They are set beside what comes by itself. */
+  setQuiet(v: unknown) { setQuiet(this.core.store, v); this.core.parts.phones?.wake(); this.d.changed(); }
   add(text: unknown) { const l = addItem(this.state.eye.list, text); this.save(s => { s.eye.list = l; }); this.d.changed(); return l.at(-1)!; }
   remove(id: string): boolean {
     const l = this.state.eye.list, left = l.filter(i => i.id !== id); if (left.length === l.length) return false;
@@ -357,6 +361,7 @@ export const part: Part = {
       'POST /api/home-checkins/brief': async (req: any) => { c.setBrief(await read(req)); return c.view(); },
       'POST /api/home-checkins/eye': async (req: any) => { c.setEye(await read(req)); return c.view(); },
       'POST /api/home-checkins/chat': async (req: any) => { await c.setSpace((await read(req)).space); return c.view(); },
+      'POST /api/home-checkins/quiet': async (req: any) => { c.setQuiet(await read(req)); return c.view(); },
       'POST /api/home-checkins/list': async (req: any) => { c.add((await read(req)).text); return c.view(); },
       [`DELETE /api/home-checkins/list/${S}`]: (req: any, _r: unknown, _u: URL, m: RegExpMatchArray) => { d.pin(req); if (!c.remove(m[1])) throw d.fail(404, 'That is not on the list any more.'); return c.view(); },
       'POST /api/home-checkins/brief/now': () => quietly(c.briefNow()),

@@ -53,11 +53,23 @@ html[dir="rtl"] .mg-title > [dir="ltr"] { text-align: right; }
 .wk-copies .mg-link-row > svg:first-child { display: none; }
 
 /* ---- one file ---- */
-.mg .wk-crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.mg .wk-crumbs, .sheet .wk-crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
 .wk-tools { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-block: -8px; }
 .wk-tools > :last-child.wk-tool { margin-inline-end: -10px; }
+.wk-find { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; min-height: 52px; width: calc(100% + 32px); max-width: none; margin-inline: -16px; padding-block: 4px; padding-inline: 16px 8px; border-block: 1px solid var(--line); background: var(--bg); }
+.mg .wk-find input { flex: 1; min-width: 0; margin-inline-end: 8px; -webkit-appearance: none; appearance: none; }
+.wk-find input::-webkit-search-cancel-button { display: none; }
+.wk-find .wk-tool { margin: 0; color: var(--text-2); }
+.wk-find .wk-tool:disabled { opacity: .4; }
+.large .wk-find { flex-wrap: wrap; }
+.large .mg .wk-find input { flex: 1 0 100%; margin: 0; }
+.wk-found-of { flex: none; margin-inline-end: 2px; font-variant-numeric: tabular-nums; }
+.wk-up svg { transform: rotate(180deg); }
 .mg .wk-about { flex: 1; min-width: 0; color: var(--text-3); overflow-wrap: anywhere; }
 .wk-stack > .mg-facts.wk-about { flex: none; }
+/* A page of a file or folder has one menu, its own. That of the whole app is on the page below. */
+.over[data-page="workspace"] #menu-open { display: none; }
+[data-page="workspace"] .mg-bar-acts .mg-dots { transform: rotate(90deg); }
 .wk-tool + .wk-tool { margin-inline-start: -8px; }
 .wk-tool { margin-inline-end: 0; border-radius: 12px; color: var(--text-3); }
 .wk-tool[aria-pressed="true"] { color: var(--brass); }
@@ -136,6 +148,22 @@ main > .wk-edit { flex: 1; min-height: 0; display: flex; flex-direction: column;
 .wk-hit { align-items: baseline; gap: 10px; min-height: 44px; }
 .wk-hit .wk-found { flex: 1; overflow: hidden; font: .8125rem/1.5 var(--mono); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .wk-n { flex: none; min-width: 28px; color: var(--text-3); font: .75rem/1.5 var(--mono); text-align: end; }
+
+.wk-code mark { border-radius: 3px; background: var(--brass-wash); color: var(--brass); }
+.wk-code mark.now { background: var(--brass-fill); color: var(--primary-ink); }
+
+/* ---- files that are on their way in, and choosing a folder ---- */
+.mg .wk-coming-head { padding: 12px 0 4px; color: var(--text); font-weight: 600; }
+.wk-coming-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 0; }
+.wk-coming-row > svg { flex: none; color: var(--text-3); }
+.wk-coming-row .mg-link-title { font-weight: 500; }
+.wk-coming-row .mg-bar { margin-top: 4px; }
+.wk-coming-row .wk-tool { margin-inline-end: -10px; }
+.wk-coming-row .wk-why { color: var(--stop); }
+.wk-coming .mg-acts { justify-content: flex-end; padding: 6px 0 12px; }
+.wk-into { min-height: 220px; max-height: 45vh; margin: 8px -20px; padding: 0 20px; overflow-y: auto; }
+.wk-into .mg-link-row { width: calc(100% + 24px); margin: 0 -12px; padding-inline: 12px; border-radius: 12px; }
+.wk-into .wk-under { padding: 12px 0; }
 
 /* ---- the tests ---- */
 .wk-top-card { display: grid; gap: 6px; }

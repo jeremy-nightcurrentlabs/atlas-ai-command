@@ -13,6 +13,8 @@
 //     Where a folder lies is not told. "Work freely" and lifted safeguards do not count for what the phone asks: it is asked.
 //     Plans, work that was cut off and tests go on as asked for at the PC, so where one of the two counts, a phone cannot start them.
 //   - It can stop work and pause Atlas.
+//   - It is told of the owner's own reminders, the summary of the day and what Atlas keeps an eye on. A reminder that was told can be
+//     put off for ten minutes, or ticked off. In the quiet hours (quiet.ts) everything but reminders and questions waits.
 //   - It can use the parts of this PC's own screens that are on the lists in phone-desk/, and nothing else: the files and versions of
 //     those workspaces; models, heat, downloads, records, the owner's conversations, pictures and drafts; the talk, lists, reminders,
 //     devices, routines and what Atlas remembers at home; new versions of Atlas, and whether it starts by itself.
@@ -31,8 +33,16 @@ import { sealOf, tidyCode } from './sealed.ts';
 import { lineDiff } from './linediff.ts';
 import { visible } from './tools/registry.ts';
 import { desk } from './phone-desk/desk.ts';
+import { OPENING } from './phone-desk/home.ts';
+import { quietEnd, quietHours } from './quiet.ts';
+import { plainWhen } from './reminders.ts';
+import type { DueNotice } from './parts/reminders.ts';
 
 export class PhoneError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
+/** Something Atlas says by itself: a reminder that is due, the summary of the day, or what it keeps an eye on. */
+export type Said = { id: string; kind: 'reminder' | 'request' | 'summary' | 'eye'; title: string; text: string };
+type Done = { id: string; title: string; ok: boolean };
+type At = { at: number };
 export type Phone = { id: string; name: string; addedAt: number; lastUsed: number };
 
 /** Every code for a phone begins like this. The app then never opens a page that has not proven to be this PC (door.ts, vouch). */
@@ -134,11 +144,68 @@ export class Phones extends EventEmitter {
   }
   // ---------- what happened since the phone last looked. In memory only.
 
-  private done: { id: string; title: string; ok: boolean; at: number }[] = [];
-  private told = 0;                       // when the phone was last told: what comes after it gets a later time, so nothing is missed
-  private happened(id: string, title: string, ok: boolean) {
-    this.done = [...this.done.filter(d => d.id !== id), { id, title, ok, at: Math.max(Date.now(), this.told + 1) }].slice(-MOST_NEWS);
+  private done: (Done & At)[] = [];
+  private told: (Said & At)[] = [];
+  /** What waits for the end of the quiet hours, in its order. */
+  private resting: ({ done: Done } | { said: Said })[] = [];
+  private timer: NodeJS.Timeout | null = null;
+  private seen = 0;                       // when the phone was last told: what comes after it gets a later time, so nothing is missed
+  /** The clock. Tests replace it. */
+  now = (): number => Date.now();
+  private quiet() { return quietEnd(quietHours(this.core.store), this.now()); }
+  private happened(id: string, title: string, ok: boolean) { this.bring({ done: { id, title, ok } }); }
+  /** Newer words about the same thing take the place of older ones. */
+  private bring(x: { done: Done } | { said: Said }, now = false) {
+    const same = (y: { done: Done } | { said: Said }) => ('done' in x ? 'done' in y && y.done.id === x.done.id : 'said' in y && y.said.id === x.said.id);
+    this.resting = this.resting.filter(y => !same(y));
+    if (!now && this.quiet()) { this.resting = [...this.resting, x].slice(-2 * MOST_NEWS); this.wait(); return; }
+    const at = Math.max(this.now(), this.seen + 1);
+    if ('done' in x) this.done = [...this.done.filter(d => d.id !== x.done.id), { ...x.done, at }].slice(-MOST_NEWS);
+    else this.told = [...this.told.filter(t => t.id !== x.said.id), { ...x.said, at }].slice(-MOST_NEWS);
     this.emit('news');
+  }
+  /** Looks once a minute at most, and only while something waits: this PC may sleep meanwhile, or its clock may be set. */
+  private wait() {
+    if (this.timer || !this.resting.length) return;
+    this.timer = setTimeout(() => { this.timer = null; if (!this.core.jobs.closing) quietly(() => this.wake()); }, Math.min(Math.max(this.quiet() - this.now(), 0) + 50, 60_000)); this.timer.unref();
+  }
+  /** Is the quiet over? Then what waited is told now. Called too when the quiet hours were changed. */
+  wake() {
+    if (!this.resting.length) return;
+    if (this.quiet()) { this.wait(); return; }
+    const all = this.resting; this.resting = [];
+    for (const x of all) this.bring(x, true);
+  }
+  /** What Atlas says by itself to the owner. */
+  say(kind: 'summary' | 'eye', title: string, lines: string[]) {
+    const text = lines.slice(0, 6).map(l => shorter(l.replace(/\s+/g, ' ').trim(), WORDS)).filter(Boolean).join('\n');
+    // Yesterday's summary makes room for today's. What was seen on the list is told each time.
+    this.bring({ said: { id: kind === 'summary' ? kind : crypto.randomBytes(6).toString('hex'), kind, title, text } });
+  }
+  /** What "In 10 minutes" and "Done" need to know of a reminder that was told. */
+  private due = new Map<string, { text: string; early: boolean; over: boolean }>();
+  /** A reminder has come due. Only one that is for the owner, and at its minute, quiet or not. */
+  reminded({ reminder: r, late, dueAt, early, answer }: DueNotice) {
+    if (r.forId ? !(r.forId === 'owner' || (r.forId === 'room' && r.userId === 'owner')) : r.userId !== 'owner') return;
+    const said = (s: string, most: number) => shorter(visible(s, false).replace(/\s+/g, ' ').trim(), most);
+    const more = early ? `Ahead of time: this is for ${plainWhen(dueAt)}.` : late ? `This was meant for ${plainWhen(dueAt)}.` : '';
+    this.due.delete(r.id); this.due.set(r.id, { text: r.text, early: early === true, over: r.done }); while (this.due.size > MOST_NEWS) this.due.delete(this.due.keys().next().value!);
+    this.bring({ said: { id: r.id, kind: r.kind === 'ask' ? 'request' : 'reminder', title: r.kind === 'ask' ? 'Your scheduled request has been answered' : 'Reminder', text: [said(r.text, WORDS), more, answer ? said(answer, 2 * WORDS) : ''].filter(Boolean).join('\n') } }, true);
+  }
+  /** It was deleted, or is done: nobody is told of it any more. */
+  unsaid(id: string) { this.told = this.told.filter(t => t.id !== id); this.due.delete(id); }
+  /** The buttons below a reminder on the phone. They do the same as those on the card at the PC (ui/reminders.js). */
+  private tend(id: string, later: unknown, ticket?: string) {
+    if (typeof later !== 'boolean') throw new PhoneError(400, 'Yes or no is needed');
+    this.core.safety.needUnlocked(ticket);
+    const r = this.due.get(id), all = this.core.parts.reminders;
+    if (!r || !this.told.some(t => t.id === id && t.kind === 'reminder')) throw new PhoneError(404, 'That reminder does not exist.');
+    // The same one waits again. One that repeats goes on as it is, and gets a single one beside it.
+    if (later) { if (r.over && !r.early) all.update(id, { inMinutes: 10 }); else all.create('owner', { text: r.text, inMinutes: 10 }); }
+    // At its time it was finished, or moved to its next time, already. Ahead of time there is still something to call off.
+    else if (r.early) all.finish(id);
+    this.unsaid(id);
+    return { ok: true };
   }
   /** Work has ended. Only the owner's own, asked on the phone or in a workspace, and only what took a while. What the owner stopped is no news. */
   worked(j: Job) {
@@ -146,8 +213,13 @@ export class Phones extends EventEmitter {
     if (!(j.space === 'phone' || j.workspaceId) || (j.finishedAt ?? Date.now()) - j.createdAt <= LONG_MS) return;
     this.happened(j.id, shorter(this.about(j), SHORT) || (j.kind === 'image' ? 'A picture' : 'An answer'), j.result === 'ok');
   }
-  private news(since: number) {
-    return { at: this.told = Math.max(this.told, Date.now()), asks: this.core.tools.approvals().map(a => ({ id: a.id, title: shorter(visible(a.title), SHORT) })), done: this.done.filter(d => d.at > since) };
+  /** buttons: a reminder can be put off or ticked off from its notification, which cannot ask for a PIN. quiet: what is shown now makes no sound, unless it is a reminder. */
+  private news(since: number, ticket?: string) {
+    this.wake();
+    // Also past the newest thing itself, or that would be told again the next time.
+    const at = this.seen = Math.max(this.seen, this.now(), this.done.at(-1)?.at ?? 0, this.told.at(-1)?.at ?? 0), locked = this.core.safety.locked(ticket), after = (d: At) => d.at > since;
+    return { at, quiet: this.quiet() > 0, asks: this.core.tools.approvals().map(a => ({ id: a.id, title: shorter(visible(a.title), SHORT) })), done: this.done.filter(after),
+      told: this.told.filter(after).map(t => (t.kind === 'reminder' && !locked ? { ...t, buttons: true } : t)) };
   }
 
   // ---------- workspaces, and what an answer did there
@@ -235,7 +307,7 @@ export class Phones extends EventEmitter {
     if (method === 'GET' && path === '/news') {
       const said = query.get('since') ?? '0';
       if (!/^\d{1,16}$/.test(said)) throw new PhoneError(400, 'Since when? That must be a whole number');
-      return this.news(Number(said));
+      return this.news(Number(said), ticket);
     }
     const answer = /^\/answers\/([\w-]{36})\/(changes|undo)$/.exec(path);
     if (answer && method === 'GET' && answer[2] === 'changes') return this.changes(this.work(answer[1]));
@@ -256,11 +328,14 @@ export class Phones extends EventEmitter {
       const b = await body(), id = m[1], q = core.tools.approvals().find(a => a.id === id);
       if (typeof b.allow !== 'boolean') throw new PhoneError(400, 'Yes or no is needed');
       if (!q) throw new PhoneError(404, 'That question is no longer waiting');
+      if (b.allow && !core.safety.pinSet() && q.warn?.startsWith('This opens or guards your home')) throw new PhoneError(403, OPENING);
       if (b.allow && (q.risk !== 'look' || b.scope !== undefined)) core.safety.needUnlocked(ticket);
       if (!core.tools.answer(id, b.allow, false, false, b.job === true, { scope: b.scope, by: { id: phone.id, name: phone.name } })) throw new PhoneError(404, 'That question is no longer waiting');
       aiLog(q.jobId ?? '--------', 'answered from the owner\'s phone', { tool: q.tool, answer: b.allow ? 'yes' : 'no', ...(b.allow && b.scope ? { scope: b.scope } : {}), phone: phone.id });
       return { ok: true };
     }
+    m = /^\/told\/([0-9a-f]{12})$/.exec(path);
+    if (m) return this.tend(m[1], (await body())?.later, ticket);
     m = /^\/jobs\/([\w-]{36})\/stop$/.exec(path);
     if (m) { if (!core.jobs.get(m[1])) throw new PhoneError(404, 'That work has already ended'); return { stopped: await core.jobs.stopJob(m[1]) }; }
     m = /^\/allowed\/([\w-]{1,60})$/.exec(path);

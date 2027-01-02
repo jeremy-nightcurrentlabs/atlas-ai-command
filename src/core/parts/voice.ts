@@ -16,6 +16,7 @@ import { type Helper, Speech, type SpeechOpts } from '../speech/speech.ts';
 import { LANGUAGES, LineFull, sayable, Talker, tongue } from '../speech/talker.ts';
 import { FIRST, isSpeaker, SPEAKERS } from '../speech/voices.ts';
 import { heardWords, isSilence, isWho, MOST_SOUND, noCommand, PATIENCE, readSound, settingsFrom, SPEEDS, VoiceError, type VoiceSettings } from '../home/voice.ts';
+import { quietEnd, quietHours } from '../quiet.ts';
 import { HERE } from './home.ts';
 
 const BODY = Math.ceil(MOST_SOUND / 3) * 4 + 200, WAIT_MS = 4 * 60_000, TURNS = 200, MOST_SAID = 600;
@@ -98,6 +99,11 @@ function install(d: PartDeps) {
   };
 
   const said: string[] = [];
+  /** Nothing is read aloud by itself in the quiet hours, except reminders. One that was made in the Home chat is read as a line of that chat. */
+  const hushed = (id: string): boolean => {
+    if (id.startsWith('rem-') || !quietEnd(quietHours(store), Date.now())) return false;
+    const r = core.parts.reminders, now = r?.now(); return !r?.delivered().some((x: { space: string; at: number }) => x.space === HERE && now - x.at < 15_000);
+  };
   Object.assign(d.routes, {
     'GET /api/home-voice': () => view(),
     'POST /api/home-voice/settings': async (req: any) => {
@@ -162,7 +168,7 @@ function install(d: PartDeps) {
     /** Atlas may be open in the app and in a browser at once. The first one that asks reads this aloud, the others stay quiet. */
     'POST /api/home-voice/turn': async (req: any) => {
       const id = (await d.readJson(req))?.id; if (typeof id !== 'string' || !id || id.length > 120) throw d.fail(400, 'Nothing to read.');
-      if (said.includes(id)) return { mine: false }; said.push(id); if (said.length > TURNS) said.shift(); return { mine: true };
+      if (hushed(id)) return { mine: false }; if (said.includes(id)) return { mine: false }; said.push(id); if (said.length > TURNS) said.shift(); return { mine: true };
     },
   });
 

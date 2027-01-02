@@ -2,6 +2,7 @@
 // What people in a house may do, keys, and the address of a home system are set on the PC only.
 import fs from 'node:fs';
 import path from 'node:path';
+import { MOST_SOUND } from '../home/voice.ts';
 import { DeskError, type Allowed, type Asked } from './desk.ts';
 
 /** A phone sees the owner's own reminders and those that are for the owner, never what other people asked for. */
@@ -36,15 +37,26 @@ const settingsSeen = ({ core }: Asked) => {
   const p = core.store.getSetting<{ town?: string; zip?: string }>('home.place', {});
   return { place: { town: p.town ?? '', zip: p.zip ?? '' }, calendars: core.parts.home.calendars.list().map((c: any) => c.label), mailboxes: (core.parts.email?.list() ?? []).map((b: any) => b.address) };
 };
-const voiceSeen = (v: any) => ({ settings: { aloud: v.settings.aloud, reminders: v.settings.reminders, speed: v.settings.speed, who: v.settings.who }, speeds: v.speeds, speakers: v.talker.installed ? v.talker.speakers.map((x: any) => ({ id: x.id, name: x.name, accent: x.accent })) : [] });
+/** hears: can something on the PC write down speech? speaks: is the voice of Atlas there? */
+const voiceSeen = (v: any) => ({ hears: !!v.listener, speaks: !!v.talker.installed, settings: { aloud: v.settings.aloud, reminders: v.settings.reminders, speed: v.settings.speed, who: v.settings.who }, speeds: v.speeds, speakers: v.talker.installed ? v.talker.speakers.map((x: any) => ({ id: x.id, name: x.name, accent: x.accent })) : [] });
+
+/** A minute of speech as JSON: the same as the PC's own page may send. */
+const MOST_HEARD = Math.ceil(MOST_SOUND / 3) * 4 + 200;
+
+/** Said where a phone without a PIN would open a lock, a gate or a garage door, or turn off an alarm. */
+export const OPENING = 'Set a PIN on your PC first. Without it, anybody who holds this phone could open your home.';
 
 export const homeDesk: Allowed[] = [
   { ask: 'GET /home', seen: talkSeen },
   // "New conversation" in the owner's own talk, and its way back.
   { ask: 'POST /home/clear' },
   { ask: 'POST /home/clear/undo' },
-  // Only words: how the PC speaks or listens while it answers is not for a phone.
-  { ask: 'POST /home/say', check: only('text') },
+  // Only words, and whether they were spoken: then they can be less, never a command and never a yes. How the PC speaks or listens while it answers is not for a phone.
+  { ask: 'POST /home/say', check(a) {
+    only('text', 'voice')(a);
+    // The second yes to a lock or a gate (parts/devices.ts). Without a PIN it is said on the PC.
+    if (/^\s*(?:\.ask\s+)*\.devices?\s+yes\b/i.test(String(a.body.text)) && !a.core.safety.pinSet()) throw new DeskError(403, OPENING);
+  } },
   { ask: 'GET /home-setup' },
   { ask: 'POST /home-setup/answer' },
   { ask: 'POST /home-setup/at' },
@@ -61,12 +73,15 @@ export const homeDesk: Allowed[] = [
   { ask: 'POST /home-checkins/eye', check(a) { if (a.body?.sent !== undefined) throw new DeskError(403, 'That can only be done on the PC'); } },
   // Where the summary is said too. The PC takes only a chat that is encrypted, with nobody in it but the owner and Atlas.
   { ask: 'POST /home-checkins/chat' },
+  // The quiet hours: when the phones are told, and when the PC reads nothing aloud.
+  { ask: 'POST /home-checkins/quiet' },
   { ask: 'POST /home-checkins/list' },
   { ask: 'DELETE /home-checkins/list/<id>' },
   { ask: 'POST /home-checkins/brief/now' },
   { ask: 'POST /home-checkins/eye/now' },
   { ask: 'GET /home-devices', seen: devicesSeen },
-  { ask: 'POST /home-devices/set', seen: devicesSeen },
+  // What opens a home is opened from a phone only where a PIN guards it. Closing and locking is always possible.
+  { ask: 'POST /home-devices/set', check(a) { if (a.body?.sure === true && !['close', 'lock', 'arm'].includes(a.body.op) && !a.core.safety.pinSet()) throw new DeskError(403, OPENING); }, seen: devicesSeen },
   { ask: 'GET /home-lists' },
   { ask: 'POST /home-lists' },
   { ask: 'PATCH /home-lists/<id>' },
@@ -101,4 +116,10 @@ export const homeDesk: Allowed[] = [
   // How Atlas speaks on the PC. Which model listens there, and what is downloaded for it, is not for a phone.
   { ask: 'GET /home-voice', seen: voiceSeen },
   { ask: 'POST /home-voice/settings', check: only('aloud', 'reminders', 'speed', 'who'), seen: voiceSeen },
+  // Speaking to Atlas from the phone. The recording goes to the model on the PC that writes down speech, by the PC's own rules: a minute at most, one
+  // at a time, never kept. What comes back is words, which do nothing by themselves. "warm" only loads that model while somebody is still talking.
+  { ask: 'POST /home-voice/warm', check: only('live'), seen: voiceSeen },
+  { ask: 'POST /home-voice/hear', takes: MOST_HEARD, check: only('sound'), seen: (out: any) => ({ text: out.text, silent: out.silent }) },
+  // The other way: words of an answer as speech, made on the PC and played on the phone. It changes nothing on the PC.
+  { ask: 'POST /home-voice/say', check: only('text', 'lang'), sound: true },
 ];

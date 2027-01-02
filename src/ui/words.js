@@ -198,7 +198,8 @@ export async function useLang(choice) {
   const mine = ++turn, lang = LANGS.some(l => l.code === choice) ? choice : bestLang(navigator.languages);
   let say = null;
   if (lang !== 'en') {
-    try { const r = await fetch(`${page.base}${lang}.json`); if (!r.ok) throw new Error(String(r.status)); say = translator(await r.json(), lang); }
+    const load = async base => { const r = await fetch(`${base}${lang}.json`); if (!r.ok) throw new Error(String(r.status)); return r.json(); };
+    try { const [all, more] = await Promise.all([load(page.base), page.more ? load(page.more).catch(() => ({})) : {}]); say = translator({ ...all, ...more }, lang); }
     catch (e) { console.warn(`The words for ${lang} could not be loaded (${e.message}).`); }
   }
   if (mine !== turn) return;
@@ -210,9 +211,12 @@ export async function useLang(choice) {
   onTree(root);
 }
 
+/** More words for the pages that only some people see (the owner's phone). Call it before they are drawn. */
+export async function moreWords(base) { if (page.more === base) return; page.more = base; if (page.began) await useLang(page.choice); }
+
 /** Starts watching the page. Wait for it before drawing, so that English is not seen first. */
 export async function startWords({ choice = 'auto', base = 'words/' } = {}) {
-  page.base = base;
+  page.base = base; page.began = true;
   new MutationObserver(list => {
     if (!page.say) return;
     for (const m of list) {
