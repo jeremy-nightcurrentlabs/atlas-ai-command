@@ -59,6 +59,8 @@ export type SplitDeps = {
   switchOpen: () => boolean; mayShare: () => boolean;
   /** The lending program for this PC's card. Null: this computer has no card that can be lent. */
   program: () => Promise<LendProgram | null>;
+  /** Can the lending program be locked in on this PC? */
+  boxed?: () => boolean;
   /** The models of this PC, to say which of them run on several PCs. */
   brains?: () => Brain[];
   /** How the engine calls this PC's own card. */
@@ -92,6 +94,8 @@ export function shareOut(needMb: number, hereMb: number, offers: { id: string; f
 }
 
 const gb = (mb: number) => (mb / 1024).toFixed(1);
+/** After a message that took long to read, all lines wait as long again. So nobody who borrows can keep Atlas from its other work. */
+let restUntil = 0;
 /** Joins two lines: what comes in on one goes out on the other, and when one ends, so does the other. Nothing passes that the guard did not read. a: the side of the engine. refused: told once, when something did not add up. */
 function join(a: Duplex, b: Duplex, guard: SplitGuard, moved?: () => void, refused?: (why: string) => void) {
   let cut = false;
@@ -99,9 +103,10 @@ function join(a: Duplex, b: Duplex, guard: SplitGuard, moved?: () => void, refus
     (x as net.Socket).setNoDelay?.(true); (x as net.Socket).setTimeout?.(0);
     x.on('error', () => { x.destroy(); y.destroy(); }); x.on('close', () => y.destroy());
     if (moved) x.on('data', moved);
-    const gate = new Transform({ transform(c: Buffer, _e, next) {
+    const gate = new Transform({ transform(c: Buffer, e, next) {
       if (cut) { next(); return; }
-      try { for (const part of read(c)) this.push(part); next(); }
+      const began = performance.now(); if (began < restUntil) { setTimeout(() => this._transform(c, e, next), restUntil - began); return; }
+      try { for (const part of read(c)) this.push(part); const took = performance.now() - began; if (took > 50) restUntil = began + 2 * took; next(); }
       catch (e) { cut = true; a.destroy(); b.destroy(); next(); refused?.(e instanceof Refused ? e.message : String((e as Error).name)); }
     } });
     x.pipe(gate).pipe(y);
@@ -209,7 +214,7 @@ export class Split extends EventEmitter {
       models: (this.d.brains?.() ?? []).flatMap(b => { const w = this.wideNeed(b); return w ? [{ id: b.row.id, name: b.row.name, needMb: w }] : []; }),
       guests: people.list().filter(p => p.pc).map(p => ({ id: p.id, name: p.name, on: this.lends(p.id), until: this.lendsUntil(p.id) })),
       lent: l && !l.ended ? { name: l.name, mb: l.mb, since: l.since } : null,
-      using: [...this.out].flatMap(b => b.names), said: this.said };
+      using: [...this.out].flatMap(b => b.names), said: this.said, boxed: this.d.boxed?.() ?? true };
   }
   private offerState(p: { reachable: boolean; offer: Offer | null }): 'away' | 'asks' | 'older' | 'busy' | 'ready' {
     return !p.reachable ? 'away' : !p.offer ? 'asks' : p.offer.build !== LLAMA_BUILD ? 'older' : p.offer.freeMb < LEAST_MB ? 'busy' : 'ready';
@@ -255,7 +260,8 @@ export class Split extends EventEmitter {
     const id = crypto.randomBytes(12).toString('hex');
     let slow: NodeJS.Timeout | undefined;
     try {
-      this.started = await this.d.program();
+      try { this.started = await this.d.program(); }
+      catch (e) { log('split', 'the program that lends the card could not be made ready', { error: (e as Error).message }); this.tell('This graphics card could not be lent, because Atlas could not start the lending program with reduced rights.'); throw e; }
       if (!this.started) throw new SplitError(409, 'busy');
       this.wants = { name: p.name, mb: b.mb };
       this.tidyCache(CACHE_MB);
@@ -315,11 +321,15 @@ export class Split extends EventEmitter {
   private tidyCache(mostMb: number) {
     try {
       const MB = 1048576, files: { f: string; mb: number; at: number }[] = [];
-      const walk = (dir: string) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const f = path.join(dir, e.name); if (e.isDirectory()) walk(f); else if (e.isFile()) { const s = fs.statSync(f); files.push({ f, mb: s.size / MB, at: s.mtimeMs }); } } };
+      // The lending program writes here. Whatever it left, and however it closed it off, the rest is tidied all the same.
+      const walk = (dir: string) => {
+        let in_: fs.Dirent[]; try { in_ = fs.readdirSync(dir, { withFileTypes: true }); } catch { try { fs.chmodSync(dir, 0o700); in_ = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; } }
+        for (const e of in_) { const f = path.join(dir, e.name); if (e.isDirectory()) { walk(f); continue; } try { const s = fs.lstatSync(f); files.push({ f, mb: s.size / MB, at: s.mtimeMs }); } catch { /* gone meanwhile */ } }
+      };
       if (!fs.existsSync(this.d.cacheDir)) return;
       walk(this.d.cacheDir);
       const disk = fs.statfsSync(this.d.cacheDir); let free = Number(disk.bavail) * Number(disk.bsize) / MB, sum = files.reduce((n, x) => n + x.mb, 0);
-      for (const x of files.sort((a, b) => a.at - b.at)) { if (sum <= mostMb && free >= DISK_SPARE_MB) break; fs.rmSync(x.f, { force: true }); sum -= x.mb; free += x.mb; }
+      for (const x of files.sort((a, b) => a.at - b.at)) { if (sum <= mostMb && free >= DISK_SPARE_MB) break; try { fs.rmSync(x.f, { force: true }); sum -= x.mb; free += x.mb; } catch { /* in use, or closed off: the next one */ } }
     } catch (e) { log('split', 'the kept parts could not be tidied: ' + (e as Error).message); }
   }
 

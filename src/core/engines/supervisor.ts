@@ -93,7 +93,7 @@ const takes = (port: number) => new Promise<boolean>(r => { const s = net.connec
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 class Proc implements EngineProc {
-  label: string; url: string; child: ChildProcess; alive = true; expected = false;
+  label: string; url: string; child: ChildProcess; alive = true; expected = false; boxed = false;
   private exitCbs: ((expected: boolean) => void)[] = [];
   private exited: Promise<void>;
   private markGone: () => void = () => {};
@@ -125,6 +125,8 @@ class Proc implements EngineProc {
     const t = setTimeout(() => { if (this.alive) this.child.kill('SIGKILL'); }, 4000);
     await this.exited;
     clearTimeout(t);
+    // The box ends first. The program in it holds the card a moment longer.
+    if (this.boxed) for (const end = Date.now() + 5000; Date.now() < end && await takes(Number(new URL(this.url).port));) await sleep(50);
   }
 }
 
@@ -184,12 +186,13 @@ export class ProcessSupervisor implements Supervisor {
     if (signal?.aborted) throw new Error('start cancelled');
     const plain = { cmd: spec.cmd, args: spec.args.map(a => a.replaceAll('{port}', String(port))), env: engineEnv(spec.cmd, spec.env) };
     const { cmd, args, env } = spec.box ? await spec.box(plain) : plain;
+    if (signal?.aborted) throw new Error('start cancelled');
     const out = spec.logFile ? fs.openSync(spec.logFile, 'w') : 'ignore';   // each start begins a fresh log, so logs do not grow for ever
     const dir = path.dirname(spec.cmd);
     const child = spawn(cmd, args, { cwd: spec.cwd ?? (path.isAbsolute(spec.cmd) ? dir : undefined), env, windowsHide: true, stdio: ['ignore', out, out] });
     if (typeof out === 'number') fs.closeSync(out);
     const proc = new Proc(spec.label, `http://127.0.0.1:${port}`, child);
-    this.procs.add(proc);
+    proc.boxed = !!spec.box; this.procs.add(proc);
     if (proc.pid > 0) { this.names.set(proc.pid, path.basename(cmd)); this.writePids(); }
     proc.onExit(() => { this.procs.delete(proc); this.names.delete(proc.pid); this.writePids(); });
     log('engine', `${spec.label} starting`, { pid: proc.pid, port });

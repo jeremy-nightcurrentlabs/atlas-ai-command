@@ -26,8 +26,8 @@ const no = (why: string): never => { throw new Refused(why); };
 const T = 296;                                     // one described piece (rpc_tensor)
 const AT = { type: 8, buffer: 12, ne: 20, nb: 36, op: 52, params: 56, src: 124, viewSrc: 204, viewOffs: 212, data: 220, nameEnd: 291 };
 const SRC = 10;
-/** How large a list of work may be. The largest models have some ten thousand steps. */
-const MOST_GRAPH = 128 * 1024 * 1024, MOST_PIECES = 400_000, MOST_BUFFERS = 4096, MOST_WAITING = 100_000;
+/** How large a list of work may be. The largest models have some ten thousand steps. Reading the largest list takes about half a second, and nothing else in Atlas moves meanwhile. */
+const MOST_PIECES = 65_536, MOST_GRAPH = MOST_PIECES * 304 + 20, MOST_BUFFERS = 4096, MOST_WAITING = 100_000;
 /** So many functions of one piece, and of two, ggml.h has. */
 const UNARY = 22, GLU = 7;
 const SAFE = Number.MAX_SAFE_INTEGER;
@@ -50,7 +50,9 @@ const op = Object.fromEntries(OPS.map((n, i) => [n, i])), some = (names: string)
 /** These only give a piece another shape. Nothing is worked out. */
 const SHAPES = some('NONE RESHAPE VIEW PERMUTE TRANSPOSE');
 /** Programs of the other side, training, and doing nothing for a while: no answer needs them. */
-const NEVER = some('MAP_CUSTOM1 MAP_CUSTOM2 MAP_CUSTOM3 CUSTOM CROSS_ENTROPY_LOSS CROSS_ENTROPY_LOSS_BACK OPT_STEP_ADAMW OPT_STEP_SGD SLEEP');
+const NEVER = some('CROSS_ENTROPY_LOSS CROSS_ENTROPY_LOSS_BACK OPT_STEP_ADAMW OPT_STEP_SGD SLEEP');
+/** These carry places in the memory of the PC that asks. The program would look there on this one, already when it is only asked whether it can do them. They are blanked, and never run. */
+const PLACES = some('MAP_CUSTOM1 MAP_CUSTOM2 MAP_CUSTOM3 CUSTOM');
 /** They make something from nothing. Every other operation works on at least one piece. */
 const FROM_NOTHING = some('ARANGE FILL');
 const TWO = some('ADD ACC SUB MUL DIV COUNT_EQUAL CONCAT MUL_MAT OUT_PROD SET CPY GET_ROWS SET_ROWS ROPE CONV_TRANSPOSE_1D CONV_2D CONV_3D CONV_2D_DW CONV_TRANSPOSE_2D SSM_CONV SOLVE_TRI');
@@ -145,7 +147,7 @@ export class SplitGuard {
       const one = (i: number) => this.piece(b, 4 + i * T, false), whole = one(0), from = Array.from({ length: SRC }, (_, i) => (b.readBigUInt64LE(4 + (i + 1) * T) === 0n ? null : one(i + 1)));
       if (cmd === CMD.supports) for (let i = 0; i <= SRC; i++) if (b.readBigUInt64LE(4 + (11 + i) * T) !== 0n) one(11 + i);
       // Here the other side asks whether the card can do it. An operation that is never run is answered, not refused.
-      if (!NEVER.has(whole.op)) this.work(b, whole, from, false);
+      if (!NEVER.has(whole.op) && !PLACES.has(whole.op)) this.work(b, whole, from, false);
     }
   }
   private set(b: Buffer, size: number): Buffer {
@@ -171,6 +173,7 @@ export class SplitGuard {
     const type = b.readUInt32LE(at + AT.type), kind = KINDS[type], what = b.readUInt32LE(at + AT.op);
     if (!kind) return no(`kind ${type}, which does not exist`);
     if (what >= OPS.length) no(`operation ${what}, which does not exist`);
+    if (PLACES.has(what)) b.fill(0, at + AT.params, at + AT.params + 64);
     if (b[at + AT.nameEnd] !== 0) no('a name without an end');
     const ne = [0, 1, 2, 3].map(i => b.readUInt32LE(at + AT.ne + i * 4)), nb = [0, 1, 2, 3].map(i => b.readUInt32LE(at + AT.nb + i * 4));
     const [per, each] = kind, count = ne.reduce((n, x) => n * x, 1);
@@ -225,7 +228,7 @@ export class SplitGuard {
       const id = b.readBigUInt64LE(16 + i * 8), p = all.get(id);
       if (!p) return no('work that was not described');
       if (done.has(id)) no('the same work twice'); done.add(id);
-      if (NEVER.has(p.op)) { if (run) no(`operation ${OPS[p.op]}, which is never run for others`); continue; }
+      if (NEVER.has(p.op) || PLACES.has(p.op)) { if (run) no(`operation ${OPS[p.op]}, which is never run for others`); continue; }
       this.work(b, p, Array.from({ length: SRC }, (_, s) => all.get(b.readBigUInt64LE(p.at + AT.src + s * 8)) ?? null), run);
     }
     if (cmd === CMD.supportsBatch) this.wait(cmd, n);

@@ -74,7 +74,8 @@ export function fromDrivers(proc = '/proc'): Seen[] {
 export function together(list: Seen[], mine: Set<number>): Holder[] {
   const by = new Map<string, Holder>();
   for (const p of list) {
-    if (mine.has(p.pid) || (p.mb !== null && p.mb < LEAST)) continue;
+    // The program that lends the card runs in a box, so Atlas knows the number of the box and not its own (split-box.ts).
+    if (mine.has(p.pid) || (mine.size && /^(?:.*[\\/])?ggml-rpc-serve/.test(p.name)) || (p.mb !== null && p.mb < LEAST)) continue;
     const name = visible(p.name).trim().slice(0, 80), h = by.get(name) ?? { name, mb: null, count: 0 };
     h.count++; if (p.mb !== null) h.mb = (h.mb ?? 0) + p.mb; by.set(name, h);
   }

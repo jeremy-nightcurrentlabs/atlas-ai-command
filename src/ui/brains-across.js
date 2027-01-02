@@ -130,7 +130,8 @@ function renderLend() {
   els.lend.hidden = !view.guests.length;
   if (els.lend.hidden) return;
   swap(els.lend, h('div', { class: 'panel-head' }, h('h2', { text: 'Lend this graphics card' })),
-    h('p', { class: 'question-sub', text: 'For big models of your other PCs. Say yes only for a PC you trust as much as your own.' }), view.guests.map(lendLine));
+    h('p', { class: 'question-sub', text: 'For big models of your other PCs. Say yes only for a PC you trust as much as your own.' }),
+    view.boxed === false ? h('p', { class: 'note', text: 'This PC cannot run the lending program with reduced rights. Atlas still checks every message it gets. On most Linux PCs, installing bubblewrap adds the second protection.' }) : null, view.guests.map(lendLine));
 }
 
 function lentNote() {

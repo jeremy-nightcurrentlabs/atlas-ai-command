@@ -352,12 +352,37 @@ static class AtlasLow
                 if (!InitializeAcl(sacl, 64, 2)) throw Win("building an empty mark");
             }
             uint r = SetNamedSecurityInfo(dir, 1 /* file */, LABEL_SECURITY_INFORMATION, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, sacl);
+            // On another drive a user can often change everything in a folder but not its mark. The owner may allow that to themselves.
+            if (r == 5) { AllowMarks(dir); r = SetNamedSecurityInfo(dir, 1, LABEL_SECURITY_INFORMATION, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, sacl); }
             if (r != 0) throw new Exception("marking the folder: " + new Win32Exception((int)r).Message + " (" + r + ")");
         }
         finally
         {
             if (sd != IntPtr.Zero) LocalFree(sd);
             else if (sacl != IntPtr.Zero) Marshal.FreeHGlobal(sacl);
+        }
+    }
+
+    // Adds "may set marks" for the user who runs this, on a folder that is theirs. When that is refused too, the mark simply fails.
+    static void AllowMarks(string dir)
+    {
+        IntPtr self = IntPtr.Zero, user = IntPtr.Zero, sd = IntPtr.Zero, made = IntPtr.Zero, old, owner, group, none;
+        try
+        {
+            if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, out self)) return;
+            user = Info(self, 1 /* TokenUser */);
+            if (GetNamedSecurityInfo(dir, 1, DACL_SECURITY_INFORMATION, out owner, out group, out old, out none, out sd) != 0 || old == IntPtr.Zero) return;
+            EXPLICIT_ACCESS ea = new EXPLICIT_ACCESS();
+            ea.grfAccessPermissions = 0x80000; ea.grfAccessMode = 1 /* allow as well */; ea.grfInheritance = 3; ea.ptstrName = Marshal.ReadIntPtr(user);
+            if (SetEntriesInAcl(1, ref ea, old, out made) != 0) return;
+            SetNamedSecurityInfo(dir, 1, DACL_SECURITY_INFORMATION, IntPtr.Zero, IntPtr.Zero, made, IntPtr.Zero);
+        }
+        finally
+        {
+            if (made != IntPtr.Zero) LocalFree(made);
+            if (sd != IntPtr.Zero) LocalFree(sd);
+            if (user != IntPtr.Zero) Marshal.FreeHGlobal(user);
+            if (self != IntPtr.Zero) CloseHandle(self);
         }
     }
 

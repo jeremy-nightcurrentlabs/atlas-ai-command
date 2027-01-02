@@ -91,6 +91,10 @@ test('a list of work that lies about itself is stopped', () => {
   stopped(graph([2], [a, { ...b, view: 1, offs: 999_999 }]), /past its memory/); stopped(graph([2], [a, { ...b, view: 9 }]), /not sent/);
   stopped(graph([2], [a, { ...b, buffer: 0n, data: 1n }])); stopped(graph([2], [{ ...a, buffer: 0n, data: 0n }, b]), /without memory/);
   stopped(graph([2], [a, { ...b, op: 'CONV_3D', src: [1, 1] }]), /steps/);
+  // A place in the memory of the other PC never arrives, whether the operation is asked about or only named.
+  const far = Array(16).fill(0x41414141);
+  for (const op of ['CUSTOM', 'MAP_CUSTOM1']) for (const [cmd, ...x] of [[24, piece({ op, src: [1], params: far }), piece(), Buffer.alloc(20 * 296)], [24, piece({ op: 'SQR', src: [1] }), piece({ op, params: far }), Buffer.alloc(20 * 296)], [13, piece({ op, params: far }), Buffer.alloc(2960)]] as [number, ...Buffer[]][]) assert.ok(!Buffer.concat(open().ask(msg(cmd, u32(0), ...x))).includes(u32(0x41414141)));
+  assert.ok(!Buffer.concat(open().ask(msg(23, graph([2], [a, { ...b, op: 'CUSTOM', params: far }]).subarray(9)))).includes(u32(0x41414141)));
   for (const op of ['CUSTOM', 'MAP_CUSTOM1', 'OPT_STEP_ADAMW', 'SLEEP']) stopped(graph([2], [a, { ...b, op }]), /never run/);
   stopped(graph([2], [a, { ...b, src: [] }]), /needs/); stopped(graph([2], [a, { ...b, op: 'MUL_MAT' }]), /needs/); stopped(graph([2], [a, { ...b, op: 'CONCAT', src: [1, 1], params: [4] }]), /side/); stopped(graph([2], [a, { ...b, op: 'CONCAT', src: [1, 1], params: [-1] }]), /side/); stopped(graph([2], [a, { ...b, op: 'UNARY', params: [-3] }]));
   stopped(graph([2], [a, { ...b, ne: [20, 20] }]), /shape/); stopped(graph([2], [a, { ...b, op: 'MUL_MAT', src: [1, 1], ne: [20, 20] }]), /fit/); stopped(graph([2], [a, { ...b, op: 'CPY', src: [1, 1], ne: [20, 20] }]), /size/);
@@ -115,17 +119,18 @@ test('whatever bytes come, they pass or they are refused: nothing else happens',
 });
 
 test('the box shows the lending program the system, the engines, the card, and one folder it may change', { skip: process.platform === 'win32' }, () => {
-  const a = lendBoxArgs({ cmd: '/d/engines/x/ggml-rpc-server', args: ['-p', '1'], env: {}, look: ['/d/engines', '/none'], change: '/d/split-cache' }, { exists: p => ['/usr', '/etc', '/home', '/d/engines'].includes(p), devices: ['dri', 'nvidia0', 'nvidia-uvm', 'sda', 'mem', 'input', 'video0'] });
+  const a = lendBoxArgs({ cmd: '/d/engines/x/ggml-rpc-server', args: ['-p', '1'], env: {}, look: ['/d/engines', '/none'], change: '/d/split-cache', hide: '/d' }, { exists: p => ['/usr', '/etc', '/home', '/d/engines'].includes(p), devices: ['dri', 'nvidia0', 'nvidia-uvm', 'sda', 'mem', 'input', 'video0'] });
   const pairs = (k: string) => a.flatMap((x, i) => (x === k ? [a[i + 1]] : []));
-  assert.deepEqual(pairs('--ro-bind'), ['/usr', '/etc', '/d/engines']); assert.deepEqual(pairs('--bind'), ['/d/split-cache']); assert.deepEqual(pairs('--dev-bind'), ['/dev/dri', '/dev/nvidia0', '/dev/nvidia-uvm']);
-  for (const k of ['--unshare-pid', '--die-with-parent', '--new-session']) assert.ok(a.includes(k)); assert.deepEqual(a.slice(a.indexOf('--')), ['--', '/d/engines/x/ggml-rpc-server', '-p', '1']);
+  assert.deepEqual(pairs('--ro-bind'), ['/usr', '/etc', '/d/engines']); assert.deepEqual(pairs('--tmpfs'), ['/tmp', '/d']); assert.deepEqual(pairs('--bind'), ['/d/split-cache']); assert.deepEqual(pairs('--dev-bind'), ['/dev/dri', '/dev/nvidia0', '/dev/nvidia-uvm']);
+  for (const k of ['--unshare-pid', '--unshare-ipc', '--die-with-parent', '--new-session']) assert.ok(a.includes(k)); assert.deepEqual(a.slice(a.indexOf('--')), ['--', '/d/engines/x/ggml-rpc-server', '-p', '1']);
 });
 
 test('a real program in the box: it can keep parts of models, and sees or changes nothing else of the owner', { skip: canConfine().how !== 'bubblewrap' || !canConfine().can }, async () => {
   const dir = fs.mkdtempSync(path.join(os.homedir(), '.atlas-box-')), look = path.join(dir, 'engines'), change = path.join(dir, 'split-cache');
   try {
     fs.mkdirSync(look); fs.mkdirSync(change); fs.writeFileSync(path.join(dir, 'keys.json'), 'secret'); fs.writeFileSync(path.join(look, 'e'), 'e');
-    const b = await lendBox(null as any, [look], change, 'bubblewrap')!({ cmd: '/bin/sh', args: ['-c', `cat ${dir}/keys.json; cat ${look}/e; echo x > ${look}/new; echo x > ${dir}/new; echo x > /etc/new; echo kept > ${change}/part; kill -0 ${process.pid} && echo sees; ls ${os.homedir()}`], env: { PATH: process.env.PATH! } });
+    const box = (await lendBox(null as any, [look], change, dir, 'bubblewrap'))!; fs.symlinkSync('/nowhere', path.join(change, 'driver'));
+    const b = await box({ cmd: '/bin/sh', args: ['-c', `cat ${dir}/keys.json; cat ${look}/e; echo x > ${look}/new; echo x > ${dir}/new; echo x > /etc/new; echo kept > ${change}/part; kill -0 ${process.pid} && echo sees; ls ${os.homedir()}`], env: { PATH: process.env.PATH! } });
     const r = spawnSync(b.cmd, b.args, { env: b.env, encoding: 'utf8' });
     assert.ok(r.stdout.startsWith('e'), r.stderr); assert.doesNotMatch(r.stdout, /secret|sees/); assert.equal(fs.readFileSync(path.join(change, 'part'), 'utf8'), 'kept\n'); assert.deepEqual(fs.readdirSync(dir).sort(), ['engines', 'keys.json', 'split-cache']); assert.deepEqual(fs.readdirSync(look), ['e']);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -133,8 +138,8 @@ test('a real program in the box: it can keep parts of models, and sees or change
 
 test('on Windows the program starts at low integrity, and when no box can be made nothing is pretended', { skip: process.platform === 'win32' }, async () => {
   const change = fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-box-')), asked: string[][] = [];
-  const b = await lendBox({ lowProgram: async (...x: string[]) => { asked.push(x); return 'L.exe'; } } as any, [os.tmpdir(), 'C:\\e'], change, 'windows-low')!({ cmd: 'C:\\e\\a b\\rpc.exe', args: ['-p', '1'], env: { LLAMA_CACHE: change } });
-  assert.deepEqual(asked as any, [[[os.tmpdir()], change]]); assert.equal(b.cmd, 'L.exe'); assert.deepEqual(b.args, []); assert.equal(b.env.ATLAS_LOW_LINE, '"C:\\e\\a b\\rpc.exe" -p 1');
-  await assert.rejects(lendBox({ lowProgram: async () => { throw new Error('no launcher'); } } as any, [os.tmpdir(), 'C:\\e'], change, 'windows-low')!({ cmd: 'x', args: [], env: {} }), /no launcher/);
-  assert.equal(lendBox(null as any, [], 'b', 'flatpak'), undefined); assert.equal(lendBox(null as any, [], 'b', null), undefined); fs.rmSync(change, { recursive: true, force: true });
+  const b = await (await lendBox({ lowProgram: async (...x: string[]) => { asked.push(x); return { launcher: 'L.exe', outside: 'S-1' }; } } as any, [os.tmpdir(), 'C:\\e'], change, 'C:\\', 'windows-low'))!({ cmd: 'C:\\e\\a b\\rpc.exe', args: ['-p', '1'], env: { LLAMA_CACHE: change } });
+  assert.deepEqual(asked as any, [[[os.tmpdir()], change]]); assert.equal(b.cmd, 'L.exe'); assert.equal(b.env.ATLAS_LOW_OUTSIDE, 'S-1'); assert.deepEqual(b.args, []); assert.equal(b.env.ATLAS_LOW_LINE, '"C:\\e\\a b\\rpc.exe" -p 1');
+  await assert.rejects(lendBox({ lowProgram: async () => { throw new Error('no launcher'); } } as any, [], change, 'C:\\', 'windows-low'), /no launcher/);
+  assert.equal(await lendBox(null as any, [], 'b', 'c', 'flatpak'), undefined); assert.equal(await lendBox(null as any, [], 'b', 'c', null), undefined); fs.rmSync(change, { recursive: true, force: true });
 });

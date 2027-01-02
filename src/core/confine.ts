@@ -432,6 +432,8 @@ function gitOwnTls(env: NodeJS.ProcessEnv): Record<string, string> {
 }
 /** Windows: how many workspaces can be kept apart. Every command knows all the numbers beforehand, so one prepared while it runs is closed to it too. */
 export const MAX_FENCES = 200;
+/** The name that the folder of the lending program has among the workspaces. No workspace can have it. */
+const LENDING = '=loan';
 /** How many marked folders are kept at most. None is ever forgotten: at this many, no new folder is marked. */
 export const MAX_MARKED_FOLDERS = 100_000;
 /** Atlas's own full-rights git calls in workspace folders (see Workspaces.git). */
@@ -507,15 +509,20 @@ export class Careful {
     return Array.from({ length: MAX_FENCES }, (_, i) => i + 1).filter(n => !mine.has(n)).map(n => `${f.base}-${n}`).join(',');
   }
 
-  /** Windows: Atlas's data is closed to programs at low integrity, but this one program may read the folders `look` and change the folder `change` in it. Gives the launcher. */
-  async lowProgram(look: string[], change: string): Promise<string> {
+  /**
+   * Windows: Atlas's data is closed to programs at low integrity, but this one program may read the folders `look` and change the
+   * folder `change` in it. It is an outsider to every workspace, and commands are outsiders to `change`.
+   */
+  async lowProgram(look: string[], change: string): Promise<{ launcher: string; outside: string }> {
     const exe = await this.launcher();
     if (!this.dataP) { this.dataP = run(exe, ['--protect', this.d.dataDir], 30 * 60_000).then(() => undefined); this.dataP.catch(() => { this.dataP = null; }); }
     await this.dataP;
     // A folder outside Atlas's data can be read as it is.
     for (const d of look) if (insideFolder(d, this.d.dataDir)) await run(exe, ['--look', d], 10 * 60_000);
-    await run(exe, ['--open', change], 10 * 60_000);
-    return exe;
+    await run(exe, ['--open', change, this.takeFence(LENDING)], 10 * 60_000);
+    for (const [id, dir] of Object.entries(this.prepared())) if (!this.fences().done.includes(id) && fs.existsSync(dir)) await this.open(id, dir);
+    await this.lookAgain();
+    return { launcher: exe, outside: this.outsideOf(LENDING, change) };
   }
 
   /** Why careful commands cannot be limited to this folder, or null. */
