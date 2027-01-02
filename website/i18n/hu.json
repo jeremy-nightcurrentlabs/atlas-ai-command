@@ -1857,6 +1857,8 @@
 "77ce534088":"Kilenc szabály tartja vissza a modelleket. Bármelyiket kikapcsolhatod 15 percre, egy órára, nyolc órára vagy amíg vissza nem kapcsolod, miután az Atlas elmondta a kockázatot. <1>Védelmek</1>",
 "88d90786f7":"Korlátozott jogok a parancsoknak",
 "aea0253a74":"Ahol a rendszered engedi, a modelltől jövő parancs nem módosíthatja a többi mappádat. Az, hogy mit akadályoz meg, eltér Windowson és Linuxon. <1>Mi hol érvényes</1>",
+"34e945ebec":"Az Atlas a mappáidra van korlátozva",
+"60fa7810e6":"Maga az Atlas csak a saját fájljait és az általad hozzáadott mappákat tudja megnyitni. Minden mappádnak van egy kis segédprogramja, amely csak azt az egyet tudja megnyitni, és leáll, amikor eltávolítod a mappát. A parancsokra és a modelleket futtató programokra ez a zár nem vonatkozik.",
 "0c267c85ef":"Mások káros kéréseinek elutasítása",
 "0df07872b7":"A géped elutasítja a meztelen képekre, a fegyverekkel kapcsolatos segítségre vonatkozó és más káros kéréseket, ha olyan embertől vagy géptől jönnek, akivel vagy amellyel megosztod. Valódi modellekkel és egy második valódi géppel még nem találkozott. <1>Mit kérhetnek mások</1>",
 "e2f84aa22d":"Te döntöd el, hová mehet a munka",

@@ -1857,6 +1857,8 @@
 "77ce534088":"Ni regler holder modellene tilbake. Du kan slå av en av dem i 15 minutter, en time, åtte timer eller til du setter den på igjen, etter at Atlas har fortalt deg om risikoen. <1>Sikringer</1>",
 "88d90786f7":"Begrensede rettigheter for kommandoer",
 "aea0253a74":"Der systemet ditt tillater det, kan ikke en kommando fra en modell endre de andre mappene dine. Hva det stopper, er ulikt i Windows og Linux. <1>Hva som gjelder hvor</1>",
+"34e945ebec":"Atlas er låst til mappene dine",
+"60fa7810e6":"Atlas selv kan bare åpne sine egne filer og mappene du legger til. Hver av mappene dine har en liten hjelper som bare kan åpne akkurat den, og den stopper når du fjerner mappen. Kommandoer og programmene som kjører modellene, holdes ikke av denne låsen.",
 "0c267c85ef":"Avvise skadelige forespørsler fra andre",
 "0df07872b7":"PC-en din avviser nakenbilder, hjelp med våpen og andre skadelige forespørsler fra folk og PC-er du deler med. Dette er ennå ikke prøvd med ekte modeller eller en ekte PC nummer to. <1>Hva andre får spørre om</1>",
 "e2f84aa22d":"Et valg om hvor arbeidet får gå",

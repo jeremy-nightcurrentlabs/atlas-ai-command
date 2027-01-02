@@ -1857,6 +1857,8 @@
 "77ce534088":"Neuf règles retiennent les modèles. Vous pouvez en désactiver une pour 15 minutes, une heure, huit heures ou jusqu'à ce que vous la remettiez, après qu'Atlas vous a expliqué le risque. <1>Garde-fous</1>",
 "88d90786f7":"Des droits réduits pour les commandes",
 "aea0253a74":"Là où votre système le permet, une commande venant d'un modèle ne peut pas modifier vos autres dossiers. Ce que cela bloque diffère entre Windows et Linux. <1>Ce qui tient, et où</1>",
+"34e945ebec":"Atlas est limité à vos dossiers",
+"60fa7810e6":"Atlas lui-même ne peut ouvrir que ses propres fichiers et les dossiers que vous ajoutez. Chacun de vos dossiers a un petit assistant qui ne peut ouvrir que celui-là, et qui s'arrête quand vous retirez le dossier. Ce verrou ne retient pas les commandes ni les programmes qui font tourner les modèles.",
 "0c267c85ef":"Refus des demandes nuisibles venant des autres",
 "0df07872b7":"Votre PC refuse les images de nudité, l'aide concernant les armes et d'autres demandes nuisibles venant des personnes et des PC avec qui vous partagez. Cela n'a pas encore rencontré de vrais modèles ni un deuxième vrai PC. <1>Ce que les autres peuvent demander</1>",
 "e2f84aa22d":"Choisir où le travail peut aller",

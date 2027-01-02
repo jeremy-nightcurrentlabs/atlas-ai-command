@@ -1857,6 +1857,8 @@
 "77ce534088":"Nio regler håller tillbaka modellerna. Du kan stänga av en i 15 minuter, en timme, åtta timmar eller tills du slår på den igen, efter att Atlas har berättat vad risken är. <1>Skyddsspärrar</1>",
 "88d90786f7":"Begränsade rättigheter för kommandon",
 "aea0253a74":"Där ditt system tillåter det kan ett kommando från en modell inte ändra i dina andra mappar. Vad som stoppas skiljer sig mellan Windows och Linux. <1>Vad som gäller var</1>",
+"34e945ebec":"Atlas är låst till dina mappar",
+"60fa7810e6":"Atlas självt kan bara öppna sina egna filer och de mappar du lägger till. Var och en av dina mappar har en liten hjälpare som bara kan öppna just den, och den stoppas när du tar bort mappen. Kommandon och programmen som kör modellerna hålls inte av det här låset.",
 "0c267c85ef":"Neka skadliga önskemål från andra",
 "0df07872b7":"Din dator nekar nakenbilder, hjälp med vapen och andra skadliga önskemål från människor och datorer som du delar med. Det har inte provats med riktiga modeller eller en riktig andra dator än. <1>Vad andra får be om</1>",
 "e2f84aa22d":"Ett val av vart arbete får gå",

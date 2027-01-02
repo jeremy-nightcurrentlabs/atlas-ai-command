@@ -1857,6 +1857,8 @@
 "77ce534088":"Nove regole trattengono i modelli. Puoi spegnerne una per 15 minuti, un'ora, otto ore o finché non la riattivi, dopo che Atlas ti ha detto il rischio. <1>Protezioni</1>",
 "88d90786f7":"Diritti ridotti per i comandi",
 "aea0253a74":"Dove il sistema lo consente, un comando lanciato da un modello non può modificare le altre tue cartelle. Che cosa blocca è diverso tra Windows e Linux. <1>Che cosa regge e dove</1>",
+"34e945ebec":"Atlas è limitato alle tue cartelle",
+"60fa7810e6":"Atlas stesso può aprire solo i propri file e le cartelle che aggiungi. Ogni tua cartella ha un piccolo aiutante che può aprire solo quella, e si ferma quando togli la cartella. Questo blocco non vale per i comandi e per i programmi che fanno girare i modelli.",
 "0c267c85ef":"Rifiutare richieste dannose degli altri",
 "0df07872b7":"Il tuo PC respinge immagini di nudo, aiuto con le armi e altre richieste dannose da parte delle persone e dei PC con cui condividi. Non ha ancora incontrato modelli veri né un secondo PC vero. <1>Che cosa possono chiedere gli altri</1>",
 "e2f84aa22d":"La scelta di dove può andare il lavoro",

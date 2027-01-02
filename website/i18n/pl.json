@@ -1857,6 +1857,8 @@
 "77ce534088":"Dziewięć reguł powstrzymuje modele. Jedną możesz wyłączyć na 15 minut, godzinę, osiem godzin albo do czasu, aż ją przywrócisz, po tym jak Atlas powie o ryzyku. <1>Zabezpieczenia</1>",
 "88d90786f7":"Ograniczone uprawnienia dla poleceń",
 "aea0253a74":"Tam, gdzie system na to pozwala, polecenie od modelu nie może zmieniać twoich innych folderów. To, co jest blokowane, różni się między Windows a Linuksem. <1>Co gdzie działa</1>",
+"34e945ebec":"Atlas jest ograniczony do twoich folderów",
+"60fa7810e6":"Sam Atlas może otwierać tylko własne pliki i foldery, które dodasz. Każdy z twoich folderów ma mały program pomocniczy, który może otworzyć tylko ten jeden, i kończy pracę, gdy usuniesz folder z Atlasa. Ta blokada nie obejmuje poleceń ani programów, które uruchamiają modele.",
 "0c267c85ef":"Odmawianie szkodliwych próśb innych osób",
 "0df07872b7":"Twój komputer odrzuca prośby o nagie obrazy, pomoc przy broni i inne szkodliwe prośby od osób i komputerów, którym go udostępniasz. Nie miał jeszcze do czynienia z prawdziwymi modelami ani z drugim prawdziwym komputerem. <1>O co mogą pytać inni</1>",
 "e2f84aa22d":"Wybór, dokąd może trafić praca",

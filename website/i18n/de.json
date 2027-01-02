@@ -1857,6 +1857,8 @@
 "77ce534088":"Neun Regeln halten die Modelle zurück. Du kannst eine für 15 Minuten, eine Stunde, acht Stunden oder bis du sie wieder einschaltest abschalten, nachdem Atlas dir das Risiko erklärt hat. <1>Schutzfunktionen</1>",
 "88d90786f7":"Eingeschränkte Rechte für Befehle",
 "aea0253a74":"Wo dein System es zulässt, kann ein Befehl eines Modells deine anderen Ordner nicht ändern. Was er verhindert, ist unter Windows und Linux verschieden. <1>Was wo gilt</1>",
+"34e945ebec":"Atlas ist auf deine Ordner beschränkt",
+"60fa7810e6":"Atlas selbst kann nur seine eigenen Dateien öffnen und die Ordner, die du hinzufügst. Jeder deiner Ordner hat einen kleinen Helfer, der nur diesen einen öffnen kann, und er endet, wenn du den Ordner entfernst. Befehle und die Programme, die die Modelle ausführen, hält diese Sperre nicht.",
 "0c267c85ef":"Schädliche Anfragen von anderen ablehnen",
 "0df07872b7":"Dein PC lehnt Nacktbilder, Hilfe bei Waffen und andere schädliche Anfragen von Personen und PCs ab, mit denen du teilst. Mit echten Modellen oder einem zweiten echten PC wurde das noch nicht ausprobiert. <1>Was andere fragen dürfen</1>",
 "e2f84aa22d":"Du wählst, wohin Arbeit gehen darf",

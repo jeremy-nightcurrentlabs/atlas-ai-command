@@ -1857,6 +1857,8 @@
 "77ce534088":"Dokuz kural modelleri dizginler. Atlas riski anlattıktan sonra birini 15 dakika, bir saat, sekiz saat ya da siz geri açana kadar kapatabilirsiniz. <1>Korumalar</1>",
 "88d90786f7":"Komutlar için kısıtlı haklar",
 "aea0253a74":"Sisteminiz elverdiğinde, modelden gelen bir komut diğer klasörlerinizi değiştiremez. Neyi engellediği Windows ile Linux arasında farklıdır. <1>Nerede ne geçerli</1>",
+"34e945ebec":"Atlas klasörlerinizle sınırlıdır",
+"60fa7810e6":"Atlas'ın kendisi yalnızca kendi dosyalarını ve eklediğiniz klasörleri açabilir. Her klasörünüzün yalnızca o klasörü açabilen küçük bir yardımcısı vardır ve klasörü kaldırdığınızda durur. Komutlar ve modelleri çalıştıran programlar bu kilidin kapsamında değildir.",
 "0c267c85ef":"Başkalarından gelen zararlı istekleri reddetme",
 "0df07872b7":"Bilgisayarınız, paylaştığınız kişi ve bilgisayarlardan gelen çıplak resim, silah yardımı ve diğer zararlı istekleri geri çevirir. Henüz gerçek modellerle ya da ikinci bir gerçek bilgisayarla karşılaşmadı. <1>Başkalarının neler sorabileceği</1>",
 "e2f84aa22d":"İşin nereye gidebileceğini seçme",

@@ -1857,6 +1857,8 @@
 "77ce534088":"Yhdeksän sääntöä pidättelee malleja. Voit ottaa yhden pois päältä 15 minuutiksi, tunniksi, kahdeksaksi tunniksi tai kunnes laitat sen takaisin, sen jälkeen kun Atlas on kertonut riskin. <1>Suojatoimet</1>",
 "88d90786f7":"Komentojen rajoitetut oikeudet",
 "aea0253a74":"Kun järjestelmäsi sen sallii, mallin komento ei voi muuttaa muita kansioitasi. Se, mitä se estää, eroaa Windowsin ja Linuxin välillä. <1>Mikä pitää missäkin</1>",
+"34e945ebec":"Atlas on lukittu kansioihisi",
+"60fa7810e6":"Atlas itse voi avata vain omat tiedostonsa ja lisäämäsi kansiot. Jokaisella kansiollasi on pieni apuohjelma, joka voi avata vain sen, ja se pysähtyy, kun poistat kansion. Tämä lukko ei koske komentoja eikä ohjelmia, jotka ajavat malleja.",
 "0c267c85ef":"Muiden haitallisten pyyntöjen torjuminen",
 "0df07872b7":"Tietokoneesi torjuu alastonkuvat, aseisiin liittyvän avun ja muut haitalliset pyynnöt ihmisiltä ja tietokoneilta, joiden kanssa jaat sen. Tätä ei ole vielä kokeiltu oikeilla malleilla eikä toisella oikealla tietokoneella. <1>Mitä muut saavat pyytää</1>",
 "e2f84aa22d":"Valinta siitä, minne työ saa mennä",

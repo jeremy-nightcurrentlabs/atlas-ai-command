@@ -1857,6 +1857,8 @@
 "77ce534088":"Nine rules hold models back. You can turn one off for 15 minutes, an hour, eight hours or until you put it back, after Atlas tells you the risk. <1>Safeguards</1>",
 "88d90786f7":"Reduced rights for commands",
 "aea0253a74":"Where your system allows it, a command from a model cannot change your other folders. What it stops differs between Windows and Linux. <1>What holds where</1>",
+"34e945ebec":"Atlas is locked to your folders",
+"60fa7810e6":"Atlas itself can open only its own files and the folders you add. Each of your folders has a small helper that can open just that one, and it stops when you remove the folder. Commands and the programs that run the models are not held by this lock.",
 "0c267c85ef":"Refusing harmful requests from others",
 "0df07872b7":"Your PC turns down nude pictures, help with weapons and other harmful requests from people and PCs you share with. It has not met real models or a second real PC yet. <1>What others may ask</1>",
 "e2f84aa22d":"A choice of where work may go",

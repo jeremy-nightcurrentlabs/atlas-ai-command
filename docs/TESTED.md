@@ -1,6 +1,6 @@
 # What has been tried
 
-How far each part of Atlas AI Command has been tested, as of version 0.1.0-beta.13. A stand-in is a pretend model, graphics card or service
+How far each part of Atlas AI Command has been tested, as of version 0.1.0-beta.14. A stand-in is a pretend model, graphics card or service
 that behaves like the real one, so that a test can run anywhere. It finds many mistakes, and it cannot show that the real thing works.
 
 The website has [a shorter version](https://atlasaicommand.com/tested.html).
@@ -51,13 +51,15 @@ The website has [a shorter version](https://atlasaicommand.com/tested.html).
 | The npm package, started with `npx atlas-ai-command@next` | New; tried automatically on Windows, macOS and Linux at GitHub before it came out, and downloaded from npm and started on one Linux computer |
 | The apt repository, `.rpm`, Flatpak, and files to unpack without installing | New; the files are tried automatically at GitHub before a version comes out |
 | Downloads signed with Microsoft or Apple | Not yet, so both systems warn before the first start |
+| The new pages of the phone app (Workspace, Home, Control), and its messages | New; tried automatically in a browser with stand-in models. The trials on simulated phones opened the app and the chat, not these pages. Not yet on a real phone |
+| The lock that holds Atlas to the folders you give it | New; tried automatically on Linux and Windows, and on a Windows 11 PC with a real model. On a Mac only as far as the automatic trial of the installer goes |
 | The app for Android | Built; signed, and on the releases page. Tried automatically on Android 10, 13 and 16 against a pretend Atlas PC, not yet on a real phone. Not in the stores yet |
 | The app for iPhone | Built; tried automatically on a simulated iPhone against a pretend Atlas PC, not yet on a real one. The file on the releases page is not signed. Not in the App Store yet |
 
 ## How it was tested
 
-- **Automatic tests** (no graphics card needed): at GitHub on 2 January 2027, with the code of 0.1.0-beta.13, 1,580 passed on a clean
-  Windows computer and 1,600 on Linux. One that depends on timing failed by chance on Windows and passed when it was repeated. Some tests are left out on each system, mostly because they need a window or belong to the other system.
+- **Automatic tests** (no graphics card needed): at GitHub on 2 January 2027, with the code of 0.1.0-beta.14, 1,651 passed on a clean
+  Windows computer and 1,671 on Linux. Some tests are left out on each system, mostly because they need a window or belong to the other system.
   Run them with `npm test`. From the source code on Windows, encrypted chat needs
   the [Microsoft Visual C++ runtime](https://aka.ms/vc14/vc_redist.x64.exe); the installer brings it.
 - **The installers:** GitHub installs each one on a clean computer of its own kind (Windows, Ubuntu and macOS, each on x64 and arm64), opens

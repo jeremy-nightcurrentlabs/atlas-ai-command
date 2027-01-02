@@ -1857,6 +1857,8 @@
 "77ce534088":"Chín quy tắc kìm mô hình lại. Bạn có thể tắt từng cái trong 15 phút, một giờ, tám giờ hoặc đến khi bạn bật lại, sau khi Atlas cho bạn biết rủi ro. <1>Lớp bảo vệ</1>",
 "88d90786f7":"Giảm quyền cho lệnh",
 "aea0253a74":"Ở nơi hệ điều hành cho phép, lệnh của mô hình không thể thay đổi các thư mục khác của bạn. Những gì bị chặn khác nhau giữa Windows và Linux. <1>Ở đâu chặn được gì</1>",
+"34e945ebec":"Atlas chỉ mở được thư mục bạn thêm",
+"60fa7810e6":"Bản thân Atlas chỉ mở được tệp của chính nó và các thư mục bạn thêm. Mỗi thư mục của bạn có một chương trình trợ giúp nhỏ chỉ mở được đúng thư mục đó, và nó dừng khi bạn gỡ thư mục. Khóa này không áp dụng cho các lệnh và các chương trình chạy mô hình.",
 "0c267c85ef":"Từ chối yêu cầu độc hại từ người khác",
 "0df07872b7":"Máy bạn từ chối ảnh khỏa thân, việc giúp về vũ khí và các yêu cầu độc hại khác từ những người và máy bạn chia sẻ cùng. Phần này chưa được thử với mô hình thật hay máy thật thứ hai. <1>Người khác được hỏi gì</1>",
 "e2f84aa22d":"Chọn công việc được đi đến đâu",

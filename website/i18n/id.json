@@ -1857,6 +1857,8 @@
 "77ce534088":"Sembilan aturan menahan model. Anda bisa mematikan salah satunya selama 15 menit, satu jam, delapan jam, atau sampai Anda menyalakannya lagi, setelah Atlas memberi tahu risikonya. <1>Pengaman</1>",
 "88d90786f7":"Hak terbatas untuk perintah",
 "aea0253a74":"Jika sistem Anda memungkinkan, perintah dari model tidak bisa mengubah folder Anda yang lain. Apa yang dicegahnya berbeda antara Windows dan Linux. <1>Apa yang berlaku di mana</1>",
+"34e945ebec":"Atlas dikunci pada folder Anda",
+"60fa7810e6":"Atlas sendiri hanya bisa membuka filenya sendiri dan folder yang Anda tambahkan. Setiap folder Anda punya program pembantu kecil yang hanya bisa membuka folder itu, dan berhenti saat Anda menghapus folder tersebut dari Atlas. Perintah dan program yang menjalankan model tidak ditahan oleh kunci ini.",
 "0c267c85ef":"Menolak permintaan berbahaya dari orang lain",
 "0df07872b7":"PC Anda menolak gambar telanjang, bantuan soal senjata, dan permintaan berbahaya lain dari orang dan PC yang Anda ajak berbagi. Fitur ini belum pernah dicoba dengan model sungguhan atau PC kedua yang asli. <1>Apa yang boleh diminta orang lain</1>",
 "e2f84aa22d":"Pilihan ke mana pekerjaan boleh pergi",

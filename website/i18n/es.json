@@ -1857,6 +1857,8 @@
 "77ce534088":"Nueve reglas frenan a los modelos. Puedes desactivar una durante 15 minutos, una hora, ocho horas o hasta que la vuelvas a poner, después de que Atlas te explique el riesgo. <1>Protecciones</1>",
 "88d90786f7":"Permisos reducidos para los comandos",
 "aea0253a74":"Donde tu sistema lo permite, un comando de un modelo no puede cambiar tus otras carpetas. Lo que impide es distinto en Windows y en Linux. <1>Qué se aplica dónde</1>",
+"34e945ebec":"Atlas está limitado a tus carpetas",
+"60fa7810e6":"Atlas en sí solo puede abrir sus propios archivos y las carpetas que añadas. Cada una de tus carpetas tiene un pequeño ayudante que solo puede abrir esa, y se detiene cuando quitas la carpeta. Este cierre no limita los comandos ni los programas que ejecutan los modelos.",
 "0c267c85ef":"Rechazar peticiones dañinas de otros",
 "0df07872b7":"Tu PC rechaza imágenes de desnudos, ayuda con armas y otras peticiones dañinas de las personas y los PC con los que compartes. Todavía no se ha visto con modelos reales ni con un segundo PC real. <1>Lo que pueden pedir otros</1>",
 "e2f84aa22d":"Tú eliges adónde puede ir el trabajo",

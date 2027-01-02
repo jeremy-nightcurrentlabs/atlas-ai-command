@@ -1857,6 +1857,8 @@
 "77ce534088":"Devět pravidel drží modely zpátky. Kterékoli můžete vypnout na 15 minut, hodinu, osm hodin nebo dokud ho znovu nezapnete, potom co vám Atlas řekne, jaké je riziko. <1>Pojistky</1>",
 "88d90786f7":"Omezená práva pro příkazy",
 "aea0253a74":"Kde to váš systém dovoluje, nemůže příkaz od modelu měnit vaše ostatní složky. Co přesně zastaví, se mezi Windows a Linuxem liší. <1>Co kde platí</1>",
+"34e945ebec":"Atlas je uzamčený na vaše složky",
+"60fa7810e6":"Samotný Atlas může otevřít jen své vlastní soubory a složky, které přidáte. Každá z vašich složek má malého pomocníka, který umí otevřít jen ji, a skončí, když složku odeberete. Příkazy a programy, které spouštějí modely, tento zámek nedrží.",
 "0c267c85ef":"Odmítání škodlivých požadavků od ostatních",
 "0df07872b7":"Vaše PC odmítá nahé obrázky, pomoc se zbraněmi a další škodlivé požadavky od lidí a PC, se kterými sdílíte. Se skutečnými modely ani s druhým skutečným PC se to zatím nesetkalo. <1>Na co se můžou ptát ostatní</1>",
 "e2f84aa22d":"Volba, kam smí práce jít",

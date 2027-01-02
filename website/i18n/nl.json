@@ -1857,6 +1857,8 @@
 "77ce534088":"Negen regels houden modellen tegen. Je kunt er een uitzetten voor 15 minuten, een uur, acht uur of tot je hem weer aanzet, nadat Atlas je het risico heeft verteld. <1>Beveiligingen</1>",
 "88d90786f7":"Beperkte rechten voor opdrachten",
 "aea0253a74":"Waar je systeem het toelaat, kan een opdracht van een model je andere mappen niet veranderen. Wat er wordt tegengehouden, verschilt tussen Windows en Linux. <1>Wat waar geldt</1>",
+"34e945ebec":"Atlas is beperkt tot jouw mappen",
+"60fa7810e6":"Atlas zelf kan alleen zijn eigen bestanden openen en de mappen die je toevoegt. Elk van je mappen heeft een kleine helper die alleen die ene kan openen, en die stopt wanneer je de map weghaalt. Opdrachten en de programma's die de modellen draaien, vallen niet onder dit slot.",
 "0c267c85ef":"Schadelijke verzoeken van anderen weigeren",
 "0df07872b7":"Je pc wijst naaktbeelden, hulp bij wapens en andere schadelijke verzoeken af van mensen en pc's met wie je deelt. Dit is nog niet met echte modellen of een tweede echte pc uitgeprobeerd. <1>Wat anderen mogen vragen</1>",
 "e2f84aa22d":"Kiezen waar werk heen mag",

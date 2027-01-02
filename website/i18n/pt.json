@@ -1857,6 +1857,8 @@
 "77ce534088":"Nove regras seguram os modelos. Você pode desligar uma por 15 minutos, uma hora, oito horas ou até religá-la, depois que o Atlas explica o risco. <1>Proteções</1>",
 "88d90786f7":"Direitos reduzidos para comandos",
 "aea0253a74":"Onde o seu sistema permite, um comando de um modelo não consegue alterar suas outras pastas. O que é bloqueado varia entre Windows e Linux. <1>O que vale em cada um</1>",
+"34e945ebec":"O Atlas fica restrito às suas pastas",
+"60fa7810e6":"O próprio Atlas só consegue abrir os arquivos dele e as pastas que você adiciona. Cada uma das suas pastas tem um pequeno ajudante que só consegue abrir aquela, e ele para quando você remove a pasta. Essa trava não vale para os comandos nem para os programas que rodam os modelos.",
 "0c267c85ef":"Recusa de pedidos nocivos de outras pessoas",
 "0df07872b7":"Seu PC rejeita imagens de nudez, ajuda com armas e outros pedidos nocivos de pessoas e PCs com quem você compartilha. Isso ainda não passou por modelos reais nem por um segundo PC de verdade. <1>O que outros podem pedir</1>",
 "e2f84aa22d":"Você escolhe aonde o trabalho pode ir",
