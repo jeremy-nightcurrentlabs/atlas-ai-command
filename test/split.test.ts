@@ -153,6 +153,15 @@ test('a PC that goes silent, is removed, or loses the yes gets no more of the ca
   } finally { await close(); }
 });
 
+test('a first start that takes longer than the wait for the card is waited for', async () => {
+  const a = await makeRig({ split: FAST }), b = await makeRig({ split: { ...FAST, waitMs: 300, lateMs: 1200 } });
+  try {
+    const l = await link(a, b, 'B'); await b.core.split.setLend({ id: guest(b), on: true });
+    const r = await sealedFetch(l.url + 'api/split/borrow', { method: 'POST', seal: sealFromKey(l.key), headers: { Authorization: 'Bearer ' + l.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ mb: 3000, build: LLAMA_BUILD }) });
+    assert.equal(r.status, 200); assert.ok(b.core.split.lent());
+  } finally { await a.close(); await b.close(); }
+});
+
 test('the card is lent only over a sealed line, and the lending program answers on this PC alone', async () => {
   const { b, l, close } = await pair(); const u = new URL(l.url), auth = { Authorization: 'Bearer ' + l.key, 'Content-Type': 'application/json' };
   try {

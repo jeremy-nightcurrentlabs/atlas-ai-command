@@ -1,8 +1,8 @@
 // A stand-in for the program that lends a graphics card (split.ts). Like the real one it speaks first when it is greeted, in the
 // real one's way of writing: command (1 byte), length (8), message. It knows the greeting (14), and how many cards there are (15).
 import net from 'node:net';
-const port = Number(process.argv[process.argv.indexOf('--port') + 1]);
-net.createServer(s => {
+const arg = n => Number(process.argv[process.argv.indexOf('--' + n) + 1]), port = arg('port'), late = process.argv.includes('--late') ? arg('late') : 0;   // late: how long its start takes
+const server = net.createServer(s => {
   let got = Buffer.alloc(0);
   s.on('error', () => {}); s.on('data', d => {
     got = Buffer.concat([got, d]);
@@ -12,4 +12,5 @@ net.createServer(s => {
       s.write(Buffer.concat([long, body])); got = got.subarray(9 + size);
     }
   });
-}).listen(port, '127.0.0.1');
+}), listen = () => server.listen(port, '127.0.0.1');
+if (late) setTimeout(listen, late); else listen();

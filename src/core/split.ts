@@ -265,7 +265,8 @@ export class Split extends EventEmitter {
       if (!this.started) throw new SplitError(409, 'busy');
       this.wants = { name: p.name, mb: b.mb };
       this.tidyCache(CACHE_MB);
-      slow = setTimeout(() => this.d.governor.cancel(id, 'busy'), this.t.waitMs);
+      // Only for the wait until the card is free. The program's first start ever can take most of a minute, and has a limit of its own.
+      slow = setTimeout(() => { if (!this.d.governor.snapshot().loaded.some(x => x.brainId === LOAN)) this.d.governor.cancel(id, 'busy'); }, this.t.waitMs);
       const grant = await this.d.governor.acquire({ id, brainId: LOAN, userId: who, priority: p.priority });
       const u = new URL(grant.engineUrl!);
       const now = Date.now();
