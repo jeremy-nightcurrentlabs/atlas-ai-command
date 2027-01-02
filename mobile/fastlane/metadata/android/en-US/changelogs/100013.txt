@@ -1,0 +1,5 @@
+- Lending a graphics card is safer.
+- Newest repairs for the window.
+- Not tried for real yet.
+
+Everything that changed: https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/tag/v0.1.0-beta.13
