@@ -1,0 +1,4 @@
+#!/bin/sh
+# Looks at the message of a commit. Without the packages of "npm install" there is nothing to look with, and GitHub checks it later.
+[ -e node_modules/@commitlint/cli ] || exit 0
+exec npx --no-install commitlint --edit "$1"

@@ -34,6 +34,8 @@ It runs the linters first. On their own they are `npm run lint`, or one of its t
 - `npm run lint:format`: Prettier. Files from before it was used here are listed in `.prettierignore`.
 - `npm run lint:md`: remark, for every Markdown file, with the links between them.
 
+Commit messages are checked when you commit: see [Commit messages](#commit-messages).
+
 GitHub runs all of it again for every change (`.github/workflows/ci.yml`), and also searches for passwords and keys.
 
 To see the screens without loading a real model: `node tools/dev/demo.ts` starts Atlas with
@@ -56,6 +58,24 @@ pretend engines and prints the address to open. `node tools/dev/demo-mesh.ts` do
 - **Keep the design rules in `SECURITY.md`.**
 - **The look.** The brand and its rules are in `docs/BRAND.md`. Both themes, Night and Day, must
   be right, and the screens must stay easy for older, non-technical people.
+
+## Commit messages
+
+One line that says what changed, in the style of [Conventional Commits](https://www.conventionalcommits.org):
+
+```text
+feat(home): add shared shopping lists
+fix(workspace): keep undo after a file is renamed
+docs: explain how to link two PCs
+```
+
+- **The kind first:** `feat` for something new, `fix` for a repair, `perf` for faster, `docs`, `test`, `ci`, `build`, `refactor`, `style`, `chore` or `revert`.
+- **Then the part of Atlas, if there is one:** for example `workspace`, `agent`, `home`, `models`, `mesh`, `voice`, `mobile`, `website`, `installer`, `i18n` or `security`.
+- **Then what it does:** as an order ("add", not "added"), in small letters, with no full stop, and at most 72 characters in all.
+- **One change in each commit.** Needing "and" often means it is two.
+- The reason, and anything else worth knowing, goes below an empty line.
+
+`npm install` switches the check on. `npm run lint:commits` tries everything that is not on main yet.
 
 ## Licence
 

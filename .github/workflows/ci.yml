@@ -39,6 +39,25 @@ jobs:
         if: ${{ !cancelled() }}
         run: node tools/check-public.ts
 
+  commits:
+    name: Commit messages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts
+      # Only the new ones: those of the pull request, or those that were pushed. Started by hand, it looks at the last one.
+      - name: Short, and of a known kind (commitlint)
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          LAST: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          from=$(git merge-base "${BEFORE:-none}" "$LAST" 2> /dev/null || git rev-parse "$LAST~1")
+          npx --no-install commitlint --from "$from" --to "$LAST" --verbose
+
   packages:
     name: Packages
     runs-on: ubuntu-24.04
