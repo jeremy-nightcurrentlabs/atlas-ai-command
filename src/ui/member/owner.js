@@ -1,12 +1,12 @@
 // The owner's own page: what Atlas is doing, what waits for a yes, and stop and pause. The door offers it to a phone that
 // the owner let in on the PC, and to nobody else. For everybody else this file does nothing: every request it makes is refused.
-import { make, box, button, iconButton, icon, named, own, facts, time, gb, lasting, bar, ask, dialog, choice, sure, say, section, row, put, calmly, frame, page as addPage, choose, last, told as tellPage, clear, isOpen, lock } from './kit.js';
+import { make, box, button, iconButton, icon, named, own, facts, time, gb, lasting, bar, ask, dialog, choice, sure, say, section, row, link, empty, put, calmly, frame, head, page as addPage, open, choose, last, told as tellPage, clear, isOpen, lock } from './kit.js';
 import { workspace } from './workspace.js';
 import { home } from './home.js';
 import { control } from './control.js';
 
 const EVERY = 5000, ARM_MS = 700, SURE_MS = 4000;
-let page, tabs, strips, count, asks, rest, jobs, idle, brand, allowedRow, gone = () => {};
+let page, tabs, strips, count, asks, rest, brand, allowedRow, version, gone = () => {};
 let now = null, timer = 0, asking = false, again = false, on = false, waiting = null;
 const cards = new Map();       // the questions on the page. A card stays the same thing while it waits, so nothing moves under a finger
 
@@ -32,6 +32,9 @@ function commandSaid(tool, summary) {
   const cut = /^([^]*) \.\.\. \(this command is too long to show in full, so it will be refused\)$/.exec(m[3]);
   return cut ? [...out, { exact: `${cut[1]} ...` }, {}, { text: 'This command is too long to show in full, so it will be refused.' }] : [...out, { exact: m[3] }];
 }
+/** Short facts in a row, for one piece of work: who does it, for whom or where, and since when. */
+const about = j => facts(j.brain, where(j), lasting(now.at - j.createdAt));
+
 // ---------- what waits for a yes or a no
 
 const RISK = { look: 'Only looks', change: 'Changes something on your PC', outside: 'Goes out to the internet', run: 'Runs a program on your PC' };
@@ -201,9 +204,9 @@ function drawAsks() {
   if (fresh) try { navigator.vibrate?.(150); } catch { /* not allowed here */ }
   if (tray && !tray.el.querySelector('.mg-ask, .mg-link')) { const last = tray.el.querySelector('.mg-note span')?.textContent; tray.end(true); if (last) say(last); }
 }
-/** On the other pages a line above the pages says that something waits. A touch opens the questions right there. */
+/** On the other pages, and on a page that lies over the overview, a line above the pages says that something waits. A touch opens the questions right there. */
 function strip(n = waiting ?? 0) {
-  const show = on && n > 0 && !isOpen('now') && !isOpen('chat'); strips.hidden = !show;
+  const show = on && n > 0 && !isOpen('chat') && (!isOpen('now') || document.body.classList.contains('over')); strips.hidden = !show;
   if (show) strips.firstChild.textContent = n === 1 ? 'Atlas is waiting for your answer' : `${n} questions are waiting for you`;
 }
 /** How many questions wait: on the switch and in the name of the page. elsewhere: those that the conversation does not show. */
@@ -263,13 +266,49 @@ function doing(j) {
   return j.thinking ? 'Thinking' : 'Working';
 }
 const where = j => (j.by ? `For ${j.by}` : j.folder ? `Workspace: ${j.folder}` : j.space === 'phone' ? 'From your phone' : j.space === 'reminder' ? 'A scheduled request' : /^(?:matrix|telegram|discord):/.test(j.space) ? 'From a chat room' : j.space === 'home game' ? 'A game' : j.space === 'app' ? 'From another program' : '');
+const stopIt = async (b, id) => { if (await sure('Stop this?', 'What was done so far stays. It cannot be carried on afterwards.', 'Stop it')) run(b, `/jobs/${id}/stop`, {}, 'It is stopped.'); };
+const state = j => make('p', j.tool?.asking || j.state !== 'running' ? 'mg-state wait' : 'mg-state', doing(j));
+const helpers = j => { const ul = make('ul', 'mg-helpers'); ul.append(...j.helpers.map(helperRow)); return j.helpers.length ? ul : null; };
+/** One piece of work on the overview. A touch anywhere on it shows all there is to know, only Stop does something else. */
 function work(j) {
-  const title = make('h3', '', j.about || KIND[j.kind] || KIND.text), helpers = make('ul', 'mg-helpers'); helpers.append(...j.helpers.map(helperRow));
-  if (j.about) own(title);
-  const stop = named(iconButton('Stop', 'stop', '', async b => { if (await sure('Stop this?', 'What was done so far stays. It cannot be carried on afterwards.', 'Stop it')) run(b, `/jobs/${j.id}/stop`, {}, 'It is stopped.'); }), 'stop ' + j.id);
-  return box('mg-group', box('mg-head', title, stop), facts(j.brain, where(j), lasting(now.at - j.createdAt)),
-    make('p', j.tool?.asking || j.state !== 'running' ? 'mg-state wait' : 'mg-state', doing(j)),
-    j.progress ? bar(j.progress.step, j.progress.of, 'How far it is') : null, j.helpers.length ? helpers : null);
+  const title = button(j.about || KIND[j.kind] || KIND.text, 'mg-open', () => details(j.id)); if (j.about) own(title);
+  const h = make('h3'); h.append(named(title, 'work ' + j.id));
+  return box('mg-group mg-work', box('mg-head', h, named(iconButton('Stop', 'stop', '', b => stopIt(b, j.id)), 'stop ' + j.id)),
+    about(j), state(j), j.progress ? bar(j.progress.step, j.progress.of, 'How far it is') : null, j.helpers.length ? make('p', 'small', j.helpers.length === 1 ? '1 helper' : `${j.helpers.length} helpers`) : null);
+}
+/**
+ * One piece of work on a page of its own, while it runs and after it has ended: what was asked, who works on it, and the words so far.
+ * What a guest asked is not told to the owner, so there only the facts stand.
+ */
+function details(id, title = '') {
+  let seen = null, closed = false, busy = false, over = false, drawn = '', known = now.jobs.find(j => j.id === id), request = known?.about || title;
+  const head1 = make('div', 'mg-part'), said = make('div', 'mg-answer'), foot = make('div', 'mg-foot-acts');
+  const ended = async () => {
+    try { seen = await window.atlasTalk.job(id); } catch (e) { if (e.status !== 404) return false; }
+    over = !seen || !!seen.result; return over;
+  };
+  const talkOn = () => window.atlasChat({ workspace: seen.workspaceId && known?.folder ? { id: seen.workspaceId, name: known.folder } : null, turns: [{ q: request || 'What did you do?', a: seen.text, job: id }], title: request });
+  const paint = () => {
+    const j = known, ok = seen?.result === 'ok', h = make('h3', 'mg-request', request || KIND[j?.kind ?? seen?.kind] || KIND.text); if (request) own(h);
+    const how = ok ? 'Finished' : seen?.result === 'stopped' ? 'Stopped' : 'Did not finish';
+    put(head1, [['card', box('mg-card mg-machine', h, over ? seen && make('p', ok ? 'mg-state done' : 'mg-state wait', how) : j && state(j),
+      over ? seen && facts(seen.brainName) : j && about(j), !over && j?.progress ? bar(j.progress.step, j.progress.of, 'How far it is') : null)],
+    ['helpers', !over && j?.helpers.length ? (() => { const s = make('section'); s.append(make('h2', 'mg-cap', 'Helpers'), box('mg-card', helpers(j))); return s; })() : null],
+    ['gone', over && !seen ? make('p', 'small mg-none', 'Your PC does not have this answer any more.') : null]]);
+    const key = seen ? `${seen.result ?? ''} ${(seen.text ?? '').length} ${(seen.files ?? []).length}` : '';
+    if (key !== drawn) { drawn = key; if (seen && (seen.result || seen.text)) window.atlasTalk.draw(said, seen, !over); }
+    put(foot, [['stop', !over && j ? named(button('Stop', 'stop', b => stopIt(b, id)), 'stop here') : null],
+      ['chat', over && ok && seen.text && seen.kind === 'text' ? named(button('Go on in the chat', 'primary', () => { if (!window.atlasTalk.show(id)) talkOn(); }), 'chat here') : null]]);
+  };
+  const look1 = async () => {
+    if (busy || over || closed) return; busy = true;
+    known = now?.jobs.find(j => j.id === id) ?? known; const runs = now?.jobs.some(j => j.id === id);
+    // The words of a guest's answer are not asked for: the PC would not tell them.
+    if (!runs) await ended(); else if (known.by === '' && known.kind === 'text') { try { seen = await window.atlasTalk.job(id); over = !!seen.result; } catch { /* the page says by itself that the PC is away */ } }
+    busy = false; if (!closed) paint();
+  };
+  const o = open('Details', { look: () => look1(), closed() { closed = true; } });
+  o.el.append(head1, said, foot); if (known) paint(); look1();
 }
 
 const pausing = () => dialog(end => [make('h2', '', 'Pause Atlas?'),
@@ -284,30 +323,63 @@ function machine() {
   const parts = [box('mg-head', make('h2', 'mg-lamp ' + s, words), named(act, 'switch'))];
   if (c) parts.push(facts(c.name.replace(/^NVIDIA (?:GeForce )?/, ''), `${gb(c.usedMb)} of ${gb(c.totalMb)} GB`, c.tempC === null ? '' : `${Math.round(c.tempC)} °C`), bar(c.usedMb, c.totalMb, 'Memory of the graphics card in use'));
   parts.push(make('p', 'small', now.loaded.length ? `Loaded: ${now.loaded.map(l => l.name).join(', ')}` : 'No model is loaded.'));
+  if (!now.jobs.length) parts.push(make('p', 'small', 'Nothing is running right now.'));
   return box('mg-card mg-machine', ...parts);
 }
+/** Looks like the box to type in of the chat, and leads to it: a new conversation, with the keyboard open. */
+function asking1() {
+  return named(button('Ask a question', 'mg-ask-row', () => { if (!window.atlasChat?.({})) choose('chat'); }), 'ask');
+}
 
+/** What else goes on. A row leads to the page that deals with it, when there is one. */
 function others() {
-  const m = now.more, rows = [];
-  for (const d of now.downloads) rows.push(row(`Downloading ${d.name}`, d.totalBytes ? `${Math.floor(d.doneBytes / d.totalBytes * 100)}%` : 'Waiting', '', d.doneBytes, d.totalBytes));
+  const m = now.more, rows = [], to = (page1, path, title, words, value) => rows.push(named(link(path, title, words, () => choose(page1), value), 'also ' + title));
+  for (const d of now.downloads) rows.push(box('mg-group', box('mg-row', make('span', '', `Downloading ${d.name}`), make('span', 'mg-value', d.totalBytes ? `${Math.floor(d.doneBytes / d.totalBytes * 100)}%` : 'Waiting')), d.totalBytes ? bar(d.doneBytes, d.totalBytes, d.name) : null,
+    named(button(undefined, 'mg-cover', () => choose('control')), 'load ' + d.name)));
+  for (const el of rows) el.lastChild.setAttribute('aria-label', 'Downloads');
+  if (m.reminders) to('home', 'bell', 'Reminders', m.nextReminder ? `The next one: ${new Date(m.nextReminder).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : '', String(m.reminders));
+  if (m.searches) to('home', 'search', 'Searches at home', '', `Running: ${m.searches}`);
+  if (m.commands) to('workspace', 'folder', 'Commands in the terminal', '', `Running: ${m.commands}`);
   if (m.proof || m.proofWaiting) rows.push(row('Atlas Proof', `At work: ${m.proof}`, m.proofWaiting ? `Waiting: ${m.proofWaiting}` : ''));
-  if (m.commands) rows.push(row('Commands in the terminal', `Running: ${m.commands}`));
-  if (m.searches) rows.push(row('Searches at home', `Running: ${m.searches}`));
   if (m.drafts) rows.push(row('Emails written for you', String(m.drafts), 'Waiting to be read on your PC'));
-  if (m.reminders) rows.push(row('Reminders', `Open: ${m.reminders}`, m.nextReminder ? `The next one: ${new Date(m.nextReminder).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : ''));
   return rows.length ? section('Also', ...rows) : null;
+}
+
+// ---------- what ended lately
+
+const SHOWN = 3, NEWS_MS = 60_000;
+let news = [], newsAt = 0, had = '', all1 = false;
+/** When it ended: the time today, the day before that. */
+function ago(at) {
+  const d = new Date(at); return d.toDateString() === new Date(now.at).toDateString() ? time(at) : d.toLocaleDateString([], { weekday: 'short' });
+}
+/** Asked only when a piece of work has come or gone, and now and then. */
+async function hear() {
+  const key = now.jobs.map(j => j.id).join(' '); if (key === had && Date.now() - newsAt < NEWS_MS) return;
+  had = key; newsAt = Date.now();
+  try { const { done: list } = await ask('/news?since=0'); if (!on || !Array.isArray(list)) return; news = list.reverse(); calmly('overview', overview); } catch { /* an older Atlas has no news, and a PC that is away is said elsewhere */ }
+}
+function lately() {
+  if (!news.length) return null;
+  const rows = (all1 ? news : news.slice(0, SHOWN)).map(n => {
+    const b = named(link(n.ok ? 'done' : 'no', own(make('span', '', n.title)), box('small', make('span', '', ago(n.at)), ...n.ok ? [] : [' \u00B7 ', make('span', '', 'Did not finish')]), () => { if (!window.atlasTalk?.show(n.id)) details(n.id, n.title); }), 'done ' + n.id);
+    b.classList.add('mg-ended', n.ok ? 'good' : 'bad'); return b;
+  });
+  if (!all1 && news.length > SHOWN) rows.push(named(button('Show all', 'mg-all', () => { all1 = true; overview(); }), 'all'));
+  return section('Ended lately', ...rows);
 }
 
 function draw() {
   drawAsks();
   tellPage(now);
+  if (version) version.textContent = `Atlas ${now.version}`;
+  if (isOpen('now')) hear();
   calmly('overview', overview);
 }
 function overview() {
   if (!on || !now) return;
-  put(jobs, now.jobs.map(j => ['job ' + j.id, work(j)]));
-  jobs.parentNode.hidden = !now.jobs.length; idle.hidden = now.jobs.length > 0;
-  put(rest, [['machine', machine()], ['now', jobs.parentNode], ['idle', idle], ['others', others()], ['foot', make('p', 'small mg-foot', `Atlas ${now.version}`)]]);
+  const running = now.jobs.length ? section('Working now') : null; if (running) put(running.lastChild, now.jobs.map(j => ['job ' + j.id, work(j)]));
+  put(rest, [['machine', machine()], ['ask', asking1()], ['now', running], ['done', lately()], ['others', others()]]);
 }
 
 // ---------- keeping it fresh
@@ -317,7 +389,7 @@ async function look() {
   if (asking) { again = true; return; }
   asking = true; clearTimeout(timer);
   try { now = await ask(''); page.classList.remove('stale'); if (on) { draw(); } }
-  catch (e) { if (e.status === 401 || e.status === 404) { stop(); gone(); } else { page.classList.add('stale'); say('Your PC is not answering. Atlas tries again by itself.', true); } }
+  catch (e) { if (e.status === 401 || e.status === 404) { stop(); gone(); } else { page.classList.add('stale'); if (now) say('Your PC is not answering. Atlas tries again by itself.', true); else put(rest, [['away', empty('refresh', 'Your PC is not answering. Atlas tries again by itself.', '', button('Try again', 'mg-btn', () => look()))]]); } }
   asking = false;
   if (!on) return;
   if (again) { again = false; timer = setTimeout(look, 300); } else timer = setTimeout(look, EVERY);
@@ -333,28 +405,34 @@ function build() {
   tabs = frame();
   const over = addPage('now', 'Overview', 'overview', { build() { /* made below */ }, show() { if (now) draw(); } });
   page = over.el; count = make('span', 'mg-count'); count.hidden = true; over.b.append(count);
-  addPage('chat', 'Chat', 'chat', { room: true, show() { if (now) drawAsks(); } });
+  const talks = window.atlasTalk;
+  addPage('chat', 'Chat', 'chat', { room: true, show() { if (now) drawAsks(); },
+    title() { const t = talks?.title(); return t ? own(make('span', '', t)) : 'Chat'; },
+    buttons() { const b = button(undefined, 'icon-btn', () => talks.list()); b.setAttribute('aria-label', 'Earlier chats'); b.append(icon('clock', 22)); return talks ? [b] : []; } });
+  window.addEventListener('atlas-chat', () => { if (on && isOpen('chat')) head(); });
+  window.addEventListener('atlas-page', () => strip());
   // Each has a file of its own.
   for (const [id, words, path, part] of [['workspace', 'Workspace', 'folder', workspace], ['home', 'Home', 'home', home], ['control', 'Control', 'control', control]]) addPage(id, words, path, { ...part, show() { if (now) drawAsks(); part.show?.(); if (now) part.look?.(now); } });
   asks = make('div', 'mg-asks'); asks.setAttribute('aria-live', 'polite'); rest = make('div', 'mg-rest');
-  const work0 = section('Working now'); jobs = work0.lastChild; idle = make('p', 'small mg-none', 'Nothing is running right now.');
   page.append(asks, rest);
   strips = button(undefined, 'mg-strip', () => { if (on && now) showAsks(); }); strips.append(make('span'), icon('more', 18)); strips.hidden = true; tabs.before(strips);
   brand = document.querySelector('.bar-name');
   allowedRow = button(undefined, 'sheet-row', () => setTimeout(showAllowed)); allowedRow.hidden = true;
   const text = make('span'); text.append('What Atlas may do without asking', make('span', 'small')); allowedRow.append(icon('key'), text);
-  document.getElementById('menu-list')?.append(allowedRow); document.getElementById('menu-open')?.addEventListener('click', allowed);
+  version = make('span', 'small'); document.getElementById('who')?.append(version); document.getElementById('menu-list')?.append(allowedRow); document.getElementById('menu-open')?.addEventListener('click', allowed);
 }
 /** Called by member.js. ended: what to do when this phone is no longer let in. */
 export function start(ended) {
   gone = ended;
   if (!page) build();
-  if (!on) { on = true; window.atlasOwner = { ask }; allowed(); tabs.hidden = false; brand.hidden = true; document.body.classList.add('owner'); choose(last(), false); }
+  if (!on) { on = true; window.atlasOwner = { ask, choose, say }; allowed(); tabs.hidden = false; brand.hidden = true; document.body.classList.add('owner'); choose(last(), false); }
   else document.getElementById('room').hidden = !isOpen('chat');
   look();
 }
 export function stop() {
   on = false; clearTimeout(timer); now = null; delete window.atlasOwner; tray?.end(false); for (const c of cards.values()) c.remove(); cards.clear(); done.clear(); forget(); lock();
-  if (page) { tell(0, 0); clear(); strips.hidden = true; allowedRow.hidden = tabs.hidden = true; brand.hidden = false; for (const el of [asks, jobs, rest]) el.textContent = ''; document.body.classList.remove('owner'); delete document.body.dataset.page; }
+  if (page) { tell(0, 0); clear(); strips.hidden = true; allowedRow.hidden = tabs.hidden = true; brand.hidden = false; news = []; newsAt = 0; had = ''; all1 = false; version.textContent = ''; for (const el of [asks, rest]) el.textContent = ''; document.body.classList.remove('owner'); delete document.body.dataset.page; }
 }
+/** Signing out cannot be taken back from here: a new code from the PC is needed. */
+export const leaving = () => sure('Sign out?', 'The chats on this phone are deleted. To come back you need a new code from your PC.', 'Sign out');
 export { ask, look };

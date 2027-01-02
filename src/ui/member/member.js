@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const TALK = 'atlas-talk:', BRAIN = 'atlas-brain', KEEP_MOST = 400_000, KEEP_ALL = 2_000_000, MOST_CHATS = 30, HOUR = 60 * 60_000;
 // log is the conversation, one entry for each question: { q, pic, shots, ws, job, end, a, by, files, at, note }. It is also what is kept on this device.
 // chat says which of the kept conversations it is ('' before its first question), and in which workspace of the PC it works.
-let me = null, log = [], place = '', current = null, owner = null, shown = false, turn = 0, chat = { id: '', ws: null }, views = [];
+let me = null, log = [], place = '', current = null, owner = null, shown = false, turn = 0, chat = { id: '', ws: null, title: '' }, views = [];
 const full = new WeakMap();                               // the photos of a question as they were sent. In memory only: what is kept is a tiny one
 let base = '', doing = '', held = '', down = false;      // what #status says: something is wrong here, what Atlas does, why it waits, the PC is away
 let md = null; const plain = new Set();                  // answers that were drawn as plain words because md.js had not arrived
@@ -29,6 +29,7 @@ const ICONS = {
   up: 'M4 11h3.5v9H4zM7.5 11.3l3.7-7.3c1.5 0 2.4 1.100 2.4 2.6v2.9h4.7a1.8 1.8 0 0 1 1.8 2.150l-1.150 6a1.9 1.9 0 0 1-1.9 1.550H7.5',
   down: 'M4 13h3.5V4H4zM7.5 12.7l3.7 7.3c1.5 0 2.4-1.100 2.4-2.6v-2.9h4.7a1.8 1.8 0 0 0 1.8-2.150l-1.150-6a1.9 1.9 0 0 0-1.9-1.550H7.5',
   file: 'M6 3h8l5 5v13H6zM14 3v5h5', bin: 'M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7M10.5 11v5M13.5 11v5', off: 'M7 7l10 10M17 7L7 17', open: 'M6 9l6 6 6-6',
+  more: 'M5.500 12h.01M12 12h.01M18.500 12h.01', pen: 'M16.500 4.500a2.100 2.100 0 0 1 3 3L8 19l-4 1 1-4z', share: 'M12 15V4M8 7.500L12 3.500l4 4M7 11H5v9h14v-9h-2',
   folder: 'M3.5 6h6l2 2.5h9V19h-17z', model: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4', edits: 'M12 4v8M8 8h8M8 18h8',
   photo: 'M4 5h16v14H4zM4 16l4.5-4.5 4 4 3-3L20 17M15.5 9h.01', camera: 'M4 7.5h3.5L9 5h6l1.5 2.5H20V19H4zM12 9.7a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4',
 };
@@ -88,17 +89,33 @@ const follow = (() => {
   return { wrote, start: go, stay() { on = false; } };      // stay: something was folded open to be read right there
 })();
 
+// What a new conversation can begin with. The owner has an Atlas that remembers, looks things up and works in folders; a guest has one that answers.
+const STARTERS = {
+  guest: ['What can you do?', 'Explain in simple words how a heat pump works', 'Write a short note to thank a neighbor'],
+  owner: ['What is on for today?', 'Remind me tomorrow at 9 to call the dentist', 'Make a shopping list for pancakes'],
+  folder: ['Explain what this project does', 'What changed here lately?', 'Look for mistakes and repair them'],
+  picture: ['A lighthouse at dusk, oil painting'],
+};
+function starters() {
+  const box = $('starters'), kind = $('brain').selectedOptions[0]?.dataset.makes === 'pictures' ? 'picture' : !mayMore() ? 'guest' : chat.ws ? 'folder' : 'owner', none = !$('brain').options.length;
+  if (none) { box.textContent = ''; delete box.dataset.kind; return; } if (box.dataset.kind === kind) return;
+  box.dataset.kind = kind; box.textContent = '';
+  // The words as they stand on the button, so they are in the language of the page. They are not sent: the person looks at them first.
+  for (const words of STARTERS[kind]) { const b = make('button', 'starter', words); b.type = 'button'; b.addEventListener('click', () => fill(b.textContent)); box.append(b); }
+}
+/** Puts words into the box to type in, with the keyboard behind the last one. */
+function fill(words) { const t = $('text'); t.value = words; $('ask-problem').textContent = ''; grow(); t.focus({ preventScroll: true }); t.setSelectionRange(words.length, words.length); t.scrollTop = t.scrollHeight; }
 function empty() {
   $('empty').hidden = log.length > 0; $('new').hidden = !log.length || !me; $('new').disabled = !!current;
 }
 /** Photos a person sent, over their words. What a screen reader should say about them is not known here. */
 function sentPhotos(urls) { const p = make('div', 'sent'); for (const u of urls) { const i = make('img'); i.alt = 'Your photo'; i.addEventListener('load', follow.wrote); i.src = u; p.append(i); } return p; }
-/** One question and everything that belongs to its answer. */
-function turnBox(t) {
+/** One question and everything that belongs to its answer. place: somewhere else than in the conversation. */
+function turnBox(t, place) {
   const box = make('section', 'turn'), asks = make('div', 'turn-asks'), v = { t, box, asks, said: null, say: null, files: null };
   if (t.shots) { v.said = sentPhotos(full.get(t) ?? t.shots); box.append(v.said); }
   if (t.q || !v.said) { v.said = make('div', 'say me', t.q); v.said.dir = 'auto'; box.append(v.said); }
-  box.append(asks); $('turns').append(box); views.push(v); return v;
+  box.append(asks); if (place) place.append(box); else { $('turns').append(box); views.push(v); } return v;
 }
 const put = (v, el) => v.asks.before(el);
 // A question of Atlas itself ("may I change this file?") stands in the turn it belongs to. owner.js draws it there.
@@ -186,7 +203,7 @@ async function show() {
 function leave() {
   line.close(); me = null; place = ''; if (current) clearTimeout(current.timer);
   try { for (const k of Object.keys(localStorage)) if (k.startsWith(TALK)) localStorage.removeItem(k); } catch { /* nothing can be kept here */ }
-  chat = { id: '', ws: null }; spaces = null; shots = []; clear(); base = ''; $('text').value = ''; for (const d of [$('chats'), $('options'), menu]) closeSheet(d); $('chat-list').textContent = ''; extras(); grow(); $('waiting').hidden = true; shown = false; say();
+  chat = { id: '', ws: null, title: '' }; spaces = null; shots = []; clear(); base = ''; $('text').value = ''; for (const d of [$('chats'), $('options'), menu]) closeSheet(d); $('chat-list').textContent = ''; extras(); grow(); $('waiting').hidden = true; shown = false; say();
 }
 function clear() { log = []; views = []; current = null; doing = held = ''; plain.clear(); $('turns').textContent = ''; $('ask-problem').textContent = ''; busy(false); }
 
@@ -222,7 +239,8 @@ function chosen() {
   const opt = $('brain').selectedOptions[0];
   $('text').placeholder = !opt || opt.value === 'auto' ? 'Message Atlas' : opt.dataset.makes === 'pictures' ? 'Describe a picture' : `Message ${opt.dataset.name}`;
   // The owner has more to choose than a model, so there the button opens a sheet and the list is one part of it.
-  $('more').hidden = !mayMore(); $('pick').hidden = mayMore() || $('brain').options.length < 2;
+  const own = mayMore(); $('ask').classList.toggle('full', own);
+  $('more').hidden = !own; $('pick').hidden = own || $('brain').options.length < 2;
   extras(); empty(); grow();
 }
 const mayMore = () => !!(window.atlasOwner && me && me.owner), sees = () => !!$('brain').selectedOptions[0]?.dataset.sees;
@@ -249,7 +267,7 @@ function store(touched = true) {
       chat.id ||= Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       let all = JSON.stringify(log), from = 0;
       while (all.length > KEEP_MOST && from < log.length - 1) all = JSON.stringify(log.slice(++from));
-      const had = b.list.find(c => c.id === chat.id), it = { id: chat.id, at: touched || !had ? Date.now() : had.at, title: had?.title ?? titleOf(log[0]), ws: chat.ws, size: all.length };
+      const had = b.list.find(c => c.id === chat.id), it = { id: chat.id, at: touched || !had ? Date.now() : had.at, title: had?.title ?? (chat.title || titleOf(log[0])), ws: chat.ws, size: all.length };
       b.list = touched || !had ? [it, ...b.list.filter(c => c !== had)] : b.list.map(c => (c === had ? it : c));
       const oldest = () => b.list.filter(c => c !== it).pop();
       while (b.list.length > 1 && (b.list.length > MOST_CHATS || b.list.reduce((n, c) => n + c.size, 0) > KEEP_ALL)) drop(b, oldest().id);
@@ -260,7 +278,13 @@ function store(touched = true) {
     } else if (chat.id) { drop(b, chat.id); chat.id = ''; }
     b.now = chat.id; b.ws = chat.ws; localStorage.setItem(place, JSON.stringify(b));
   } catch { /* no room, or not allowed: it then lasts as long as the page */ }
+  changed();
 }
+/** The bar of the owner's page shows what this conversation is called (owner.js). */
+const changed = () => window.dispatchEvent(new Event('atlas-chat'));
+const titleNow = () => (log.length ? books().list.find(c => c.id === chat.id)?.title ?? (chat.title || titleOf(log[0])) : '');
+// Words that were typed and not sent are there again after the phone has closed the page behind something else.
+function keepDraft() { if (!place) return; try { const t = $('text').value; if (t.trim()) localStorage.setItem(chatKey('draft'), t.slice(0, 20_000)); else localStorage.removeItem(chatKey('draft')); } catch { /* not allowed here */ } }
 function remember() {
   const key = `${TALK}${me.name}@${me.rig ?? ''}`; if (key === place) return;
   // The PC or this device has got a new name: what is kept here belongs to the same person, because signing out takes it all away.
@@ -269,11 +293,12 @@ function remember() {
     if (was) for (const k of Object.keys(localStorage)) if (k === was || k.startsWith(was + '#')) { const text = localStorage.getItem(k); localStorage.removeItem(k); localStorage.setItem(key + k.slice(was.length), text); }
   } catch { /* it begins anew */ }
   place = key; const b = books(); openChat(b.now, b.ws);
+  try { const t = localStorage.getItem(chatKey('draft')); if (t && !$('text').value) { $('text').value = t; grow(); } } catch { /* not allowed here */ }
 }
 /** Puts one of the kept conversations on the page, or an empty one. */
 function openChat(id, ws) {
   if (current) return;
-  const kept = books().list.find(c => c.id === id); clear(); chat = kept ? { id, ws: kept.ws ?? null } : { id: '', ws: ws ?? null };
+  const kept = books().list.find(c => c.id === id); clear(); chat = kept ? { id, ws: kept.ws ?? null, title: kept.title } : { id: '', ws: ws ?? null, title: '' };
   if (kept) try { const l = JSON.parse(localStorage.getItem(chatKey(id)) ?? '[]'); if (Array.isArray(l)) log = l.filter(t => t && typeof t.q === 'string'); } catch { /* it begins anew */ }
   for (const t of log) {
     const v = turnBox(t), last = t === log[log.length - 1];
@@ -281,34 +306,74 @@ function openChat(id, ws) {
     if (!t.end) t.end = 'gone';
     ended(v);
     // Whether it can still be judged is known to the PC. Only the newest one is worth the question.
-    if (last && t.a && t.end === 'ok') call(jobUrl(t.job)).then(j => { if (v.box.isConnected) { rate(v, j.vote); follow.wrote(); } }, () => {});
+    if (last && t.job && t.a && t.end === 'ok') call(jobUrl(t.job)).then(j => { if (v.box.isConnected) { rate(v, j.vote); follow.wrote(); } }, () => {});
   }
-  busy(!!current); say(); extras(); allChanges(); follow.start();
+  busy(!!current); say(); extras(); allChanges(); follow.start(); changed();
 }
 /** "Today 9:12 PM", "Yesterday 8:00 AM", "Dec 3" */
 function when(at) {
   const d = new Date(at), now = new Date(), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), ago = Math.round((day(now) - day(d)) / 86_400_000), time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   return ago === 0 ? `Today ${time}` : ago === 1 ? `Yesterday ${time}` : d.toLocaleDateString([], { day: 'numeric', month: 'short', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
 }
-function drawChats() {
-  const box = $('chat-list'), { list } = books(); box.textContent = ''; $('chats-wait').hidden = !current; $('chats-end').hidden = !list.length; $('chats-end').disabled = !!current;
-  if (!list.length) box.append(make('p', 'note', 'Nothing here yet.'));
-  for (const c of list) {
-    const row = make('div', 'chat-row'), b = make('button', 'sheet-row'), words = make('span', 'chat-words'), title = make('span', 'chat-title', c.title), del = make('button', 'mini'); b.type = del.type = 'button';
-    title.dir = 'auto'; title.setAttribute('translate', 'no'); words.append(title, make('span', 'small', when(c.at))); b.append(words); b.disabled = del.disabled = !!current;
-    if (c.id === chat.id) { row.classList.add('now'); b.setAttribute('aria-current', 'true'); }
-    b.addEventListener('click', () => { closeSheet($('chats')); if (current || c.id === chat.id) return; openChat(c.id); const k = books(); k.now = c.id; try { localStorage.setItem(place, JSON.stringify(k)); } catch { /* the last one is opened next time */ } });
-    // The bin becomes the word: the first touch never takes anything away.
-    del.setAttribute('aria-label', 'Delete this chat'); del.append(icon('bin', 20));
-    let back = 0, at = 0;
-    del.addEventListener('click', () => {
-      if (back) { if (Date.now() - at > 350 && !current) { clearTimeout(back); forget([c.id]); } return; }
-      at = Date.now(); del.className = 'mini sure'; del.textContent = 'Delete'; del.setAttribute('aria-label', 'Press again to delete');
-      back = setTimeout(() => { back = 0; del.className = 'mini'; del.textContent = ''; del.append(icon('bin', 20)); del.setAttribute('aria-label', 'Delete this chat'); }, 4000);
-    });
-    row.append(b, del); box.append(row);
-  }
+/** Under which heading a conversation stands. */
+function dayOf(at, now = Date.now()) {
+  const day = x => { const d = new Date(x); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }, ago = Math.round((day(now) - day(at)) / 86_400_000);
+  return ago < 1 ? 'Today' : ago === 1 ? 'Yesterday' : ago < 7 ? 'Last 7 days' : 'Older';
 }
+/** Where the words stand in a conversation: null when they do not, '' in its title, otherwise a piece of the text around them. */
+function findIn(words, title, text) {
+  const want = words.trim().toLowerCase(); if (!want || title.toLowerCase().includes(want)) return '';
+  const at = text.toLowerCase().indexOf(want); if (at < 0) return null;
+  const from = Math.max(0, at - 24); return (from ? '\u2026' : '') + text.slice(from, at + want.length + 60).trim();
+}
+/** A whole conversation as text: the questions are marked like words that are quoted, so it reads well in a mail and in a note. */
+function chatText(title, turns) {
+  const all = turns.map(t => [t.q && t.q.split('\n').map(l => '> ' + l).join('\n'), t.a, t.files && t.files.map(f => `[${f.name}]`).join('\n')].filter(Boolean).join('\n\n')).filter(Boolean);
+  return [title, ...all].filter(Boolean).join('\n\n') + '\n';
+}
+async function share(title, turns) { try { await navigator.share({ title, text: chatText(title, turns) }); } catch (err) { if (err.name !== 'AbortError') tellLine('Copying did not work.'); } }
+/** One line on the screen. The owner's page has a place for it, also when another page is open. */
+function tellLine(words) { if (window.atlasOwner?.say) window.atlasOwner.say(words); else { const p = $('ask-problem'); p.textContent = words; p.classList.add('said'); setTimeout(() => { p.classList.remove('said'); if (p.textContent === words) p.textContent = ''; }, 4000); } }
+const turnsOf = id => { if (id === chat.id) return log; try { const l = JSON.parse(localStorage.getItem(chatKey(id)) ?? '[]'); return Array.isArray(l) ? l.filter(t => t && typeof t.q === 'string') : []; } catch { return []; } };
+let found = null, unfolded = '';      // the words of every conversation, while somebody looks for one; and the one whose buttons are open
+function openKept(id) { openChat(id); const k = books(); k.now = id; try { localStorage.setItem(place, JSON.stringify(k)); } catch { /* the last one is opened next time */ } }
+function drawChats() {
+  const box = $('chat-list'), { list } = books(), words = $('chats-find').value.trim(); box.textContent = ''; $('chats-wait').hidden = !current; $('chats-end').hidden = !list.length || !!words; $('chats-end').disabled = !!current;
+  $('chats-find').hidden = list.length < 5; if (!list.length) box.append(make('p', 'note', 'Nothing here yet.'));
+  if (words) found ??= new Map(list.map(c => [c.id, turnsOf(c.id).map(t => `${t.q} ${t.a ?? ''}`).join(' ').replace(/\s+/g, ' ')]));
+  let day = '', any = false;
+  for (const c of list) {
+    const hit = words ? findIn(words, c.title, found.get(c.id) ?? '') : ''; if (hit === null) continue; any = true;
+    const now = dayOf(c.at); if (now !== day) { day = now; box.append(make('h3', 'chat-day', day)); }
+    box.append(chatRow(c, hit, now));
+  }
+  if (words && !any) box.append(make('p', 'note', 'Nothing found.'));
+}
+function chatRow(c, hit, day) {
+  const all = make('div', 'chat-item'), row = make('div', 'chat-row'), b = make('button', 'sheet-row'), words = make('span', 'chat-words'), more = make('button', 'mini'), open = unfolded === c.id; b.type = more.type = 'button';
+  const about = make('span', 'small chat-about'), at = new Date(c.at);
+  about.append(make('span', '', day === 'Today' || day === 'Yesterday' ? at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : when(c.at))); if (c.ws?.name) about.append(' \u00B7 ', named('', c.ws.name));
+  words.append(named('chat-title', c.title), hit ? named('small chat-hit', hit) : about); b.append(words); b.disabled = !!current;
+  if (c.id === chat.id) { row.classList.add('now'); b.setAttribute('aria-current', 'true'); }
+  b.addEventListener('click', () => { closeSheet($('chats')); if (!current && c.id !== chat.id) openKept(c.id); });
+  more.append(icon('more', 20)); more.setAttribute('aria-label', 'More'); more.setAttribute('aria-expanded', String(open)); more.dataset.more = c.id;
+  const again = id => { unfolded = id; drawChats(); [...$('chat-list').querySelectorAll('[data-more]')].find(x => x.dataset.more === c.id)?.focus({ preventScroll: true }); };
+  more.addEventListener('click', () => again(open ? '' : c.id));
+  row.append(b, more); all.append(row); if (!open) return all;
+  const acts = make('div', 'chat-acts'), act = (pic, text, run) => { const x = make('button', 'chat-act'); x.type = 'button'; const said = make('span', '', text); x.append(icon(pic, 18), said); if (run) x.addEventListener('click', () => run(said)); acts.append(x); return x; };
+  act('pen', 'Rename', () => {
+    const f = make('form', 'chat-name'), input = make('input'), ok = make('button', 'primary', 'Save'); input.value = c.title; input.maxLength = 120; input.dir = 'auto'; input.setAttribute('aria-label', 'Name'); ok.type = 'submit';
+    f.append(input, ok); acts.replaceWith(f); input.focus(); input.select();
+    f.addEventListener('submit', e => { e.preventDefault(); const t = input.value.replace(/\s+/g, ' ').trim(); if (t) { rename(c.id, t); again(''); } });
+  });
+  act('copy', 'Copy', async said => { said.textContent = await copy(chatText(c.title, turnsOf(c.id))) ? 'Copied' : 'Could not copy'; });
+  if (navigator.share) act('share', 'Share', () => share(c.title, turnsOf(c.id)));
+  const del = act('bin', 'Delete'); let at1 = 0;      // the first touch never takes anything away, and a double tap is one touch
+  del.disabled = !!current && c.id === chat.id;
+  del.addEventListener('click', () => { if (!at1) { at1 = Date.now(); del.classList.add('sure'); del.lastChild.textContent = 'Press again to delete'; } else if (Date.now() - at1 > 350) forget([c.id]); });
+  all.append(acts); return all;
+}
+function rename(id, title) { const b = books(), c = b.list.find(x => x.id === id); if (!c) return; c.title = title; if (id === chat.id) chat.title = title; try { localStorage.setItem(place, JSON.stringify(b)); } catch { /* not allowed here */ } changed(); }
 function forget(ids) {
   const b = books(); try { for (const id of ids) drop(b, id); if (ids.includes(chat.id)) b.now = ''; localStorage.setItem(place, JSON.stringify(b)); } catch { /* not allowed: nothing was kept */ }
   if (ids.includes(chat.id)) openChat('', null);
@@ -560,7 +625,7 @@ async function addPhotos(files) {
 }
 /** What goes along with the next question stands over the box to type in: the workspace, and the photos. */
 function extras() {
-  const ws = mayMore() && $('brain').selectedOptions[0]?.dataset.makes !== 'pictures' ? chat.ws : null; $('chip').hidden = !ws; $('chip-name').textContent = ws?.name ?? '';
+  const ws = mayMore() && $('brain').selectedOptions[0]?.dataset.makes !== 'pictures' ? chat.ws : null; showUse(ws);
   const box = $('shots'); box.textContent = ''; box.hidden = !shots.length;
   shots.forEach((s, i) => {
     const one = make('div', 'shot'), off = make('button', 'off'); off.type = 'button'; off.setAttribute('aria-label', `Take off photo ${i + 1}`); off.append(icon('off', 14));
@@ -568,50 +633,103 @@ function extras() {
     if (s.small) { const img = make('img'); img.alt = ''; img.src = s.small; one.append(img); }
     one.append(off); box.append(one);
   });
-  $('blind').hidden = !shots.length || sees(); $('extras').hidden = !ws && !shots.length; ready(); follow.wrote();
+  $('blind').hidden = !shots.length || sees(); $('extras').hidden = !shots.length; ready(); starters(); follow.wrote();
+}
+/** Under the words stands who answers and where the work is done. A touch changes it. */
+function showUse(ws) {
+  const own = mayMore(), opt = $('brain').selectedOptions[0]; $('use-model').hidden = !own || !opt; $('use-ws').hidden = !own || opt?.dataset.makes === 'pictures';
+  const put1 = (id, el) => { el.id = id; el.classList.add('pill-name'); $(id).replaceWith(el); };
+  put1('use-ws-name', ws ? named('', ws.name) : make('span', '', 'Workspace')); $('use-ws').classList.toggle('on', !!ws);
+  put1('use-model-name', !opt || opt.value === 'auto' ? make('span', '', 'Automatic') : named('', opt.dataset.name));
+  $('use-ws').setAttribute('aria-label', ws ? `Workspace: ${ws.name}` : 'No workspace'); $('use-model').setAttribute('aria-label', !opt || opt.value === 'auto' ? 'Automatic (Atlas chooses)' : `Model: ${opt.dataset.name}`);
 }
 
 // ---- the options of the owner: a photo, the workspace, the model
 
-let spaces = null, unfolded = '';      // the workspaces as the PC last told them, and the part of the sheet that is folded open
+let spaces = null, part = '';      // the workspaces as the PC last told them, and which of the three the sheet shows
 function optionRow(name, title, words, run) {
-  const b = make('button', 'sheet-row'), text = make('span', 'option-words'); b.type = 'button'; text.append(make('span', '', title)); if (words) text.append(words instanceof Node ? words : make('span', 'small', words));
+  const b = make('button', 'sheet-row'), text = make('span', 'option-words'); b.type = 'button'; text.append(title instanceof Node ? title : make('span', '', title)); if (words) text.append(make('span', 'small', words));
   if (name) b.append(icon(name, 20)); b.append(text); b.addEventListener('click', run); return b;
 }
-const named = (cls, words) => { const s = make('span', cls, words); s.setAttribute('translate', 'no'); s.dir = 'auto'; return s; };
+function named(cls, words) { const s = make('span', cls, words); s.setAttribute('translate', 'no'); s.dir = 'auto'; return s; }
+function pickPhoto(camera) { const i = $('photo'); i.multiple = !camera; if (camera) i.setAttribute('capture', 'environment'); else i.removeAttribute('capture'); closeSheet($('options')); i.click(); }
+const TITLE = { photo: 'Photo', ws: 'Workspace', model: 'Model' };
 function drawOptions() {
-  const box = $('options-list'), sel = $('brain'), opt = sel.selectedOptions[0], can = sees(); box.textContent = '';
-  const pick = camera => { const i = $('photo'); i.multiple = !camera; if (camera) i.setAttribute('capture', 'environment'); else i.removeAttribute('capture'); closeSheet($('options')); i.click(); };
-  // Inside an Android app the list of pictures has no camera in it, so the camera gets a row of its own.
-  if (can && /Android/.test(navigator.userAgent)) box.append(optionRow('camera', 'Take a photo', '', () => pick(true)), optionRow('photo', 'Choose a photo', '', () => pick(false)));
-  else { const b = optionRow('photo', 'Photo', can ? 'Take or choose a photo' : "This model can't see pictures", () => pick(false)); b.disabled = !can; box.append(b); }
-  const part = (key, pic, title, now, rows) => {
-    const list = make('div', 'option-list'), head = optionRow(pic, title, now, () => { unfolded = unfolded === key ? '' : key; drawOptions(); $('options-list').querySelector(`[data-part="${key}"]`).focus({ preventScroll: true }); });
-    head.dataset.part = key; head.setAttribute('aria-expanded', String(unfolded === key)); head.append(icon('open')); box.append(head); if (unfolded === key) { list.append(...rows()); box.append(list); }
-  };
+  const box = $('options-list'), sel = $('brain'), opt = sel.selectedOptions[0], many = [...sel.options], said = o => (many.filter(x => x.dataset.name === o.dataset.name).length > 1 ? o.dataset.full : o.dataset.name);
   const tick = (b, on) => { if (on) { b.setAttribute('aria-current', 'true'); b.append(icon('done', 20)); } return b; };
-  part('ws', 'folder', 'Workspace', chat.ws ? named('small', chat.ws.name) : 'No workspace', () => {
+  $('options-title').textContent = TITLE[part]; box.textContent = '';
+  if (part === 'photo') {
+    // Inside an Android app the list of pictures has no camera in it, so the camera gets a row of its own.
+    if (sees()) box.append(optionRow('camera', 'Take a photo', '', () => pickPhoto(true)), optionRow('photo', 'Choose a photo', '', () => pickPhoto(false)));
+    else { box.append(make('p', 'note', "This model can't see pictures.")); if (many.some(o => o.dataset.sees)) box.append(optionRow('model', 'Choose a model that can see pictures', '', () => { part = 'model'; drawOptions(); $('options').focus(); })); }
+  } else if (part === 'ws') {
     const choose = ws => { chat.ws = ws; store(false); closeSheet($('options')); extras(); };
-    const rows = [tick(optionRow('', 'No workspace', '', () => choose(null)), !chat.ws)];
-    for (const w of spaces ?? []) { const b = optionRow('', '', !w.write ? 'Only reads the files' : w.free ? 'Changes files without asking' : 'Asks before it changes files', () => choose({ id: w.id, name: w.name })); b.querySelector('.option-words').firstChild.replaceWith(named('', w.name)); rows.push(tick(b, chat.ws?.id === w.id)); }
-    if (spaces && !spaces.length) rows.push(make('p', 'note', 'Add a folder on the Workspace screen first.'));
-    return rows;
-  });
-  const many = [...sel.options], said = o => (many.filter(x => x.dataset.name === o.dataset.name).length > 1 ? o.dataset.full : o.dataset.name);
-  if (many.length) part('model', 'model', 'Model', opt?.value === 'auto' ? 'Automatic' : named('small', opt ? said(opt) : ''), () => many.map(o => {
-    const auto = o.value === 'auto', b = optionRow('', auto ? 'Automatic' : '', auto ? 'Atlas chooses' : o.dataset.makes === 'pictures' ? 'Makes pictures' : o.dataset.sees ? 'Can see pictures' : '', () => { sel.value = o.value; sel.dispatchEvent(new Event('change')); closeSheet($('options')); });
-    if (!auto) b.querySelector('.option-words').firstChild.replaceWith(named('', said(o)));
-    return tick(b, o === opt);
-  }));
+    box.append(tick(optionRow('', 'No workspace', '', () => choose(null)), !chat.ws));
+    for (const w of spaces ?? (chat.ws ? [chat.ws] : [])) box.append(tick(optionRow('', named('', w.name), w.write === undefined ? '' : !w.write ? 'Only reads the files' : w.free ? 'Changes files without asking' : 'Asks before it changes files', () => choose({ id: w.id, name: w.name })), chat.ws?.id === w.id));
+    if (spaces && !spaces.length) box.append(make('p', 'note', 'Add a folder on the Workspace screen first.'));
+  } else for (const o of many) {
+    const auto = o.value === 'auto';
+    box.append(tick(optionRow('', auto ? 'Automatic' : named('', said(o)), auto ? 'Atlas chooses' : o.dataset.makes === 'pictures' ? 'Makes pictures' : o.dataset.sees ? 'Can see pictures' : '', () => { sel.value = o.value; sel.dispatchEvent(new Event('change')); closeSheet($('options')); }), o === opt));
+  }
 }
-async function openOptions() {
-  unfolded = ''; drawOptions(); openSheet($('options'));
+async function openOptions(which) {
+  part = which; drawOptions(); openSheet($('options')); if (which !== 'ws') return;
   try {
-    const { workspaces } = await window.atlasOwner.ask('/workspaces'); const same = JSON.stringify(workspaces) === JSON.stringify(spaces); spaces = workspaces;
-    if (chat.ws) { const w = spaces.find(x => x.id === chat.ws.id); if (!w) { chat.ws = null; store(false); extras(); } else if (w.name !== chat.ws.name) { chat.ws = { id: w.id, name: w.name }; store(false); extras(); } else if (same) return; } else if (same) return;
-    drawOptions();
+    const { workspaces } = await window.atlasOwner.ask('/workspaces'), same = JSON.stringify(workspaces) === JSON.stringify(spaces); spaces = workspaces;
+    if (chat.ws) { const w = spaces.find(x => x.id === chat.ws.id); if (!w || w.name !== chat.ws.name) { chat.ws = w ? { id: w.id, name: w.name } : null; store(false); extras(); } }
+    if (!same && part === 'ws') drawOptions();
   } catch { /* the PC does not answer: the page says so by itself */ }
 }
+
+// ---- what the other pages of the owner use (owner.js, and through window: workspace.js, home.js, control.js)
+
+const MOST_TURNS = 50;
+/** A conversation of the PC as it is kept here: whole pairs, the newest ones, and never an answer without a question before it. */
+function tidyTurns(turns) {
+  const out = [], text = v => (typeof v === 'string' ? v.trim().slice(0, 100_000) : '');
+  for (const t of Array.isArray(turns) ? turns : []) {
+    const q = text(t?.q), a = text(t?.a), before = out[out.length - 1];
+    if (q) out.push({ q, ...(a ? { a } : {}), ...(a && /^[\w-]{36}$/.test(t.job) ? { job: t.job } : {}) }); else if (a && before) before.a = before.a ? `${before.a}\n\n${a}` : a;
+  }
+  // A question nobody answered would be sent along as if it still waited.
+  return out.filter(t => t.a).slice(-MOST_TURNS);
+}
+/**
+ * Begins a new conversation and shows it. Nothing is sent.
+ *   { workspace: { id, name }, text }     with that workspace chosen and the words in the box
+ *   { turns: [{ q, a, job }], title }     goes on with an earlier one from the PC: it is shown, and sent along with the next question.
+ *                                         job: the number of the answer, where it is known. With it the PC knows what that answer had read
+ * false: an answer is being written right now, and a line says so.
+ */
+window.atlasChat = ({ workspace = null, text = '', turns, title = '' } = {}) => {
+  if (!me) return false;
+  if (current) { tellLine('Atlas is still answering. You can open another chat when it has finished.'); return false; }
+  const ws = workspace && typeof workspace.id === 'string' ? { id: workspace.id, name: String(workspace.name ?? '') } : null, old = tidyTurns(turns);
+  openChat('', ws);
+  if (old.length) {
+    const at = Date.now(); log = old.map(t => ({ ...t, end: 'ok', at })); chat.title = String(title).replace(/\s+/g, ' ').trim().slice(0, 120);
+    for (const t of log) ended(turnBox(t)); busy(false);
+  }
+  store(); extras(); window.atlasOwner?.choose?.('chat'); follow.start(); if (!old.length || text) fill(String(text)); return true;
+};
+window.atlasTalk = {
+  title: titleNow, list: openChats,
+  /** Opens the conversation of this phone that holds an answer. false: there is none, or it cannot be opened now. */
+  show(job) {
+    const c = books().list.find(x => turnsOf(x.id).some(t => t.job === job)); if (!c) return false;
+    if (c.id !== chat.id) { if (current) return false; openKept(c.id); }
+    window.atlasOwner?.choose?.('chat'); views.find(v => v.t.job === job)?.box.scrollIntoView({ block: 'start' }); return true;
+  },
+  /** One answer of the owner, as the PC tells it: also one that is still being written. */
+  job: id => call(jobUrl(id), undefined, 10_000),
+  /** Draws an answer on another page: its words, files and pictures, and what it changed. live: it is not finished. */
+  draw(place, j, live) {
+    place.textContent = ''; const text = j.kind === 'image' ? '' : j.text ?? '';
+    const t = { q: '', shots: [], job: j.id, a: text, by: short(j.brainName), at: j.finishedAt ?? Date.now(), ...(j.kind === 'image' ? { pic: true } : {}), ...(j.workspaceId ? { ws: j.workspaceId } : {}), ...(j.files?.length ? { files: j.files } : {}) }, v = turnBox(t, place);
+    if (live) { draw(v, text, true); return; }
+    t.end = ['ok', 'stopped'].includes(j.result) ? 'ok' : 'failed'; t.note = t.end === 'ok' ? '' : (j.detail || 'That did not work').replace(/([^.!?\u2026\u3002])$/, '$1.'); ended(v); showChanges(v);
+  },
+};
 
 // ---- asking
 
@@ -619,6 +737,7 @@ async function send(text, instead) {
   const opt = $('brain').selectedOptions[0], had = instead ? instead.t.shots && { small: instead.t.shots, url: full.get(instead.t) } : shots.length && { small: shots.map(s => s.small), url: shots.map(s => s.url) };
   if (!(text || had) || current || !opt || !me) return;
   $('ask-problem').textContent = '';
+  if (!instead) { try { localStorage.removeItem(chatKey('draft')); } catch { /* nothing is kept here */ } }
   if (instead) { log.pop(); views.pop(); instead.box.remove(); } else { shots = []; extras(); }
   for (const b of $('turns').querySelectorAll('.again')) b.remove();
   const pic = opt.dataset.makes === 'pictures', ws = !pic && mayMore() && chat.ws, t = { q: text, ...(pic ? { pic } : {}), ...(had ? { shots: had.small } : {}), ...(ws ? { ws: ws.id } : {}) };
@@ -666,18 +785,30 @@ $('stop').addEventListener('click', () => { if (current && Date.now() - (current
 $('brain').addEventListener('change', () => { try { localStorage.setItem(BRAIN, $('brain').value); } catch { /* not remembered */ } chosen(); });
 // The conversation that was here stays among the earlier ones.
 $('new').addEventListener('click', () => { if (current) return; openChat('', null); store(); });
-$('more').addEventListener('click', openOptions);
-$('chip-off').addEventListener('click', () => { chat.ws = null; store(false); extras(); });
+$('more').addEventListener('click', () => { if (sees() && !/Android/.test(navigator.userAgent)) pickPhoto(false); else openOptions('photo'); });
+$('use-ws').addEventListener('click', () => openOptions('ws')); $('use-model').addEventListener('click', () => openOptions('model'));
+// A picture that was copied goes along like a photo.
+$('text').addEventListener('paste', e => { const files = [...e.clipboardData?.files ?? []].filter(f => f.type.startsWith('image/')); if (files.length && mayMore() && sees()) { e.preventDefault(); addPhotos(files); } });
+window.addEventListener('pagehide', keepDraft); document.addEventListener('visibilitychange', () => { if (document.hidden) keepDraft(); });
 $('photo').addEventListener('change', e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) addPhotos(files); });
 
 const menu = $('menu'), closeMenu = () => closeSheet(menu);
 for (const d of [menu, $('chats'), $('options')]) besideCloses(d);
-$('menu-open').addEventListener('click', () => openSheet(menu));
+$('menu-open').addEventListener('click', () => {
+  // What is done with this conversation is offered where it is to be seen.
+  const here = log.length > 0 && !current && pageNow() === 'chat'; $('chat-copy').hidden = !here; $('chat-share').hidden = !here || !navigator.share;
+  $('chats-open').hidden = !!window.atlasOwner;      // the owner has them in the bar of the conversation
+  $('menu-chat').hidden = !here && $('chats-open').hidden; openSheet(menu);
+});
+$('chat-copy').addEventListener('click', async () => tellLine(await copy(chatText(titleNow(), log)) ? 'Copied.' : 'Copying did not work.'));
+$('chat-share').addEventListener('click', () => share(titleNow(), log));
 menu.addEventListener('click', e => { if (e.target !== menu && e.target.closest('.sheet-row')) closeMenu(); });
-$('chats-open').addEventListener('click', () => { closeMenu(); drawChats(); openSheet($('chats')); });
+function openChats() { found = null; unfolded = ''; $('chats-find').value = ''; drawChats(); openSheet($('chats')); }
+$('chats-open').addEventListener('click', () => { closeMenu(); openChats(); });
+$('chats-find').addEventListener('input', () => { unfolded = ''; drawChats(); });
 twice($('chats-end'), 'Press again to delete all', () => { if (!current) forget(books().list.map(c => c.id)); });
 $('sign-out').addEventListener('click', async () => {
-  closeMenu(); turn++;
+  closeMenu(); if (window.atlasOwner && !await owner?.leaving()) return; turn++;
   try { await call('/api/sign-out', {}); } catch { /* already out */ }
   owner?.stop(); leave(); show();
 });

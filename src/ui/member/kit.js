@@ -214,6 +214,7 @@ const pages = new Map(); let nav, title, backArrow, acts, here = '';
 const top = p => p.over[p.over.length - 1];
 /**
  * A page of the frame. part: { build(el), show?(), hide?(), look?(now), room? }. It is built when it is opened for the first time.
+ * title(): a name for the bar in place of the page's own, for example that of a conversation. head() draws the bar anew.
  * look(now) is called with what the PC said last (phones.ts, status), about every five seconds while the page is open.
  */
 function page(id, words, path, part) {
@@ -222,6 +223,8 @@ function page(id, words, path, part) {
   b.dataset.tab = id; b.append(icon(path, 22), make('span', 'mg-tab-name', words)); nav.append(b);
   pages.set(id, { id, words, el, b, part, over: [], at: 0, built: !el }); return { el, b };
 }
+/** Tells that another page is open now, or lies on top: 'atlas-page' on window. */
+const moved = () => window.dispatchEvent(new Event('atlas-page'));
 /** A tap on the page that is open: back to where it begins, and to its top. */
 async function home(id) { const p = pages.get(id); while (p.over.length) if (!await back()) return; if (p.el) p.el.parentNode.scrollTo({ top: 0, behavior: 'smooth' }); }
 /**
@@ -249,8 +252,8 @@ async function back() {
   shut(p, o); return true;
 }
 function head() {
-  const p = pages.get(here), o = top(p), w = o?.words ?? p.words; title.textContent = ''; title.append(typeof w === 'string' ? make('span', '', w) : w);
-  backArrow.hidden = !o; document.body.classList.toggle('over', !!o); acts.textContent = ''; acts.append(...o?.buttons ?? p.part.buttons?.() ?? []);
+  const p = pages.get(here); if (!p) return; const o = top(p), w = o?.words ?? p.part.title?.() ?? p.words; title.textContent = ''; title.classList.toggle('mg-long', !o && w !== p.words); title.append(typeof w === 'string' ? make('span', '', w) : w);
+  backArrow.hidden = !o; document.body.classList.toggle('over', !!o); acts.textContent = ''; acts.append(...o?.buttons ?? p.part.buttons?.() ?? []); moved();
 }
 function choose(to, keep = true) {
   const was = pages.get(here), now = pages.get(to) ?? pages.get('now');
@@ -288,4 +291,4 @@ function frame() {
 function clear() { for (const p of pages.values()) { for (const o of p.over.splice(0)) { o.el.remove(); o.closed?.(); } p.part.clear?.(); if (p.el) { p.el.hidden = true; if (p.id !== 'now') { p.el.textContent = ''; p.built = false; } } } here = ''; title.textContent = ''; acts.textContent = ''; backArrow.hidden = true; document.body.classList.remove('over'); }
 const isOpen = id => here === id;
 
-export { make, box, button, iconButton, icon, named, own, facts, time, gb, lasting, bar, ask, pc, pcPicture, dialog, choice, sure, say, section, row, link, toggle, segments, empty, press, put, calmly, frame, page, open, back, choose, last, told, clear, isOpen };
+export { make, box, button, iconButton, icon, named, own, facts, time, gb, lasting, bar, ask, pc, pcPicture, dialog, choice, sure, say, section, row, link, toggle, segments, empty, press, put, calmly, frame, head, page, open, back, choose, last, told, clear, isOpen };

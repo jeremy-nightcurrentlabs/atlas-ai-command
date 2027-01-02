@@ -1,39 +1,40 @@
 /* The app's own page: the look of the page a PC shows (src/ui/member/member.css). Night or Day follows the phone. */
 @font-face { font-family: "Inter"; src: url("InterVariable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 :root {
-  --bg: #080d1a; --surface: #0f172b; --surface-2: #16203a; --surface-3: #1f2b4a; --line: #1b2541; --line-2: #2c3a5c;
-  --text: #eaeef7; --text-2: #a9b6cf; --text-3: #8391ad;
-  --brass: #d8b46a; --brass-fill: #d8b46a;
-  --pause: #ffa25c; --pause-wash: rgba(255, 162, 92, .12); --stop: #ff6b8b; --stop-wash: rgba(255, 107, 139, .12);
-  --field: #050914; --field-line: #62739c; --focus: #d8b46a;
+  --bg: #090c14; --surface: #10141f; --surface-2: #171c2a; --surface-3: #212839; --line: #1c2231; --line-2: #2d3549;
+  --text: #eceff6; --text-2: #a8b1c4; --text-3: #8590a6;
+  --brass-fill: #d8b46a; --primary-bg: #d8b46a; --primary-ink: #171104;
+  --pause: #ff8f40; --pause-wash: rgba(255, 143, 64, .12); --stop: #f4587c; --stop-wash: rgba(244, 88, 124, .13);
+  --field: #0c101a; --field-line: #5f6b85; --focus: #ebcf92;
+  --r-panel: 14px; --r-ctl: 9px;
   --font: "Inter", system-ui, -apple-system, Roboto, sans-serif;
   --top: env(safe-area-inset-top, 0px); --bottom: env(safe-area-inset-bottom, 0px);
 }
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #f6f3ea; --surface: #fffdf8; --surface-2: #ece7da; --surface-3: #ded7c5; --line: #e4ddcc; --line-2: #c4baa2;
-    --text: #0e1a33; --text-2: #414c66; --text-3: #596276;
-    --brass: #7d580c; --brass-fill: #b08422;
-    --pause: #944004; --pause-wash: rgba(160, 69, 6, .1); --stop: #a81846; --stop-wash: rgba(168, 24, 70, .08);
-    --field: #fffdf8; --field-line: #877f6c; --focus: #7d580c;
+    --bg: #f6f7f9; --surface: #ffffff; --surface-2: #f0f2f6; --surface-3: #e3e7ee; --line: #e1e5ec; --line-2: #c6cdd9;
+    --text: #0e1a33; --text-2: #414c66; --text-3: #586379;
+    --brass-fill: #b08422; --primary-bg: #0e1a33; --primary-ink: #ffffff;
+    --pause: #a04506; --pause-wash: rgba(160, 69, 6, .1); --stop: #a81846; --stop-wash: rgba(168, 24, 70, .08);
+    --field: #ffffff; --field-line: #808a9e; --focus: #7d580c;
   }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 html, body { margin: 0; min-height: 100%; background: var(--bg); }
 body { color: var(--text); font: 16px/1.5 var(--font); -webkit-text-size-adjust: 100%; }
-svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+svg { display: block; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* The first start: a mark, a title and one field. With PCs the same head is a slim bar. */
 #head { max-width: 480px; margin: 0 auto; padding: calc(var(--top) + clamp(28px, 10vh, 96px)) 16px 0; text-align: center; }
 main { max-width: 480px; margin: 0 auto; padding: 0 16px calc(var(--bottom) + 24px); }
 .mark, .mark img { display: block; width: 48px; height: 48px; margin: 0 auto; }
-h1 { font-size: 22px; font-weight: 650; line-height: 1.3; letter-spacing: -.01em; margin: 16px 0 4px; overflow-wrap: break-word; }
+h1 { font-size: 22px; font-weight: 600; line-height: 1.3; letter-spacing: -.01em; margin: 16px 0 4px; overflow-wrap: break-word; }
 #intro { margin: 0 0 28px; color: var(--text-2); font-size: 15px; text-align: center; }
 #head.slim { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; min-height: calc(var(--top) + 52px); padding: calc(var(--top) + 4px) 16px 4px; background: var(--bg); text-align: start; }
 #head.slim .mark { display: none; }
-#head.slim h1 { flex: 1; min-width: 0; margin: 0; font-size: 17px; font-weight: 600; }
+#head.slim h1 { flex: 1; min-width: 0; margin: 0; font-size: 19px; font-weight: 650; }
 #head.slim #back { margin-inline-start: -12px; }
 #head.slim #more { margin-inline-end: -4px; }
 #head.slim + main { padding-top: 8px; }
@@ -47,24 +48,24 @@ button:focus-visible, summary:focus-visible, input:focus-visible, textarea:focus
 #more::before { content: ""; position: absolute; top: 4px; left: 4px; width: 36px; height: 36px; border-radius: 50%; background: var(--surface-2); }
 #more:active::before { background: var(--surface-3); }
 #more svg { position: relative; }
-.text-btn { min-height: 44px; padding: 8px 12px; border-radius: 12px; color: var(--text-2); font-size: 15px; font-weight: 550; }
+.text-btn { min-height: 44px; padding: 8px 12px; border-radius: var(--r-ctl); color: var(--text-2); font-size: 15px; font-weight: 550; }
 .text-btn:active { background: var(--surface-2); }
 
-.problem { margin: 0 0 16px; padding: 10px 14px; border-radius: 12px; background: var(--pause-wash); color: var(--pause); font-size: 15px; line-height: 1.4; font-weight: 500; overflow-wrap: break-word; }
+.problem { margin: 0 0 16px; padding: 11px 14px; border-radius: var(--r-panel); background: var(--pause-wash); color: var(--pause); font-size: 15px; line-height: 1.4; font-weight: 500; overflow-wrap: break-word; }
 .problem.bad { background: var(--stop-wash); color: var(--stop); }
 
 label { display: block; margin: 0 4px 6px; font-size: 13px; font-weight: 600; line-height: 1.3; color: var(--text-2); }
-input, textarea { display: block; width: 100%; min-height: 48px; padding: 11px 14px; border: 1px solid var(--field-line); border-radius: 12px; background: var(--field); color: var(--text); font: 16px/24px var(--font); resize: none; }
+input, textarea { display: block; width: 100%; min-height: 48px; padding: 11px 14px; border: 1px solid var(--field-line); border-radius: var(--r-ctl); background: var(--field); color: var(--text); font: 16px/24px var(--font); resize: none; }
 textarea { max-height: 124px; overflow-y: auto; }
 input::placeholder, textarea::placeholder { color: var(--text-3); opacity: 1; white-space: nowrap; }
 .hint { margin: 6px 4px 0; font-size: 13px; line-height: 1.4; color: var(--text-3); }
 #code-field, #name-field { margin-top: 16px; }
-.primary { display: block; width: 100%; min-height: 48px; margin-top: 20px; padding: 10px 20px; border-radius: 12px; background: var(--brass-fill); color: #171104; font-weight: 650; }
+.primary { display: block; width: 100%; min-height: 48px; margin-top: 20px; padding: 10px 20px; border-radius: var(--r-ctl); background: var(--primary-bg); color: var(--primary-ink); font-weight: 600; }
 .primary:active { opacity: .85; }
 #name-open { display: block; margin: 8px auto 0; }
 
 /* While it looks for a PC, this stands where the button was, or in the row of that PC, so nothing jumps. */
-.opening { display: flex; align-items: center; gap: 10px; min-height: 48px; margin-top: 20px; padding-inline-start: 16px; padding-inline-end: 4px; border-radius: 12px; background: var(--surface-2); font-size: 15px; }
+.opening { display: flex; align-items: center; gap: 10px; min-height: 48px; margin-top: 20px; padding-inline-start: 16px; padding-inline-end: 4px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); font-size: 15px; }
 .opening-words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .opening .text-btn { color: var(--text); }
 .spin { flex: none; width: 18px; height: 18px; border: 2px solid var(--line-2); border-top-color: var(--brass-fill); border-radius: 50%; animation: turn .9s linear infinite; }
@@ -72,10 +73,10 @@ input::placeholder, textarea::placeholder { color: var(--text-3); opacity: 1; wh
 @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 4s; } }
 
 ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-li.pc { position: relative; display: flex; align-items: center; min-width: 0; min-height: 64px; padding-inline-end: 6px; border-radius: 16px; background: var(--surface); }
+li.pc { position: relative; display: flex; align-items: center; min-width: 0; min-height: 64px; padding-inline-end: 6px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--surface); }
 /* The whole row opens the PC. Only the small button on top of it does something else. */
-li.pc .open { flex: 1; min-width: 0; align-self: stretch; padding: 10px 16px; padding-inline-end: 4px; border-radius: 16px; text-align: start; }
-li.pc .open::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 16px; }
+li.pc .open { flex: 1; min-width: 0; align-self: stretch; padding: 10px 16px; padding-inline-end: 4px; border-radius: 13px; text-align: start; }
+li.pc .open::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 13px; }
 li.pc .open:active::after { background: var(--line-2); opacity: .35; }
 li.pc .open span { display: block; line-height: 1.35; }
 li.pc .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -91,10 +92,10 @@ li.pc .spin { margin-inline-end: 4px; }
 [dir="rtl"] .chevron, [dir="rtl"] #back svg { transform: scaleX(-1); }
 
 details { margin-top: 0; color: var(--text-2); font-size: 15px; }
-summary { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 8px 12px; border-radius: 12px; font-weight: 550; list-style: none; cursor: pointer; }
+summary { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 8px 12px; border-radius: var(--r-ctl); font-weight: 550; list-style: none; cursor: pointer; }
 summary::-webkit-details-marker { display: none; }
 details[open] summary svg { transform: rotate(180deg); }
-ol { margin: 4px 0 0; padding: 14px 16px; padding-inline-start: 36px; border-radius: 16px; background: var(--surface); line-height: 1.45; }
+ol { margin: 4px 0 0; padding: 14px 16px; padding-inline-start: 36px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--surface); line-height: 1.45; }
 ol li + li { margin-top: 8px; }
 ol b { color: var(--text); font-weight: 600; }
 @media (prefers-reduced-motion: no-preference) { details svg { transition: transform .15s; } }

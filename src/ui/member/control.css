@@ -1,0 +1,126 @@
+/* The Control page of the owner (control.js and the control-*.js files), in the look of owner.css and pages.css. */
+.ct-body { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.ct-body > * { min-width: 0; }
+.ct-body:empty { display: none; }
+.mg p.ct-wait { padding: 24px 0; text-align: center; }
+.mg p.ct-note { margin: 0 16px; color: var(--text-3); }
+.mg p.ct-note.bad, .mg p.ct-note.wait { margin: 0; padding: 12px 16px; border-radius: var(--r-panel); color: var(--text); font-size: .875rem; }
+.mg p.ct-note.bad { background: var(--stop-wash); }
+.mg p.ct-note.wait { background: var(--pause-wash); }
+.mg .ct-pad { padding: 14px 16px; }
+.ct-stack { display: grid; gap: 8px; }
+.mg-card > .ct-stack { margin-top: 8px; }
+.mg .ct-stack p.ct-note { margin: 0 8px; text-align: center; }
+.mg button.ct-bad { color: var(--stop); }
+.ct-two { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+
+/* ---- a word with its colour ---- */
+.ct-lamp { position: relative; flex: none; padding-inline-start: 13px; color: var(--text-2); font-size: .8125rem; font-weight: 500; line-height: 1.4; }
+.ct-lamp::before { content: ""; position: absolute; inset-inline-start: 0; top: calc(.7em - 3.5px); width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
+.ct-lamp.go::before { background: var(--go); }
+.ct-lamp.wait::before { background: var(--pause); }
+.ct-lamp.bad::before { background: var(--stop); }
+.ct-lamp.brass::before { background: var(--brass-fill); }
+.ct-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+
+/* ---- how the PC is ---- */
+.ct-status { display: grid; gap: 8px; }
+.ct-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr)); gap: 12px; margin-top: 6px; }
+.ct-stats:empty { display: none; }
+.ct-stat { display: grid; align-content: start; gap: 2px; min-width: 0; }
+.ct-stat-value { color: var(--text); font-size: 1.0625rem; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.ct-stat-value.wait { color: var(--pause); }
+.ct-stat-value.bad { color: var(--stop); }
+
+/* ---- rows that are no links ---- */
+.ct-item, .ct-line { display: flex; align-items: center; gap: 12px; padding: 12px 0; }
+.ct-item-text { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.mg .ct-item-text h3 { font-size: .9375rem; }
+.ct-item > .mg-btn { flex: none; }
+.ct-line { align-items: flex-start; }
+.ct-line .ct-item-text h3 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.ct-place { flex: none; min-width: 1.5em; color: var(--text-3); font-size: .9375rem; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.ct-off { margin: -4px 0; }
+.ct-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.ct-file { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 16px; padding: 10px 0; font-size: .875rem; line-height: 1.4; }
+.ct-file > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ct-file > .small { flex: none; max-width: 50%; text-align: end; }
+.mg p.ct-rest { padding: 12px 0; color: var(--text); }
+.mg p.ct-what, .mg p.ct-goal, .mg p.ct-mail { color: var(--text); font-size: .9375rem; overflow-wrap: anywhere; }
+.mg p.ct-goal, .mg p.ct-mail { white-space: pre-wrap; }
+.mg p.ct-mail { margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--line); line-height: 1.55; }
+.ct-fact { display: grid; grid-template-columns: 5.5em 1fr; gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
+.ct-fact > * { min-width: 0; }
+.ct-code { max-width: 100%; max-height: 40vh; margin: 0; padding: 10px 12px; overflow: auto; border-radius: 10px; background: var(--bg); color: var(--text); font: .8125rem/1.5 var(--mono); direction: ltr; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---- in a sheet ---- */
+.ct-choices { margin: 10px 0 0; }
+.ct-choices .mg-link-row { margin: 0 -20px; width: calc(100% + 40px); padding: 10px 20px; }
+.ct-part { margin-top: 16px; }
+.mg-box .ct-part h3 { font-size: .9375rem; }
+.ct-part .ct-file + .ct-file { border-top: 1px solid var(--line); }
+.mg-box label.ct-tick { display: flex; align-items: center; gap: 12px; min-height: 44px; margin: 0; color: var(--text); font-size: .875rem; font-weight: 400; overflow-wrap: anywhere; }
+.ct-tick input { flex: none; width: 22px; height: 22px; min-height: 0; padding: 0; accent-color: var(--brass-fill); }
+.mg-box textarea { display: block; margin-top: 14px; }
+.ct-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: end; }
+.mg-box .ct-sub { margin-top: 18px; font-size: .9375rem; }
+.mg-box .ct-field label { margin-top: 8px; }
+.mg-box .ct-facts { margin: 10px 0; }
+.mg-box p + p { margin-top: 8px; }
+
+/* ---- a conversation that was kept ---- */
+.ct-turn { display: flex; flex-direction: column; gap: 10px; }
+.mg .ct-turn p.say.me { color: var(--text); font-size: .9375rem; }
+.mg .md.ct-prose { font-size: .9375rem; min-width: 0; }
+.mg .md.ct-prose p { color: inherit; font-size: inherit; line-height: 1.55; }
+.ct-turn .mg-facts:empty { display: none; }
+
+/* ---- pictures ---- */
+.ct-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; overflow: hidden; border-radius: var(--r-panel); }
+.ct-thumb { position: relative; display: block; width: 100%; height: 0; min-height: 0; padding: 0 0 100%; overflow: hidden; border-radius: 0; background: var(--surface-2); }
+.ct-thumb img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .2s; }
+.ct-thumb img[src] { opacity: 1; }
+.ct-thumb:focus-visible { outline-offset: -3px; }
+.ct-big { display: block; width: 100%; max-height: 62vh; min-height: 120px; object-fit: contain; border-radius: var(--r-panel); background: var(--surface-2); }
+
+/* ---- temperatures ---- */
+.ct-heat { display: grid; gap: 8px; }
+.mg p.ct-big-number { color: var(--text); font-size: 1.625rem; font-weight: 650; line-height: 1.2; letter-spacing: -.01em; }
+.ct-scale { position: relative; height: 6px; margin: 4px 0; border-radius: 3px; background: var(--track); }
+.ct-fill { display: block; height: 100%; border-radius: 3px; background: var(--go); }
+.ct-fill.wait { background: var(--pause); }
+.ct-fill.bad { background: var(--stop); }
+.ct-scale i { position: absolute; top: -4px; width: 2px; height: 14px; border-radius: 1px; background: var(--pause); }
+.ct-scale i.stop { background: var(--stop); }
+
+/* ---- use over days: one colour, and brass for the day that was touched ---- */
+.mg .ct-chart p.small { margin-top: 2px; }
+.ct-plot { position: relative; height: 168px; margin-top: 18px; }
+.ct-lines { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
+.ct-lines span { height: 0; border-top: 1px solid var(--line); color: var(--text-3); font-size: .6875rem; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.ct-lines span:last-child { border-top-color: var(--line-2); font-size: 0; }
+.ct-bars { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; margin-inline-start: 26px; touch-action: pan-y; }
+.ct-bar { flex: 1 1 0; display: flex; align-items: flex-end; justify-content: center; min-width: 0; min-height: 0; height: 100%; padding: 0 1px; border-radius: 0; background: transparent; }
+.ct-bar span { display: block; width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--text-3); }
+.ct-bar[aria-pressed="true"] span { background: var(--brass-fill); }
+.ct-days { display: flex; margin-inline-start: 26px; margin-top: 6px; color: var(--text-3); font-size: .6875rem; line-height: 1.4; }
+.ct-days span { flex: 1 1 0; min-width: 0; overflow: hidden; text-align: center; white-space: nowrap; }
+.ct-days.far { justify-content: space-between; }
+.ct-days.far span { flex: none; }
+
+/* ---- until the PC is back ---- */
+.ct-wait-page { padding-top: 72px; }
+.ct-ring { width: 44px; height: 44px; margin-bottom: 14px; border: 3px solid var(--surface-3); border-top-color: var(--brass-fill); border-radius: 50%; }
+.ct-ring.ready { border-color: var(--go); }
+.ct-ring.stuck, .ct-ring.gone { border-color: var(--pause); }
+.ct-wait-page p { max-width: 24em; }
+@media (min-width: 700px) { .ct-grid { grid-template-columns: repeat(4, 1fr); } }
+@media (prefers-reduced-motion: no-preference) { .ct-ring.closing, .ct-ring.away { animation: ct-turn 1.1s linear infinite; } }
+@keyframes ct-turn { to { transform: rotate(360deg); } }
+
+/* The PC writes these without a capital, and its words are translated that way. */
+.ct-why::first-letter, .ct-what::first-letter { text-transform: uppercase; }
+.mg-seg.ct-top button, .ct-body .mg-seg button { min-height: 44px; }
+/* Where the language runs from the right, a name or a number with its unit keeps its own order but stands on the same side as the rest. */
+.ct-stat-value, .ct-big-number { unicode-bidi: plaintext; }
+html[dir="rtl"] .ct-stat-value, html[dir="rtl"] .ct-big-number, html[dir="rtl"] .ct-item-text h3, html[dir="rtl"] .ct-body .mg-link-row [dir="auto"], html[dir="rtl"] .ct-body .ct-file > :first-child { text-align: right; }

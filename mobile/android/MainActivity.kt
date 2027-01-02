@@ -237,7 +237,7 @@ class MainActivity : TauriActivity() {
   /** Behind the system bars: the colour of the page, Night or Day. */
   private fun paint(config: Configuration) {
     val night = config.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-    findViewById<View>(android.R.id.content).setBackgroundColor(Color.parseColor(if (night) "#080d1a" else "#f6f3ea"))
+    findViewById<View>(android.R.id.content).setBackgroundColor(Color.parseColor(if (night) "#090c14" else "#f6f7f9"))
   }
 
   /** From Android 17 on, an app has to ask before it may reach another device on the home network. */

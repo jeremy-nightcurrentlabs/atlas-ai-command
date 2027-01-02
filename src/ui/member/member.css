@@ -10,7 +10,7 @@
   --r-panel: 14px; --r-ctl: 9px;
   --font: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   --mono: ui-monospace, "Cascadia Mono", Consolas, Menlo, "Roboto Mono", monospace;
-  --top: env(safe-area-inset-top, 0px); --bottom: env(safe-area-inset-bottom, 0px);
+  --top: env(safe-area-inset-top, 0px); --bottom: env(safe-area-inset-bottom, 0px); --start: env(safe-area-inset-left, 0px); --end: env(safe-area-inset-right, 0px);
 }
 @media (prefers-color-scheme: light) {
   :root {
@@ -24,7 +24,8 @@
 * { box-sizing: border-box; }
 /* As high as what can be seen: member.js says how high that is, because the keyboard of an iPhone lies over the page. */
 html { height: 100%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-body { margin: 0; height: 100%; height: var(--tall, 100%); overflow: hidden; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 1rem/1.5 var(--font); -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+html[dir="rtl"] { --start: env(safe-area-inset-right, 0px); --end: env(safe-area-inset-left, 0px); }
+body { margin: 0; padding: 0; padding-inline-start: var(--start); padding-inline-end: var(--end); height: 100%; height: var(--tall, 100%); overflow: hidden; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 1rem/1.5 var(--font); -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
 .keys { --bottom: 0px; }
 [hidden] { display: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -36,14 +37,14 @@ svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-l
 svg.dots { fill: currentColor; stroke: none; }
 
 /* ---- buttons and boxes to type in, for every page and sheet ---- */
-button, .small-btn { font: 600 .9375rem/1.3 var(--font); color: var(--text); background: var(--surface-2); border: 0; border-radius: 12px; min-height: 44px; padding: 10px 16px; cursor: pointer; text-decoration: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+button, .small-btn { font: 600 .9375rem/1.3 var(--font); color: var(--text); background: var(--surface-2); border: 0; border-radius: var(--r-ctl); min-height: 44px; padding: 10px 16px; cursor: pointer; text-decoration: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 .small-btn { display: inline-flex; align-items: center; justify-content: center; }
 button.primary { background: var(--primary-bg); color: var(--primary-ink); }
 button.stop { color: var(--stop); background: var(--stop-wash); }
 button.quiet { background: transparent; color: var(--text-2); }
 button:disabled { opacity: .45; cursor: default; }
 input, textarea, select { font: 1rem/1.5 var(--font); color: var(--text); }
-input { width: 100%; min-height: 48px; padding: 10px 14px; background: var(--field); border: 1px solid var(--field-line); border-radius: 12px; }
+input { width: 100%; min-height: 48px; padding: 10px 14px; background: var(--field); border: 1px solid var(--field-line); border-radius: var(--r-ctl); }
 input::placeholder, textarea::placeholder { color: var(--text-3); opacity: 1; }
 label { display: block; font-size: .8125rem; line-height: 1.4; font-weight: 600; color: var(--text-2); }
 :focus { outline: none; }
@@ -84,11 +85,12 @@ main > * { flex: none; width: 100%; max-width: 792px; margin: 0 auto; padding: 8
 .turns { gap: 20px; }
 .turn { gap: 20px; }
 .say { min-width: 0; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
-.say.me { align-self: flex-end; max-width: 84%; padding: 9px 14px; border-radius: 18px; border-bottom-right-radius: 6px; background: var(--surface-2); white-space: pre-wrap; }
+.say.me { align-self: flex-end; max-width: 84%; padding: 9px 15px; border-radius: 18px; border-bottom-right-radius: 6px; background: var(--surface-3); white-space: pre-wrap; }
 html[dir="rtl"] .say.me { border-bottom-right-radius: 18px; border-bottom-left-radius: 6px; }
 .sent { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .sent img { display: block; height: 128px; min-width: 48px; max-width: 200px; object-fit: cover; border-radius: 14px; background: var(--surface-2); }
-.sent + .say.me { margin-top: -14px; }
+.sent:empty { display: none; }
+.sent:not(:empty) + .say.me { margin-top: -14px; }
 .say p { color: inherit; }
 .say.plain { white-space: pre-wrap; }
 .turn-asks:empty { display: none; }
@@ -113,7 +115,10 @@ html[dir="rtl"] .say.me { border-bottom-right-radius: 18px; border-bottom-left-r
 .icon-btn:active, .mini:active, .sheet-row:active { background: var(--surface-3); }
 
 .empty { margin: auto; padding: 16px 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
-.empty h2 { margin: 16px 0 24px; font-size: 1.25rem; }
+.empty h2 { margin: 16px 0 20px; font-size: 1.25rem; letter-spacing: -.01em; }
+.starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.starter { max-width: 100%; border-radius: 22px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); color: var(--text-2); font-size: .875rem; font-weight: 500; overflow-wrap: anywhere; }
+.starter:active { background: var(--surface-2); color: var(--text); }
 
 /* With the keyboard up there is little room: the words matter, not the sign. */
 .keys .empty .mark { display: none; }
@@ -131,6 +136,7 @@ html[dir="rtl"] .say.me { border-bottom-right-radius: 18px; border-bottom-left-r
 /* Words fade out under the box instead of being cut off. */
 .dock::before { content: ""; position: absolute; right: 0; bottom: 100%; left: 0; height: 16px; background: linear-gradient(to top, var(--bg), transparent); pointer-events: none; }
 .dock > .problem { margin: 0 4px 8px; }
+.dock > .problem.said { color: var(--text-2); text-align: center; }
 .left { display: block; margin: 0 4px 6px; text-align: center; font-size: .8125rem; line-height: 1.4; color: var(--text-3); }
 .left:empty { display: none; }
 .waiting { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; margin-bottom: 8px; padding: 10px 14px; text-align: start; color: var(--pause); background: var(--pause-wash); }
@@ -140,21 +146,31 @@ html[dir="rtl"] .say.me { border-bottom-right-radius: 18px; border-bottom-left-r
 .round-below svg { position: relative; }
 
 /* ---- the box to type in: one row, as high as its words up to six lines ---- */
-.ask { display: flex; flex-wrap: wrap; align-items: flex-end; min-height: 48px; padding: 4px; border-radius: 24px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
-.ask:focus-within { box-shadow: inset 0 0 0 1px var(--line-2); }
+.ask { display: flex; flex-wrap: wrap; align-items: flex-end; min-height: 50px; padding: 4px; border: 1px solid var(--line-2); border-radius: 24px; background: var(--surface-2); transition: border-color .15s; }
+.ask:focus-within { border-color: var(--text-3); }
 .pick { flex: none; position: relative; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; color: var(--text-2); }
 .pick select { position: absolute; top: -4px; left: -4px; width: 46px; height: 48px; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; -webkit-appearance: none; appearance: none; }
 .pick select option { color: var(--text); background: var(--surface); }
 .ask .pick:focus-within { box-shadow: 0 0 0 2px var(--focus); }
 .ask textarea { flex: 1; min-width: 0; display: block; min-height: 40px; max-height: calc(9rem + 16px); margin: 0; padding: 8px 6px 8px 12px; padding-inline: 12px 6px; border: 0; background: transparent; resize: none; overflow-y: auto; scrollbar-width: none; }
 .ask textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pick:not([hidden]) ~ textarea, .more:not([hidden]) ~ textarea { padding-inline-start: 4px; }
+.pick:not([hidden]) ~ textarea { padding-inline-start: 4px; }
+/* The owner has more to choose: the words above, and below them a photo, the workspace, the model and Send. */
+.tools { flex: none; min-width: 0; display: flex; align-items: center; gap: 2px; }
+.ask.full { align-items: center; padding: 5px; border-radius: 20px; }
+.ask.full .tools { flex: 1 0 100%; }
+.ask.full textarea { flex: 1 0 100%; min-height: 44px; padding: 9px 10px 7px; }
+.ask.full .round { margin-inline-start: auto; }
+.pill { position: relative; flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 9px; border-radius: 18px; background: transparent; color: var(--text-2); font-size: .8125rem; font-weight: 550; }
+.pill::after { content: ""; position: absolute; top: -4px; right: 0; bottom: -4px; left: 0; }
+.pill.on { color: var(--brass); }
+.pill:active { background: var(--surface-3); }
+@media (max-width: 340px) { .pill svg { display: none; } }
+.pill-name { min-width: 0; max-width: 15em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .more { position: relative; flex: none; width: 40px; height: 40px; min-height: 40px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: transparent; color: var(--text-2); }
 .more::after { content: ""; position: absolute; top: -4px; left: -4px; right: 0; bottom: -4px; }
-/* What goes along with the next question: the workspace, and photos. */
+/* What goes along with the next question: photos. */
 .extras { flex: 1 0 100%; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 6px 8px 8px; }
-.chip { display: flex; align-items: center; max-width: 100%; min-height: 30px; gap: 6px; padding-inline-start: 10px; border-radius: 15px; background: var(--surface-3); color: var(--text-2); font-size: .8125rem; line-height: 1.3; font-weight: 500; }
-.chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .off { position: relative; flex: none; display: grid; place-items: center; width: 30px; height: 30px; min-height: 30px; padding: 0; border-radius: 50%; background: transparent; color: inherit; }
 .off::after { content: ""; position: absolute; top: -7px; left: -7px; right: -7px; bottom: -7px; }
 .shots { display: flex; gap: 8px; max-width: 100%; }
@@ -164,7 +180,8 @@ html[dir="rtl"] .say.me { border-bottom-right-radius: 18px; border-bottom-left-r
 .shot .off::after { top: -6px; left: -16px; right: -6px; bottom: -16px; }
 html[dir="rtl"] .shot .off { right: auto; left: -5px; }
 html[dir="rtl"] .shot .off::after { left: -6px; right: -16px; }
-@media (max-height: 480px) { .extras { flex-direction: row; align-items: center; padding: 6px 8px 4px; } .chip { flex: 0 1 auto; min-width: 72px; } .shot { width: 44px; height: 44px; } }
+@media (max-height: 480px) { .extras { flex-direction: row; align-items: center; padding: 6px 8px 4px; } .shot { width: 44px; height: 44px; } }
+@media (max-height: 480px) and (min-width: 560px) { .ask.full textarea { flex: 1 1 200px; } .ask.full .tools { flex: 0 1 auto; max-width: 60%; } }
 .round { flex: none; position: relative; width: 40px; height: 40px; min-height: 40px; padding: 0; display: grid; place-items: center; border-radius: 50%; background: var(--primary-bg); color: var(--primary-ink); }
 .round::after { content: ""; position: absolute; top: -4px; left: -4px; right: -4px; bottom: -4px; }
 .round svg { stroke-width: 2.2; }
@@ -173,7 +190,7 @@ button.round.stop { background: transparent; color: var(--text); box-shadow: ins
 .round.stop path { fill: currentColor; }
 
 /* ---- files made for the person, and code inside an answer ---- */
-.files, .changes { padding: 4px 0; border-radius: 16px; background: var(--surface); }
+.files, .changes { padding: 3px 0; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--surface); }
 .file { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 4px 6px 14px; padding-inline: 14px 4px; }
 .file-icon { display: grid; place-items: center; color: var(--brass); }
 .file-words { flex: 1; min-width: 0; display: grid; }
@@ -210,17 +227,19 @@ button.round.stop { background: transparent; color: var(--text); box-shadow: ins
 .undo { color: var(--text-2); }
 .undo.sure { color: var(--stop); }
 .file .mini { color: var(--text); }
-.code { margin: 12px 0; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; white-space: normal; }
-.code-bar { display: flex; align-items: center; min-height: 40px; padding: 0 2px 0 14px; padding-inline: 14px 2px; color: var(--text-3); }
+.code { margin: 12px 0; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--field); overflow: hidden; white-space: normal; }
+.code-bar { display: flex; align-items: center; min-height: 41px; border-bottom: 1px solid var(--line); background: var(--surface-2); padding: 0 2px 0 14px; padding-inline: 14px 2px; color: var(--text-3); }
 .code-bar .mini { margin: -2px 0; }
 .code-name { flex: 1; min-width: 0; font-size: .8125rem; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.code pre { margin: 0; padding: 2px 14px 14px; max-height: 60vh; overflow: auto; direction: ltr; text-align: left; white-space: pre; overflow-wrap: normal; font: .84375rem/1.55 var(--mono); tab-size: 2; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+.code pre { margin: 0; padding: 11px 14px 13px; max-height: 60vh; overflow: auto; direction: ltr; text-align: left; white-space: pre; overflow-wrap: normal; font: .84375rem/1.55 var(--mono); tab-size: 2; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
 /* While it is being written it has no buttons yet. Their place is kept, so nothing jumps when they come. */
-.code.live pre { padding-top: 42px; }
+.code.live pre { padding-top: 52px; }
 .code code { padding: 0; background: none; font: inherit; }
 .code pre:focus-visible { outline-offset: -2px; }
 
 /* ---- sheets: from below on a phone, a small panel from 700 px ---- */
+/* The keyboard of an iPhone lies over the page, so a sheet stands on it. */
+.keys .sheet { bottom: calc(100% - var(--tall, 100%)); max-height: calc(var(--tall, 100%) - 24px); }
 .sheet { position: fixed; top: auto; right: 0; bottom: 0; left: 0; z-index: 9; width: 100%; max-width: 100%; max-height: 88%; margin: 0; padding: 8px 20px calc(20px + var(--bottom)); overflow-y: auto; overscroll-behavior: contain; border: 0; border-radius: 20px 20px 0 0; background: var(--surface); color: var(--text); }
 .sheet::before { content: ""; display: block; width: 36px; height: 4px; margin: 0 auto 12px; border-radius: 2px; background: var(--line-2); }
 .sheet::backdrop { background: rgba(0, 0, 0, .5); }
@@ -235,12 +254,24 @@ button.round.stop { background: transparent; color: var(--text); box-shadow: ins
 #chats-title, #options-title { margin-bottom: 8px; }
 /* The conversations of before. The one on the page has the quiet mark. */
 .chat-list { margin: 0 -12px; }
+.chat-day { padding: 14px 12px 4px; color: var(--text-2); font-size: .8125rem; }
+.chat-about, .chat-hit { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-row { display: flex; align-items: center; border-radius: 12px; }
+.chat-row .mini svg { stroke-width: 3; }
+.chat-acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 12px 10px; }
+.chat-act { display: flex; align-items: center; gap: 7px; padding: 8px 13px; border-radius: 22px; font-size: .8125rem; }
+.chat-act svg { color: var(--text-2); }
+.chat-act.sure, .chat-act.sure svg { background: var(--stop-wash); color: var(--stop); }
+.chat-act.sure svg { background: none; }
+.chat-name { display: flex; gap: 8px; padding: 4px 12px 10px; }
+.chat-name input { flex: 1; min-width: 0; }
+.chat-name button { flex: none; }
+#chats-find { -webkit-appearance: none; appearance: none; min-height: 44px; }
+.sheet input { border-radius: var(--r-ctl); }
 .chat-row.now { background: var(--surface-2); }
 .chat-row .sheet-row { flex: 1; width: auto; min-width: 0; margin: 0; }
 .chat-words { display: grid; flex: 1; }
 .chat-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9375rem; line-height: 1.4; }
-.mini.sure { width: auto; padding: 0 14px; border-radius: 12px; color: var(--stop); background: var(--stop-wash); }
 .sheet .note { padding: 8px 0 16px; }
 .chat-list .note { padding: 8px 12px 16px; }
 /* A name keeps its own direction, but stands on the side where the others stand. */
@@ -248,12 +279,16 @@ button.round.stop { background: transparent; color: var(--text); box-shadow: ins
 html[dir="rtl"] .change .file-name, html[dir="rtl"] .option-words > * { text-align: right; }
 /* The options of the owner. */
 .option-words { display: grid; flex: 1; }
-.option-list { margin: 0 0 8px; padding-inline-start: 34px; }
-.option-list .sheet-row { min-height: 48px; font-size: .9375rem; }
-.option-list [aria-current] > svg { color: var(--brass); }
-.option-list .note { padding: 4px 0 12px; }
+#options-list .sheet-row { font-size: .9375rem; }
+#options-list [aria-current] > svg { color: var(--brass); }
+#options-list .note { padding: 4px 0 12px; }
 .sheet-row:disabled .small { color: inherit; }
-.who { padding: 4px 0 12px; display: grid; }
+.who { padding: 4px 0 12px; display: flex; flex-wrap: wrap; gap: 1px 10px; }
+.who-name { flex: 1 0 100%; }
+/* The menu in parts: this conversation, this phone, and the way out. */
+.menu-part:not(:empty) { padding: 4px 0; border-top: 1px solid var(--line); }
+#menu > #sign-out { margin-top: 4px; }
+#menu::after { content: ""; display: block; }
 .who-name { font-size: 1.0625rem; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; }
 @media (min-width: 700px) {
   .bar { padding: var(--top) max(8px, calc((100% - 776px) / 2)) 0; }

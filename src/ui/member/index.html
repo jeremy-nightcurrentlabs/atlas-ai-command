@@ -51,6 +51,7 @@
           <img src="mark.svg" width="48" height="48" alt="">
         </picture>
         <h2>What can I do for you?</h2>
+        <div class="starters" id="starters"></div>
       </div>
       <div class="turns" id="turns" aria-live="polite"></div>
       <div class="status" id="status" role="status"></div>
@@ -62,19 +63,22 @@
       <span class="left" id="left"></span>
       <form id="ask" class="ask">
         <div class="extras" id="extras" hidden>
-          <span class="chip" id="chip" hidden><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3.5 6h6l2 2.5h9V19h-17z"/></svg><span class="chip-name" id="chip-name" translate="no" dir="auto"></span><button class="off" id="chip-off" type="button" aria-label="Leave this workspace"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button></span>
           <div class="shots" id="shots" role="group" aria-label="Photos to send" hidden></div>
           <p class="small" id="blind" role="status" hidden>This model can't see pictures.</p>
         </div>
-        <button class="more" id="more" type="button" aria-label="Options" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
         <div class="pick" id="pick" hidden>
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></svg>
           <select id="brain" aria-label="Answered by"></select>
         </div>
         <label class="sr" for="text">Your message</label>
         <textarea id="text" rows="1" placeholder="Message Atlas"></textarea>
-        <button class="round" id="send" type="submit" aria-label="Send" disabled><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
-        <button class="round stop" id="stop" type="button" aria-label="Stop" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7.5 7.5h9v9h-9z"/></svg></button>
+        <div class="tools">
+          <button class="more" id="more" type="button" aria-label="Add a photo" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button class="pill" id="use-ws" type="button" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3.5 6h6l2 2.5h9V19h-17z"/></svg><span class="pill-name" id="use-ws-name"></span></button>
+          <button class="pill" id="use-model" type="button" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></svg><span class="pill-name" id="use-model-name"></span></button>
+          <button class="round" id="send" type="submit" aria-label="Send" disabled><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+          <button class="round stop" id="stop" type="button" aria-label="Stop" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M7.5 7.5h9v9h-9z"/></svg></button>
+        </div>
       </form>
     </div>
   </section>
@@ -82,14 +86,18 @@
 
 <dialog class="sheet" id="menu" tabindex="-1" aria-label="Menu">
   <div class="who" id="who"><strong class="who-name" id="who-name"></strong><span class="small" id="menu-rig"></span><span class="small" id="menu-left"></span></div>
-  <div class="menu-list" id="menu-list">
+  <div class="menu-part" id="menu-chat">
     <button class="sheet-row" id="chats-open" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5M12 8v4.5l3 1.800"/></svg><span>Earlier chats</span></button>
+    <button class="sheet-row" id="chat-share" type="button" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 15V4M8 7.500L12 3.500l4 4M7 11H5v9h14v-9h-2"/></svg><span>Share this chat</span></button>
+    <button class="sheet-row" id="chat-copy" type="button" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 9h11v11H9zM15 9V4H4v11h5"/></svg><span>Copy this chat</span></button>
   </div>
+  <div class="menu-part menu-list" id="menu-list"></div>
   <button class="sheet-row" id="sign-out" type="button"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 4H5v16h4M15 8l4 4-4 4M19 12H9"/></svg><span>Sign out</span></button>
 </dialog>
 <dialog class="sheet" id="chats" tabindex="-1" aria-labelledby="chats-title">
   <h2 id="chats-title">Earlier chats</h2>
   <p class="small" id="chats-wait" hidden>Atlas is still answering. You can open another chat when it has finished.</p>
+  <input id="chats-find" type="search" placeholder="Search" aria-label="Search the earlier chats" autocomplete="off" autocapitalize="off" enterkeyhint="search" hidden>
   <div class="chat-list" id="chat-list"></div>
   <button class="sheet-row danger" id="chats-end" type="button">Delete all</button>
   <p class="small">Kept on this phone only. Signing out removes them.</p>

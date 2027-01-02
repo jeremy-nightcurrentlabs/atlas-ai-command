@@ -1,0 +1,162 @@
+/* The Workspace page of the owner's phone (workspace.js and the files beside it). */
+
+/* ---- which workspace, and its three parts ---- */
+.wk { gap: 14px; }
+.wk > div:empty { display: none; }
+.wk-stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.wk-stack > * { flex: none; min-width: 0; max-width: 100%; }
+.wk-stack.tight { gap: 4px; }
+.wk-where { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: calc(100% + 16px); min-height: 48px; margin: 0 -8px; padding: 4px 8px; border-radius: 12px; background: transparent; text-align: start; }
+button.wk-where:active { background: var(--surface-2); }
+.wk-where > svg { color: var(--text-3); transform: rotate(90deg); }
+.wk-where-text { min-width: 0; display: grid; gap: 1px; }
+.mg .wk-where h2 { font-size: 1.1875rem; line-height: 1.3; font-weight: 650; letter-spacing: -.01em; }
+.wk-count-of { margin-inline-start: 6px; padding: 1px 6px; border-radius: 1em; background: var(--brass-wash); color: var(--brass); font-size: .75rem; font-variant-numeric: tabular-nums; }
+/* Three parts and a number side by side, also 320 px wide. */
+.wk .mg-seg { flex-wrap: wrap; }
+.wk .mg-seg button { flex: 1 0 auto; max-width: 100%; padding-inline: 4px; }
+.wk .mg-seg button:nth-child(-n + 3) { min-width: 28%; }
+/* The name of a file is cut off at its end, also in a language that is read from the right. */
+.mg-title > [dir="ltr"] { display: block; overflow: hidden; text-overflow: ellipsis; }
+html[dir="rtl"] .mg-title > [dir="ltr"] { text-align: right; }
+.mg-choice.danger svg, .danger .mg-choice-title { color: var(--stop); }
+.wk-sheet-list { margin-top: 8px; }
+.wk-sheet-list .mg-link-row { border-radius: 12px; }
+.wk-sheet-list [aria-current="true"] { background: var(--surface-2); }
+.wk-hint { max-width: 45%; overflow-wrap: anywhere; }
+
+/* ---- rows ---- */
+.wk-item { min-height: 50px; }
+.wk-item > svg:first-child { color: var(--text-3); }
+.wk-item.wk-dir > svg:first-child { color: var(--brass); }
+.wk-item.wk-quiet { color: var(--text-2); }
+.wk-item.wk-quiet > svg:first-child { color: var(--text-3); }
+.wk-item:focus-visible, .wk-check:focus-visible, .wk-more:focus-visible { outline-offset: -2px; border-radius: 12px; }
+.wk-item .mg-link-title { justify-self: start; }
+.wk-end-of { flex: 0 1 auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; max-width: 55%; }
+.wk-end-of .mg-value { max-width: none; font-size: .8125rem; color: var(--text-3); }
+.wk-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brass); }
+.wk-tag { flex: none; padding: 1px 7px; border-radius: 6px; background: var(--surface-3); color: var(--text-2); font-size: .75rem; line-height: 1.5; font-weight: 600; }
+.wk-tag.new { background: var(--go-wash); color: var(--go); }
+.wk-tag.deleted { background: var(--stop-wash); color: var(--stop); }
+.wk-two { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.mg .wk-more { width: calc(100% + 32px); min-height: 48px; margin: 0 -16px; border-radius: 0 0 13px 13px; background: transparent; color: var(--brass); font-size: .875rem; }
+.mg p.wk-under { padding: 0 16px; overflow-wrap: anywhere; }
+.mg p.wk-wait { padding: 24px 16px; text-align: center; }
+.mg p.wk-note { padding: 10px 0; }
+.wk-fold > .mg-link-row { min-height: 52px; }
+.wk-fold:first-child > .mg-link-row { border-start-start-radius: 13px; border-start-end-radius: 13px; }
+.wk-open { color: var(--text-3); margin-inline-end: -4px; }
+[aria-expanded="true"] > .wk-open { transform: rotate(180deg); }
+.wk-fold-body { padding-bottom: 12px; }
+.wk-fold-body .wk-diff { margin: 0 -16px; border-inline: 0; border-radius: 0; }
+.wk-copies { padding-bottom: 6px; }
+.wk-copies .mg-link-row { padding-inline-start: 48px; }
+.wk-copies .mg-link-row > svg:first-child { display: none; }
+svg.wk-dots { stroke-width: 3; }
+.mg svg.wk-dots { stroke-width: 3; }
+
+/* ---- one file ---- */
+.mg .wk-crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.wk-tools { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-block: -8px; }
+.wk-tools > :last-child.wk-tool { margin-inline-end: -10px; }
+.mg .wk-about { flex: 1; min-width: 0; color: var(--text-3); overflow-wrap: anywhere; }
+.wk-stack > .mg-facts.wk-about { flex: none; }
+.wk-tool + .wk-tool { margin-inline-start: -8px; }
+.wk-tool { margin-inline-end: 0; border-radius: 12px; color: var(--text-3); }
+.wk-tool[aria-pressed="true"] { color: var(--brass); }
+.wk-change { align-self: flex-start; }
+.wk-code, .wk-diff { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow-x: auto; direction: ltr; text-align: left; font: .8125rem/1.55 var(--mono); tab-size: 2; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; -webkit-user-select: text; user-select: text; }
+.wk-code { --gutter: calc(var(--digits, 3) * 1ch + 20px); }
+.wk-code:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.wk-lines { display: inline-block; min-width: 100%; padding: 10px 0; vertical-align: top; }
+.wk-l { position: relative; padding-right: 14px; white-space: pre; }
+.wk-l::before { content: attr(data-n); box-sizing: border-box; position: sticky; left: 0; display: inline-block; width: var(--gutter); margin-right: 10px; padding-right: 9px; border-right: 1px solid var(--line); background: var(--surface); color: var(--text-3); text-align: right; -webkit-user-select: none; user-select: none; }
+.wk-l.here { background: var(--brass-wash); }
+.wk-l.here::before { color: var(--brass); font-weight: 700; }
+.wk-code.wrap .wk-lines { display: block; }
+.wk-code.wrap .wk-l { padding-left: calc(var(--gutter) + 10px); white-space: pre-wrap; overflow-wrap: anywhere; }
+.wk-code.wrap .wk-l::before { position: absolute; top: 0; bottom: 0; left: 0; }
+.wk-end { height: 1px; }
+.wk-md { padding: 4px 2px; }
+.wk-md .code { overflow: auto; }
+.wk-md .code pre { padding: 10px 14px; max-height: none; }
+.wk-picture { text-align: center; }
+.wk-zoom { display: inline-block; max-width: 100%; min-width: 44px; padding: 0; border-radius: 12px; background: var(--surface-2); overflow: hidden; vertical-align: top; }
+.wk-zoom img { display: block; min-width: 44px; max-width: 100%; max-height: 70vh; margin: 0 auto; object-fit: contain; }
+.wk-picture.large { overflow: auto; text-align: start; }
+.wk-picture.large .wk-zoom { max-width: none; overflow: visible; }
+.wk-picture.large img { max-width: none; max-height: none; }
+.wk-draft { display: grid; gap: 6px; }
+.mg .wk-draft p { color: var(--text); overflow-wrap: anywhere; }
+.wk-draft .mg-acts { justify-content: flex-start; margin-top: 4px; }
+.mg-acts.start { justify-content: flex-start; margin-top: 8px; }
+
+/* The text fills the page and scrolls by itself, so the lines and the keyboard are all there is. */
+main > .wk-edit { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; }
+.mg .wk-area { flex: 1; min-height: 120px; padding: 12px 16px; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--bg); box-shadow: none; resize: none; white-space: pre-wrap; overflow-wrap: anywhere; font: 1rem/1.5 var(--mono); font-size: max(16px, .875rem); tab-size: 2; }
+.mg .wk-area.prose { font-family: var(--font); }
+.mg .wk-area:focus { border-color: var(--line); box-shadow: none; }
+
+/* ---- what is different ---- */
+.wk-diff { padding: 6px 0; overflow-x: hidden; }
+.wk-d { position: relative; padding: 0 12px 0 62px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wk-d::before { content: attr(data-n); position: absolute; left: 0; width: 38px; color: var(--text-3); font-size: .6875rem; line-height: inherit; text-align: right; -webkit-user-select: none; user-select: none; }
+.wk-d.went { background: var(--stop-wash); }
+.wk-d.came { background: var(--go-wash); }
+.wk-s::before { position: absolute; left: 47px; font-weight: 700; -webkit-user-select: none; user-select: none; }
+.went .wk-s::before { content: "\2212"; color: var(--stop); }
+.came .wk-s::before { content: "+"; color: var(--go); }
+.wk-t b { border-radius: 3px; font-weight: 600; }
+.went .wk-t b { background: var(--stop-wash); color: var(--stop); }
+.came .wk-t b { background: var(--go-wash); color: var(--go); }
+.wk-skip { height: 1px; margin: 8px 0; background: var(--line-2); }
+.mg .wk-diff .wk-more { width: 100%; margin: 0; }
+
+/* ---- choosing what goes into a version ---- */
+.wk-row { display: flex; align-items: center; margin: 0 -16px; }
+.mg-list > .wk-row + .wk-row { border-top: 1px solid var(--line); }
+.wk-row .mg-link-row { flex: 1; min-width: 0; width: auto; margin: 0; padding-inline-start: 4px; }
+.wk-check { flex: none; display: grid; place-items: center; width: 52px; min-height: 50px; padding: 0; border-radius: 12px; background: transparent; }
+.mg .wk-check svg { box-sizing: content-box; padding: 2px; border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--field-line); color: transparent; stroke-width: 3; }
+.mg .wk-check[aria-checked="true"] svg { background: var(--brass-fill); box-shadow: none; color: var(--primary-ink); }
+.wk-form { display: flex; flex-direction: column; gap: 8px; }
+.wk-form label { padding: 0 2px; }
+.mg .wk-note-box { min-height: 72px; resize: vertical; }
+.wk-wide { width: 100%; min-height: 48px; }
+.mg .mg-group .mg-buttons { flex-wrap: wrap; margin-top: 6px; }
+.mg-group .mg-btn { min-height: 44px; border-radius: 22px; }
+.wk-to { overflow-wrap: anywhere; }
+.wk-undo { min-height: 44px; border-radius: 22px; color: var(--stop); }
+.mg .wk-subject { font-size: 1.0625rem; overflow-wrap: anywhere; }
+.wk-branch { display: flex; align-items: center; gap: 12px; min-height: 50px; }
+.wk-branch .mg-link-title { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+
+/* ---- the search ---- */
+.wk-search { -webkit-appearance: none; appearance: none; }
+.wk-found { min-width: 0; text-align: start; }
+.wk mark, .wk-found mark { border-radius: 3px; background: var(--brass-wash); color: var(--brass); font-weight: 600; }
+.wk-hit { align-items: baseline; gap: 10px; min-height: 44px; }
+.wk-hit .wk-found { flex: 1; overflow: hidden; font: .8125rem/1.5 var(--mono); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.wk-n { flex: none; min-width: 28px; color: var(--text-3); font: .75rem/1.5 var(--mono); text-align: end; }
+
+/* ---- the tests ---- */
+.wk-top-card { display: grid; gap: 6px; }
+.wk-tone.good { color: var(--go); }
+.wk-tone.bad { color: var(--stop); }
+.wk-tone.wait { color: var(--pause); }
+.mg .wk-result.good { color: var(--go); }
+.mg .wk-result.bad { color: var(--stop); }
+.mg .wk-result.wait { color: var(--pause); }
+.mg .wk-item > svg.wk-bad:first-child { color: var(--stop); }
+.mg .wk-item > svg.wk-good:first-child { color: var(--go); }
+.mg .wk-says { margin-bottom: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wk-fold-body .wk-code { background: var(--bg); }
+.wk-fold-body .wk-l::before { background: var(--bg); }
+.wk-passed { display: grid; gap: 6px; }
+.wk-out { max-height: 50vh; margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--bg); overflow: auto; direction: ltr; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; font: .75rem/1.5 var(--mono); }
+
+/* ---- a line that can be taken back ---- */
+p.wk-said { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 6px 4px 16px; padding-inline: 16px 6px; }
+.wk-said span { min-width: 0; overflow-wrap: anywhere; }
+.wk-said button { flex: none; min-height: 44px; background: transparent; color: var(--brass); }

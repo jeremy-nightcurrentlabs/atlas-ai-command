@@ -23,8 +23,32 @@
 .mg-head { display: flex; align-items: flex-start; gap: 12px; }
 .mg-head > :first-child { flex: 1; min-width: 0; }
 .mg-machine .mg-head { align-items: center; }
-.mg-group .mg-head h3 { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.mg p.mg-foot { text-align: center; font-size: .8125rem; color: var(--text-3); }
+.mg-open { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; width: 100%; min-height: 0; padding: 0; border-radius: 0; background: transparent; font: inherit; text-align: start; }
+/* The whole piece of work can be touched, and Stop lies on top of it. */
+.mg-work, .mg-list > .mg-group { position: relative; }
+.mg-open::after, .mg-cover { content: ""; position: absolute; top: 0; right: -16px; bottom: 0; left: -16px; min-height: 0; padding: 0; border-radius: 0; background: transparent; }
+.mg-open:active::after, .mg-cover:active { background: var(--text); opacity: .05; }
+.mg-open:focus-visible { outline: none; }
+.mg-open:focus-visible::after { outline: 2px solid var(--focus); outline-offset: -3px; border-radius: 12px; }
+.mg-work .mg-icon { z-index: 1; }
+/* It looks like the box to type in, and opens it. */
+.mg-ask-row { min-height: 48px; padding: 10px 16px; border: 1px solid var(--line-2); border-radius: 24px; background: var(--surface-2); color: var(--text-2); font-weight: 500; text-align: start; }
+.mg-link-row.mg-ended { min-height: 50px; }
+.mg-ended .mg-link-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mg .mg-ended.good > svg:first-child { color: var(--go); }
+.mg .mg-ended.bad > svg:first-child { color: var(--stop); }
+.mg-all { width: calc(100% + 32px); margin: 0 -16px; border-radius: 0 0 13px 13px; background: transparent; color: var(--text-2); font-size: .875rem; }
+/* one piece of work on a page of its own */
+.mg-part { display: flex; flex-direction: column; gap: 20px; }
+.mg .mg-request { overflow-wrap: anywhere; white-space: pre-wrap; }
+.mg-answer:empty, .mg-foot-acts:empty { display: none; }
+.mg-answer { font-size: 1rem; line-height: 1.55; }
+.mg-foot-acts { display: flex; }
+.mg-foot-acts button { flex: 1; min-height: 46px; }
+.mg .mg-state.done::before { animation: none; }
+.mg .md p, .mg .md h2, .mg .md h3 { color: inherit; font-size: inherit; line-height: inherit; }
+.mg .md .md-h1 { font-size: 1.125rem; }
+.mg .md .md-h2 { font-size: 1.0625rem; }
 
 /* ---- buttons on the page ---- */
 .mg-icon { position: relative; flex: none; display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--text); }

@@ -356,11 +356,11 @@ try {
   await ask('question');
   await until('the question', () => run(`const b = document.querySelector('.mg-ask .mg-yes'); return !!b && !b.disabled && document.querySelector('.mg-ask .mg-what').textContent === 'npm test'`));
   await app.picture('7-owner');
-  // Its two pages, and the switch between them in the bar.
-  await run(`document.querySelector('.bar [data-tab=ask]').click();`);
+  // The overview and the conversation are two of its pages. The bar at the bottom leads to each.
+  await run(`document.querySelector('[data-tab=chat]').click();`);
   await until('the conversation of the owner', () => run(`return !document.getElementById('room').hidden && !document.querySelector('.mg-lamp').getClientRects().length;`));
   await sleep(500); await app.picture('7-owner-chat');
-  await run(`document.querySelector('.bar [data-tab=manage]').click();`);
+  await run(`document.querySelector('[data-tab=now]').click();`);
   await until('the overview again', () => run(`return document.getElementById('room').hidden && document.querySelector('.mg-lamp').getClientRects().length > 0;`));
   await run(`document.querySelector('.mg-ask .mg-yes').click();`); await sleep(500);
   assert.equal(await ask('used'), '0', 'one touch is not a yes to a program');

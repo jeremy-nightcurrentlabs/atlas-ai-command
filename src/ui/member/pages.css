@@ -6,7 +6,7 @@
 /* On a page that lies over another one there is one arrow only: back to the page below. */
 .owner.over #atlas-pcs { display: none !important; }
 .mg-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.1875rem; line-height: 1.3; font-weight: 650; letter-spacing: -.01em; }
-.over .mg-title { font-size: 1.0625rem; font-weight: 600; }
+.mg-title.mg-long, .over .mg-title { font-size: 1.0625rem; font-weight: 600; }
 .mg-title:focus { outline: none; }
 .mg-back { margin-inline-start: 4px; }
 html[dir="rtl"] .mg-back svg, html[dir="rtl"] .mg-arrow { transform: scaleX(-1); }
@@ -15,11 +15,12 @@ html[dir="rtl"] .mg-back svg, html[dir="rtl"] .mg-arrow { transform: scaleX(-1);
 .mg-bar-acts .mg-pill { margin-inline-end: 4px; }
 
 /* ---- the pages at the bottom ---- */
-.mg-nav { flex: none; position: relative; z-index: 3; display: flex; justify-content: center; padding: 0 4px var(--bottom); border-top: 1px solid var(--line); background: var(--bg-bar); }
-.mg-nav button { position: relative; flex: 1 1 0; min-width: 0; max-width: 132px; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 6px 2px; border-radius: 0; background: transparent; color: var(--text-3); font: 550 .6875rem/1.25 var(--font); }
+.mg-nav { flex: none; position: relative; z-index: 3; display: flex; justify-content: center; padding: 0 0 var(--bottom); border-top: 1px solid var(--line); background: var(--bg-bar); }
+.mg-nav button { position: relative; flex: 1 1 0; min-width: 0; max-width: 132px; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px; padding: 8px 1px 6px; border-radius: 0; background: transparent; color: var(--text-3); font: 550 .6875rem/1.25 var(--font); font-size: min(.6875rem, 3.7vw, 15px); }
 .mg-nav button[aria-current="page"] { color: var(--brass); }
 .mg-nav button:focus-visible { outline-offset: -3px; }
-.mg-tab-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A long name takes a second line, never a third. */
+.mg-tab-name { display: -webkit-box; max-width: 100%; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-align: center; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; }
 .mg-count { position: absolute; top: 4px; inset-inline-start: calc(50% + 6px); min-width: 1.5em; padding: 0 5px; border-radius: 1em; background: var(--pause); color: var(--bg); font-size: .6875rem; font-weight: 700; line-height: 1.5; text-align: center; }
 .typing .mg-nav, .typing .mg-strip { display: none; }
 .owner .dock { padding-bottom: 8px; }
@@ -38,9 +39,9 @@ html[dir="rtl"] .mg-back svg, html[dir="rtl"] .mg-arrow { transform: scaleX(-1);
 .mg-link-row .mg-value { font-size: .875rem; }
 .mg-arrow { color: var(--text-3); margin-inline-end: -4px; }
 .mg-knob { position: relative; flex: none; width: 44px; height: 26px; border-radius: 13px; background: var(--track); box-shadow: inset 0 0 0 1px var(--field-line); transition: background .15s; }
-.mg-knob::after { content: ""; position: absolute; top: 4px; inset-inline-start: 4px; width: 18px; height: 18px; border-radius: 50%; background: var(--text-2); transition: inset-inline-start .15s; }
+.mg-knob::after { content: ""; position: absolute; top: 4px; left: 4px; inset-inline-start: 4px; width: 18px; height: 18px; border-radius: 50%; background: var(--text-2); transition: inset-inline-start .15s; }
 .mg-switch[aria-checked="true"] .mg-knob { background: var(--brass-fill); box-shadow: none; }
-.mg-switch[aria-checked="true"] .mg-knob::after { inset-inline-start: 22px; background: var(--primary-ink); }
+.mg-switch[aria-checked="true"] .mg-knob::after { left: 22px; inset-inline-start: 22px; background: var(--primary-ink); }
 
 /* ---- one of a few ---- */
 .mg-seg { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); }
@@ -57,3 +58,24 @@ html[dir="rtl"] .mg-back svg, html[dir="rtl"] .mg-arrow { transform: scaleX(-1);
 .mg textarea, .mg select, .mg-box textarea, .mg-box select { width: 100%; min-height: 48px; padding: 10px 14px; border: 1px solid var(--field-line); border-radius: var(--r-ctl); background: var(--field); color: var(--text); }
 .mg input, .mg-box input { border-radius: var(--r-ctl); }
 .mg textarea:focus, .mg select:focus, .mg-box textarea:focus, .mg-box select:focus { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+
+/* ---- more room than a phone that is held upright: the pages stand at the side ---- */
+@media (min-width: 900px), (min-width: 560px) and (max-height: 480px) {
+  .owner { --rail: 84px; padding-inline-start: calc(var(--rail) + var(--start)); }
+  .owner .mg-nav, .owner.typing .mg-nav { position: fixed; top: 0; bottom: 0; left: 0; display: flex; flex-direction: column; justify-content: center; width: calc(var(--rail) + var(--start)); padding: var(--top) 0 var(--bottom); padding-inline-start: var(--start); border-top: 0; border-inline-end: 1px solid var(--line); overflow-y: auto; scrollbar-width: none; }
+  html[dir="rtl"] .owner .mg-nav { left: auto; right: 0; }
+  .owner p.mg-said { left: calc(var(--rail) + 16px); bottom: 20px; }
+  html[dir="rtl"] .owner p.mg-said { left: 16px; right: calc(var(--rail) + 16px); }
+  .mg-nav button { flex: 0 1 64px; width: 100%; max-width: none; min-height: 44px; }
+  .owner .dock { padding-bottom: calc(10px + var(--bottom)); }
+  .mg-strip { padding-bottom: calc(8px + var(--bottom)); }
+}
+@media (min-width: 900px) and (min-height: 481px) {
+  .owner { --rail: 212px; }
+  .owner .mg-nav, .owner.typing .mg-nav { justify-content: flex-start; gap: 2px; padding: calc(var(--top) + 12px) 10px var(--bottom); padding-inline-start: calc(10px + var(--start)); }
+  .mg-nav button { flex: none; flex-direction: row; justify-content: flex-start; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px; border-radius: var(--r-ctl); color: var(--text-2); font-size: .875rem; }
+  .mg-nav button[aria-current="page"] { background: var(--surface-3); color: var(--text); }
+  .mg-nav button[aria-current="page"] svg { color: var(--brass); }
+  .mg-nav button:hover { color: var(--text); }
+  .mg-count { position: static; margin-inline-start: auto; }
+}

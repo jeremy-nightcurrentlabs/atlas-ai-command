@@ -1,0 +1,139 @@
+/* The set-up and the settings of the home assistant (home-setup.js, home-setup-settings.js). The rest of the look is in pages.css. */
+
+.mg.hs { flex: 1 0 auto; }
+.hs.busy { opacity: .75; transition: opacity .2s .25s; }
+.hs-page { flex: 1 0 auto; display: flex; flex-direction: column; gap: 20px; }
+.hs-page > * { flex: none; min-width: 0; }
+.mg button.hs-wide { width: 100%; min-height: 48px; }
+.hs-center { text-align: center; }
+.hs-pad { padding-inline: 16px; }
+.hs-under { margin: 8px 16px 0; }
+.hs-label { color: var(--text-2); font-size: .8125rem; line-height: 1.4; font-weight: 600; }
+.mg button.hs-text, .mg-box button.hs-text { align-self: center; background: transparent; color: var(--brass); font-size: .875rem; }
+.mg-box button.hs-text.bad { color: var(--stop); }
+.hs-tag { display: inline-block; padding: 2px 8px; border-radius: 6px; background: var(--surface-3); color: var(--text-2); font-size: .6875rem; line-height: 1.5; font-weight: 600; white-space: nowrap; }
+.hs-tag.good { background: var(--go-wash); color: var(--go); }
+
+/* ---- on the Home page ---- */
+.hs-card { display: flex; flex-direction: column; gap: 10px; }
+.hs-card-head { display: flex; align-items: center; gap: 12px; }
+.hs-card-head > svg { color: var(--brass); }
+.hs-card-head > div, .hs-card-head > h3 { flex: 1; min-width: 0; }
+
+/* ---- a question ---- */
+.hs-top { display: flex; flex-direction: column; gap: 6px; }
+.hs-bar { display: flex; gap: 4px; }
+.hs-bar > span { flex: 1; height: 4px; border-radius: 2px; overflow: hidden; background: var(--surface-3); }
+.hs-bar > .now { background: var(--line-2); box-shadow: 0 0 0 1px var(--line-2); }
+.hs-bar > span > span { display: block; height: 100%; background: var(--brass-fill); transition: width .25s; }
+.hs-where { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.hs-where > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }
+.hs-where strong { font-weight: 600; }
+.mg button.hs-day { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 8px 0; padding-inline-start: 12px; background: transparent; color: var(--text-2); font-size: .8125rem; }
+.hs-head { display: flex; flex-direction: column; gap: 6px; }
+.mg h2.hs-title { font-size: 1.375rem; line-height: 1.25; font-weight: 650; letter-spacing: -.012em; }
+.hs-title:focus { outline: none; }
+.mg .hs-head p { font-size: .9375rem; }
+.hs-led { display: grid; gap: 6px; }
+.hs-led strong { color: var(--text); font-weight: 600; }
+.hs-led .hs-text { min-height: 32px; margin: -6px 0; padding: 6px 8px; }
+.hs-note { display: flex; align-items: flex-start; gap: 10px; color: var(--text-3); }
+.hs-note > svg { margin-top: 1px; }
+.hs-note > p { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.hs-note.good > svg { color: var(--go); }
+.hs-note.bad > svg { color: var(--pause); }
+
+.hs-choice { display: flex; align-items: center; gap: 12px; width: calc(100% + 32px); min-height: 54px; margin: 0 -16px; padding: 10px 16px; border-radius: 0; background: transparent; font: 500 1rem/1.35 var(--font); text-align: start; }
+.hs-choices > :first-child { border-start-start-radius: 13px; border-start-end-radius: 13px; }
+.hs-choices > :last-child { border-end-start-radius: 13px; border-end-end-radius: 13px; }
+.hs-choice[aria-checked="true"] { background: var(--brass-wash); }
+.hs-choice:active { background: var(--surface-2); }
+.hs-choice .hs-tag { vertical-align: 1px; margin-inline-start: 2px; }
+.hs-mark { flex: none; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--field-line); color: transparent; }
+.hs-mark.many { border-radius: 7px; }
+.mg .hs-mark svg { stroke-width: 2.6; }
+[aria-checked="true"] > .hs-mark { background: var(--brass-fill); box-shadow: none; color: var(--primary-ink); }
+
+.hs-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.mg-box .hs-field { margin-top: 12px; }
+.hs-field > label { font-size: .8125rem; }
+.hs-line { flex-direction: row; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.hs-line > label, .hs-line > .hs-label, .hs-line > h3 { flex: 1 1 8em; min-width: 0; color: var(--text); font-size: .9375rem; font-weight: 500; }
+.mg .hs-line > h3 { font-weight: 600; }
+.mg .hs-line > input, .mg .hs-line > select { flex: none; width: auto; max-width: 100%; }
+.hs input[type="time"], .mg-box input[type="time"] { width: auto; min-width: 8em; min-height: 46px; font-variant-numeric: tabular-nums; -webkit-appearance: none; appearance: none; }
+.hs-times { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.hs-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.mg button.hs-pill { min-height: 44px; padding: 8px 16px; border-radius: 22px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-2); font-weight: 550; font-variant-numeric: tabular-nums; text-align: start; }
+.mg button.hs-pill[aria-checked="true"] { background: var(--brass-wash); box-shadow: inset 0 0 0 1.5px var(--brass); color: var(--brass); }
+.hs-days { display: flex; flex-wrap: wrap; gap: 4px; }
+.mg .hs-days button, .mg-box .hs-days button { flex: 1 1 0; min-width: 2.6em; min-height: 44px; padding: 4px 0; border-radius: 10px; background: var(--surface-2); color: var(--text-2); font: 600 .8125rem/1.2 var(--font); overflow: hidden; }
+.mg .hs-days button[aria-pressed="true"], .mg-box .hs-days button[aria-pressed="true"] { background: var(--brass-wash); box-shadow: inset 0 0 0 1.5px var(--brass); color: var(--brass); }
+.hs-pair { display: flex; flex-direction: column; gap: 12px; }
+.hs-says:empty { display: none; }
+.hs-says { display: grid; gap: 8px; }
+.hs-net { display: flex; flex-direction: column; gap: 10px; }
+.hs-two { display: flex; gap: 8px; }
+.hs-two > button { flex: 1; }
+
+/* Stays at the lower edge while the page above it moves. */
+.hs-foot { position: sticky; z-index: 2; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: auto -16px -24px; padding: 12px 16px 16px; border-top: 1px solid var(--line); background: var(--bg); }
+.hs-foot > button { min-height: 48px; }
+.hs-foot > .primary { min-width: 112px; }
+.hs-gap { flex: 1 0 0; }
+.hs-stack { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; }
+
+/* ---- the beginning and the end ---- */
+.hs-hello { display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 12px; text-align: center; }
+.hs-hello > svg { color: var(--brass); }
+.hs-gives { display: grid; gap: 14px; padding: 0 4px; }
+.mg .hs-gives p { color: var(--text); font-size: .9375rem; }
+.hs-gives svg { color: var(--text-2); }
+.hs-round { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 50%; background: var(--go-wash); color: var(--go); }
+.hs-round.bad { background: var(--pause-wash); color: var(--pause); }
+.mg p.hs-summary { padding: 14px 0; color: var(--text); font-size: .9375rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mg-list > .hs-pad { margin: 0 -16px; padding: 10px 16px; }
+.hs-fact { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 0; font-weight: 500; }
+.hs-fact > svg { color: var(--text-2); }
+.hs-fact.good > svg { color: var(--go); }
+.hs-fact.bad > svg { color: var(--pause); }
+.hs-fact > .hs-text { margin-inline-end: -12px; }
+
+/* ---- the plan ---- */
+.hs-plan { display: flex; align-items: stretch; margin: 0 -16px; }
+.mg button.hs-plan-main { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-height: 60px; padding: 10px 0; padding-inline-start: 16px; border-radius: 0; background: transparent; font: 500 .9375rem/1.35 var(--font); text-align: start; }
+.hs-plan-main > .mg-link-text { flex: 1 1 7em; }
+.hs-plan-main:active { background: var(--surface-2); }
+.hs-at { flex: none; display: block; width: 5em; white-space: nowrap; color: var(--text-2); font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hs-plan.idle .hs-plan-main > * { opacity: .55; }
+.mg .small.odd { color: var(--pause); }
+.mg button.hs-flip { flex: none; display: flex; align-items: center; padding: 0 16px 0 12px; border-radius: 0; background: transparent; }
+html[dir="rtl"] .hs-flip { padding: 0 12px 0 16px; }
+.hs-flip[aria-checked="true"] .mg-knob { background: var(--brass-fill); box-shadow: none; }
+.hs-flip[aria-checked="true"] .mg-knob::after { inset-inline-start: 22px; background: var(--primary-ink); }
+.hs-sheet-day { display: grid; gap: 6px; }
+.hs-sheet-day h3 { margin-top: 10px; color: var(--text-2); font-size: .8125rem; }
+.hs-day-line { display: flex; gap: 12px; font-size: .9375rem; overflow-wrap: anywhere; }
+.hs-day-line > time { flex: none; width: 5em; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.hs-command { padding: 9px 12px; border-radius: 9px; background: var(--bg); font: .8125rem/1.5 var(--mono); overflow-wrap: anywhere; }
+
+/* ---- the settings ---- */
+.hs-now { display: grid; gap: 10px; }
+.mg .hs-now h2 { font-size: 1.0625rem; }
+.hs-status { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.hs-status li { display: flex; gap: 10px; align-items: flex-start; }
+.hs-status svg { margin-top: 1px; color: var(--brass); }
+.hs-status .idle, .hs-status .idle svg { color: var(--text-3); }
+.hs-form { display: flex; flex-direction: column; gap: 16px; }
+.hs-form.in { padding: 12px 0; }
+.hs-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; overflow-wrap: anywhere; }
+.hs-item > span { min-width: 0; }
+.hs-item > .icon-btn, .hs-item > .hs-text { flex: none; margin-inline-end: -12px; }
+.mg p.hs-none { padding: 14px 0; }
+.hs-add { display: grid; gap: 6px; }
+.hs-add-line { display: flex; gap: 8px; }
+.hs-add-line > input, .hs-add-line > .hs-field { flex: 1; min-width: 0; }
+.hs-add-line > button { flex: none; min-height: 48px; }
+.hs-add-line.end { align-items: flex-start; }
+.hs-add-line.end > button { margin-top: 26px; }
+.hs-in-sheet .mg-switch { width: 100%; margin: 0; padding: 10px 0; }
