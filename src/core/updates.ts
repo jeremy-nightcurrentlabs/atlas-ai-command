@@ -14,7 +14,7 @@
 //   flatpak   the owner downloads the new .flatpak file from the releases page
 //   mac       the owner downloads the new .dmg from the releases page
 //   source, service, other: Atlas says that there is a newer version, and where
-import fs from './rooms/fs.ts';
+import { names as fs, forMoment } from './rooms/fs.ts';
 import path from 'node:path';
 import { spawn } from './programs.ts';
 import { Readable } from 'node:stream';
@@ -34,7 +34,7 @@ export type ToDesktop = (m: { do: 'restart' } | { do: 'setup'; file: string }) =
 export type UpdatesView = { version: string; kind: Kind; found: string | null; megabytes: number; page: string; ready: boolean; doing: string | null; percent: number | null; problem: string | null; line: string | null; lookedAt: number | null };
 
 /** How this copy was installed. */
-export function kindOf(o: { root?: string; env?: NodeJS.ProcessEnv; platform?: string; arch?: string; desktop?: boolean; byDpkg?: boolean; bySetup?: boolean; flatpak?: boolean } = {}): Kind {
+export function kindOf(o: { root?: string; env?: NodeJS.ProcessEnv; platform?: string; arch?: string; desktop?: boolean; byDpkg?: boolean; dpkg?: string; bySetup?: boolean; flatpak?: boolean } = {}): Kind {
   const root = o.root ?? PROGRAM_DIR, env = o.env ?? process.env, platform = o.platform ?? process.platform;
   if (inServiceMode(env)) return 'service';
   if (/[\\/]node_modules[\\/]atlas-ai-command$/.test(root)) return 'npm';
@@ -48,7 +48,7 @@ export function kindOf(o: { root?: string; env?: NodeJS.ProcessEnv; platform?: s
   if (platform !== 'linux') return 'other';
   // Both are set by the AppImage itself. They count only when this program really lies in it, and not when it was started from another one.
   if (env.APPIMAGE && env.APPDIR && root.startsWith(path.posix.resolve(env.APPDIR) + '/')) return o.desktop ? 'appimage' : 'other';
-  if (root.startsWith('/opt/') && (o.byDpkg ?? fs.existsSync('/var/lib/dpkg/info/atlas-ai-command.list'))) return o.desktop ? 'deb' : 'server';
+  if (root.startsWith('/opt/') && (o.byDpkg ?? fs.existsSync(o.dpkg ?? '/var/lib/dpkg/info/atlas-ai-command.list'))) return o.desktop ? 'deb' : 'server';
   return 'other';
 }
 
@@ -158,7 +158,7 @@ export class Updates {
 
   /** Is there room for the download, and for what installing needs besides? */
   private room(have: number) {
-    const size = this.found!.file!.bytes, free = this.o.free ?? ((dir: string) => { const s = fs.statfsSync(dir); return { disk: String(fs.statSync(dir).dev), bytes: s.bavail * s.bsize }; });
+    const size = this.found!.file!.bytes, free = this.o.free ?? ((dir: string) => forMoment(dir, () => { const s = fs.statfsSync(dir); return { disk: String(fs.statSync(dir).dev), bytes: s.bavail * s.bsize }; }, false));
     // The package is copied once more to a place only the system can change, and unpacks to almost twice its size.
     const needs: [string, number][] = [[this.dir, size - have], ...(this.kind === 'deb' || this.kind === 'server' ? [['/var/tmp', this.kind === 'deb' ? size : 0], ['/opt', size * 1.8]] as [string, number][]
       : this.kind === 'appimage' ? [[path.dirname(this.image()), size]] as [string, number][] : [[path.dirname(PROGRAM_DIR), size * 2.5]] as [string, number][])];

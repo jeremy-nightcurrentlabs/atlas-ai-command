@@ -55,6 +55,13 @@ test('a link that a command left in a folder of Atlas does not lead out of it', 
   const no = 'EACCES'; assert.deepEqual(r, { read: no, write: no, open: no, list: no, copy: no, soon: no, stream: no, given: 'done', givenWrite: no, inside: 'done' }); assert.deepEqual(fs.readdirSync(other), ['s.txt']);
 });
 
+test('updates: the list of the system that says how Atlas was installed is seen through the lock, and so is the room on a disk', () => {
+  const data = place('data'), other = place('system'), list = path.join(other, 'atlas-ai-command.list'); fs.writeFileSync(list, '');
+  const r = held(data, `const { kindOf } = await import(${JSON.stringify(pathToFileURL(path.join(ROOT, 'src', 'core', 'updates.ts')).href)}), D = ${JSON.stringify(other)}, as = dpkg => kindOf({ root: '/opt/Atlas/resources/app', env: {}, platform: 'linux', arch: 'x64', desktop: true, flatpak: false, dpkg });
+    ${say(`{ with: as(${JSON.stringify(list)}), without: as(D + '/no.list'), room: forMoment(D, () => fs.statfsSync(D).bavail > 0, false) }`)}`);
+  assert.deepEqual(r, { with: 'deb', without: 'other', room: true });
+});
+
 test('files go between a folder and Atlas in pieces, by stream and by number, and come out the same', () => {
   const data = place('data'), mine = place('mine'), bytes = Buffer.alloc(2_500_001, 'atlas!'); fs.writeFileSync(path.join(mine, 'big'), bytes); fs.mkdirSync(path.join(mine, 'd', 'e'), { recursive: true }); fs.writeFileSync(path.join(mine, 'd', 'e', 'f'), '1');
   const r = held(data, `const M = ${JSON.stringify(mine)}, D = ${JSON.stringify(data)}, o = {}; give({}, [{ path: M, write: true }]);
