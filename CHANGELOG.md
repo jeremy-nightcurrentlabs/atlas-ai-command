@@ -16,6 +16,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **Messages on the phone:** reminders, your daily summary, finished work and questions reach the phone. In quiet hours only reminders and questions come through.
 - **Safer from afar:** unlocking a door, opening a garage or turning off an alarm from the phone needs a PIN that is set on the PC.
 - **Atlas is locked to the folders you give it:** the part of Atlas that does the work now runs under a lock of Node.js. It opens its own files and no folder of yours until you add one. Each folder you add gets a small helper that can open only that folder, without the right to change anything while it is "look only", and it is closed when you remove the folder. You are asked the same questions as before. Commands, git and the programs that run the models are not held by this lock.
+- **Undo brings back the original after quick changes:** when commands changed a file twice at nearly the same time and its size stayed the same, Atlas could miss the last change, and undo then left the file as it was. It now looks into such files instead of going by their date.
 
 ## 0.1.0-beta.13 (2027-01-02)
 

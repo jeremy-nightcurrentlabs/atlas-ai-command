@@ -28,8 +28,8 @@ const AT_ONCE = 100;
 /** How long the core works at this in one go, before anything else gets its turn. */
 const TURN_MS = 20;
 
-/** sig: what the disk says about it without reading. print and at: only when it was copied. why: it was not, and the reason. */
-type Entry = { sig: string; size: number; mode: number; print?: string; at?: number; why?: string };
+/** sig: what the disk says about it without reading. late: it was written so shortly before that look that one more change could get the same sig, so only reading it tells. print and at: only when it was copied. why: it was not, and the reason. */
+type Entry = { sig: string; size: number; mode: number; late?: boolean; print?: string; at?: number; why?: string };
 type Look = { files: Map<string, Entry>; dirs: Set<string>; folders: Map<string, string>; git: string; blind: string[]; whole: boolean; at: number };      // at: when the look began. folders: those that are not followed, and what they look like from outside
 type Snap = { answer: string; ws: string; dir: string; now?: Look; running: number; /** so many of them are trials in a copy */ trials: number; queue: Promise<unknown> };
 
@@ -185,7 +185,12 @@ export class BeforeCommand {
   /** Notes how all is now, and copies what is not copied yet. */
   private async note(s: Snap) {
     const next = await this.look(s.ws), had = s.now?.files;
-    if (had) for (const [p, f] of next.files) { const old = had.get(p); if (old?.sig === f.sig && old.at !== undefined) next.files.set(p, old); }
+    let since = Date.now();
+    if (had) for (const [p, f] of next.files) {
+      const old = had.get(p); if (old?.sig !== f.sig || old.at === undefined) continue;
+      if (!old.late || this.printNow(s, p) === old.print) next.files.set(p, { ...old, late: f.late });
+      if (Date.now() - since > TURN_MS) { await turn(); since = Date.now(); }
+    }
     s.now = next;
     // Copies of versions that are gone fill the pack: it begins anew before they take the room of the others.
     const pack = path.join(s.dir, 'pack'), size = fs.statSync(pack, { throwIfNoEntry: false })?.size ?? 0, live = [...next.files.values()].reduce((n, f) => n + (f.at === undefined ? 0 : f.size), 0);
@@ -211,6 +216,8 @@ export class BeforeCommand {
     } finally { fs.closeSync(fd); }
     this.save(s);
   }
+  /** The print of a file as it is now, or undefined when it cannot be read. */
+  private printNow(s: Snap, p: string): string | undefined { try { return sha(this.bytes(path.join(this.folder(s.ws), p), Infinity)); } catch { return undefined; } }
   /** What is in a file. A link that took its place meanwhile is not followed. */
   private bytes(full: string, most: number): Buffer {
     if (!fs.lstatSync(full).isFile()) throw new Error('not a file that can be copied');
@@ -227,7 +234,7 @@ export class BeforeCommand {
     for (const [p, print] of paths) {
       if (print === null) { files.delete(p); continue; }
       const had = files.get(p), f = entry(path.join(root, p), p.split('/').pop()!);
-      if (!f || f.sig === had?.sig || had?.print === print) continue;
+      if (!f || (f.sig === had?.sig && !had.late) || had?.print === print) continue;
       files.set(p, f); news.set(p, f); for (let d = up(p); d; d = up(d)) s.now!.dirs.add(d);
     }
     if (news.size) await this.copy(s, news); else this.save(s);
@@ -263,13 +270,14 @@ export class BeforeCommand {
     }
     for (const [p, f] of now.files) {
       await rest();
-      const old = was.files.get(p);
-      if (old?.sig === f.sig) { now.files.set(p, old); continue; }
+      const old = was.files.get(p), same = old?.sig === f.sig;
+      if (same && !(old.late && old.print)) { now.files.set(p, old); continue; }
       let print: string | undefined;
       if (f.why === undefined && (old?.print || said.has(p))) { try { print = sha(this.bytes(path.join(root, p), Infinity)); } catch { /* it cannot be read now: it counts as changed */ } }
+      if (same && print === undefined) { now.files.set(p, old); continue; }
       if (print !== undefined && (said.get(p) === print)) continue;
       // Written again with the same words: nothing changed.
-      if (old?.print && old.print === print) { now.files.set(p, { ...old, sig: f.sig, mode: f.mode }); continue; }
+      if (old?.print && old.print === print) { now.files.set(p, { ...old, sig: f.sig, mode: f.mode, late: f.late }); continue; }
       if ((!old && unseen(p)) || theirs(p)) continue;
       enter.push([p, () => {
         if (f.why) this.lost(s, p, f.why);
@@ -367,7 +375,9 @@ function entry(full: string, name: string): Entry | undefined {
   try {
     const st = fs.lstatSync(full), about = { size: st.size, mode: st.mode & 0o777 };
     if (st.isSymbolicLink()) return { ...about, sig: 'link ' + fs.readlinkSync(full), why: LINK };
-    return { ...about, sig: `${st.size} ${st.mtimeMs} ${st.ctimeMs} ${st.ino}`, ...(Workspaces.describe(name, 0).sensitive ? { why: PRIVATE } : {}) };
+    // Disks note the time in steps: many of a few thousandths of a second, old kinds of two seconds.
+    const time = Math.max(st.mtimeMs, st.ctimeMs), late = Date.now() - time < (st.mtimeMs % 1000 ? 50 : 2000);
+    return { ...about, ...(late ? { late } : {}), sig: `${st.size} ${st.mtimeMs} ${st.ctimeMs} ${st.ino}`, ...(Workspaces.describe(name, 0).sensitive ? { why: PRIVATE } : {}) };
   } catch { return undefined; }
 }
 /** What the disk says about a file without reading it. */

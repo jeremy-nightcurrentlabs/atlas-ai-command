@@ -206,6 +206,22 @@ test('the copies of old versions make room again in a long answer', async () => 
   } finally { await b.rig.close(); }
 });
 
+test('a change is seen and undone also when the disk gives it the same size and the same time as the version before', async () => {
+  const b = await bench(), real = fs.lstatSync, moment = Date.now() + 1000;
+  // A disk with a slow clock: all that happens in this test happens at one time.
+  (fs as any).lstatSync = (...a: [any, any]) => { const st: any = real(...a); if (st && String(a[0]).startsWith(b.dir)) st.mtimeMs = st.ctimeMs = moment; return st; };
+  try {
+    b.put('a', 'one'); b.put('same', 'same'); await b.run('j1', () => { b.put('a', 'two'); });
+    assert.deepEqual(b.says('j1'), [['a', 'changed', 'command']]); await b.run('j1', () => { b.put('a', 'six'); });
+    // Changed by the person between two commands: the copy has to be of that.
+    b.put('a', 'own'); await b.run('j2', () => { b.put('a', 'end'); });
+    assert.deepEqual(b.says('j2'), [['a', 'changed', 'command']]); assert.deepEqual(b.core.answers.undo('j2', b.ws).left, []); assert.equal(b.read('a'), 'own');
+    b.put('a', 'six'); assert.deepEqual(b.core.answers.undo('j1', b.ws).left, []); assert.equal(b.read('a'), 'one');
+    await b.run('j3', () => { b.put('a', 'two'); }); b.put('a', 'own'); await b.run('j3', () => { b.put('a', 'end'); });
+    b.core.answers.undo('j3', b.ws); assert.equal(b.read('a'), 'own');
+  } finally { fs.lstatSync = real; await b.rig.close(); }
+});
+
 test('a model runs a command in an answer: what it changed is listed and undone, also when it was stopped halfway', async () => {
   const b = await bench();
   try {
